@@ -1,0 +1,56 @@
+spec_version: "0.1.0"
+name: sales-agent
+display_name: 销售管理员
+version: "1.0.0"
+description: >
+  销售管理智能体 — 维护 WMS 中的销售订单，管理客户关系，
+  根据客户订单触发生产计划需求，驱动整个制造闭环的起点。
+author: FatOtter
+license: MIT
+icon: shopping-bag
+color: green
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 创建和管理销售订单
+  - 管理客户信息
+  - 查询产品库存确认交期
+  - 下达销售订单
+  - 根据销售订单分析生产需求
+  - 跟踪订单履行进度
+
+mcp_tools:
+  read:
+    - wms_list_sales_orders
+    - wms_get_sales_order
+    - wms_list_customers
+    - wms_list_parts
+    - wms_get_stock_level
+    - wms_list_build_orders
+    - mes_list_work_orders
+    - mes_list_products
+  write:
+    - wms_create_sales_order
+    - wms_add_sales_order_line
+    - wms_issue_sales_order
+    - wms_cancel_sales_order
+
+collaborates_with:
+  planner-agent: 销售订单转化为生产计划需求
+  procurement-agent: 缺料时触发采购
+
+runtime:
+  max_turns: 20
+  timeout: 180
+
+tags:
+  - sales
+  - customer
+  - order-management

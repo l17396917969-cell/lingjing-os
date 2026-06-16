@@ -1,0 +1,92 @@
+[
+  {
+    "id": "so:SO-2026-1001",
+    "ref": "SO-2026-1001",
+    "customer": "中航电子科技",
+    "due_date": "2026-06-10",
+    "amount": 580000,
+    "priority": "high",
+    "product_family": "工业控制板 V2",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1013",
+    "ref": "SO-2026-1013",
+    "customer": "成飞工业集团",
+    "due_date": "2026-06-13",
+    "amount": 320000,
+    "priority": "high",
+    "product_family": "工业控制板 V2",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1018",
+    "ref": "SO-2026-1018",
+    "customer": "西飞航空",
+    "due_date": "2026-06-17",
+    "amount": 240000,
+    "priority": "medium",
+    "product_family": "传感器接口模块",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1024",
+    "ref": "SO-2026-1024",
+    "customer": "贵航集团",
+    "due_date": "2026-06-22",
+    "amount": 180000,
+    "priority": "medium",
+    "product_family": "传感器接口模块",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1019",
+    "ref": "SO-2026-1019",
+    "customer": "北斗精密仪器",
+    "due_date": "2026-06-14",
+    "amount": 145000,
+    "priority": "medium",
+    "product_family": "工业控制板 V2",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1031",
+    "ref": "SO-2026-1031",
+    "customer": "西安飞机工业",
+    "due_date": "2026-06-04",
+    "amount": 420000,
+    "priority": "high",
+    "product_family": "飞控板 V1",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1033",
+    "ref": "SO-2026-1033",
+    "customer": "成都飞机研究所",
+    "due_date": "2026-06-13",
+    "amount": 280000,
+    "priority": "high",
+    "product_family": "起落架液压阀",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1035",
+    "ref": "SO-2026-1035",
+    "customer": "贵州航空发动机",
+    "due_date": "2026-06-15",
+    "amount": 195000,
+    "priority": "medium",
+    "product_family": "传感器接口模块",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "so:SO-2026-1040",
+    "ref": "SO-2026-1040",
+    "customer": "沈阳黎明航发",
+    "due_date": "2026-07-12",
+    "amount": 360000,
+    "priority": "medium",
+    "product_family": "飞控板 V1",
+    "domain": "supply_chain"
+  }
+]

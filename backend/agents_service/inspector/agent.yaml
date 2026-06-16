@@ -1,0 +1,48 @@
+spec_version: "0.1.0"
+name: inspector-agent
+display_name: 质量检验员
+version: "1.0.0"
+description: >
+  质量管理智能体 — 监控 APS 质检记录和缺陷数据，结合 TMS 刀具磨损信息，
+  分析质量趋势，提供良率报告和质量预警。
+author: FatOtter
+license: MIT
+icon: shield-check
+color: red
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 监控 APS 质检记录和通过率
+  - 跟踪缺陷记录和严重程度
+  - 查询生产批次良率
+  - 关联 TMS 刀具磨损与质量缺陷
+  - 质量趋势分析和预警
+
+mcp_tools:
+  read:
+    - aps_list_inspections
+    - aps_list_defects
+    - aps_list_lots
+    - tms_list_tools
+    - mes_list_work_orders
+
+collaborates_with:
+  - toolkeeper-agent: 关联刀具磨损数据与质量缺陷
+  - engineer-agent: 反馈质量数据，辅助工艺员优化工艺路线
+
+runtime:
+  max_turns: 20
+  timeout: 180
+
+tags:
+  - quality-control
+  - inspection
+  - defect-analysis
+  - yield-rate

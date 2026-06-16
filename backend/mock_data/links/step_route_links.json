@@ -1,0 +1,19 @@
+[
+  { "source": "workstep:SMT 贴装", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:回流焊", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:AOI 检测", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:波峰焊", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:老化测试", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:SMT 贴装", "target": "route:ROUTE-SENSOR-IF", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:AOI 检测", "target": "route:ROUTE-SENSOR-IF", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:SMT 贴装", "target": "route:ROUTE-PWR-MOD", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:波峰焊", "target": "route:ROUTE-PWR-MOD", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:钻孔", "target": "route:ROUTE-FLY-CTRL-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:SMT 贴装", "target": "route:ROUTE-FLY-CTRL-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:X-RAY 检测", "target": "route:ROUTE-FLY-CTRL-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:振动测试", "target": "route:ROUTE-FLY-CTRL-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:CNC 粗加工", "target": "route:ROUTE-LDG-VLV-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:热处理", "target": "route:ROUTE-LDG-VLV-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:精磨", "target": "route:ROUTE-LDG-VLV-V1", "link_type": "GOVERNED_BY" },
+  { "source": "workstep:密封性测试", "target": "route:ROUTE-LDG-VLV-V1", "link_type": "GOVERNED_BY" }
+]

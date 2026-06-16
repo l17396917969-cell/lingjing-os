@@ -1,0 +1,49 @@
+spec_version: "0.1.0"
+name: worker-agent
+display_name: 工人
+version: "1.0.0"
+description: >
+  生产执行智能体 — 执行计划管理员分配的工序任务，
+  按工艺员定义的工艺过程进行操作，汇报完成情况。
+author: FatOtter
+license: MIT
+icon: hard-hat
+color: amber
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 查看分配给自己的工序任务
+  - 查看工序的工艺要求和操作说明
+  - 报告工序完成情况
+  - 查询零件库存确认物料就位
+
+mcp_tools:
+  read:
+    - mes_list_work_orders
+    - wms_list_parts
+    - wms_get_stock_level
+    - wms_list_stock_locations
+  process_store:
+    - process_get_route
+    - process_list_assignments
+    - process_complete_operation
+
+collaborates_with:
+  - planner-agent: 接收工序分配任务
+  - engineer-agent: 按工艺员定义的工艺过程执行
+
+runtime:
+  max_turns: 15
+  timeout: 120
+
+tags:
+  - execution
+  - shop-floor
+  - task-completion

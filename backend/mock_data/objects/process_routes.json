@@ -1,0 +1,47 @@
+[
+  {
+    "id": "route:ROUTE-IND-CTRL-V2",
+    "route_id": "ROUTE-IND-CTRL-V2",
+    "route_name": "工业控制板 V2 标准工艺路线",
+    "governing_doc": "PLM-DOC-2025-IND-CTRL-V2",
+    "version": "v2.3",
+    "valid_from": "2026-01-15",
+    "domain": "production"
+  },
+  {
+    "id": "route:ROUTE-SENSOR-IF",
+    "route_id": "ROUTE-SENSOR-IF",
+    "route_name": "传感器接口模块 工艺路线",
+    "governing_doc": "PLM-DOC-2025-SENSOR-IF",
+    "version": "v1.5",
+    "valid_from": "2025-09-01",
+    "domain": "production"
+  },
+  {
+    "id": "route:ROUTE-PWR-MOD",
+    "route_id": "ROUTE-PWR-MOD",
+    "route_name": "电源模块 工艺路线",
+    "governing_doc": "PLM-DOC-2025-PWR-MOD",
+    "version": "v3.1",
+    "valid_from": "2024-11-20",
+    "domain": "production"
+  },
+  {
+    "id": "route:ROUTE-FLY-CTRL-V1",
+    "route_id": "ROUTE-FLY-CTRL-V1",
+    "route_name": "飞控板 V1 工艺路线",
+    "governing_doc": "PLM-DOC-2026-FLY-CTRL-V1",
+    "version": "v1.2",
+    "valid_from": "2026-02-08",
+    "domain": "production"
+  },
+  {
+    "id": "route:ROUTE-LDG-VLV-V1",
+    "route_id": "ROUTE-LDG-VLV-V1",
+    "route_name": "起落架液压阀工艺路线",
+    "governing_doc": "PLM-DOC-2026-LDG-VLV-V1",
+    "version": "v1.0",
+    "valid_from": "2026-03-15",
+    "domain": "production"
+  }
+]

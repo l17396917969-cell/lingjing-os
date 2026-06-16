@@ -1,0 +1,312 @@
+{
+  "_schema_version": "1.4",
+  "_design_principle": "Palantir Foundry Ontology compatible. 13-concept coverage: ObjectType / InterfaceType / PropertyType / SharedPropertyType / Derived / LinkType / Link / Object / ObjectSet / OntologyQuery / ActionType / Function / Permission. Single Source of Truth for all views (graph, cards, timeline, decision_chain).",
+  "_changelog": [
+    "v1.4 (2026-06-12): 新增 PurchaseOrder ObjectType + ORDERED/PLACED_WITH LinkType；为决策卡 EVT-PO-OVERDUE 与缺料工作面在途 PO 状态段提供真相源",
+    "v1.3 (2026-06-09): 对齐 Palantir kinetic 层 — 新增 _action_types（4 个核心 ActionType + mcp_tool_name 真实工具名 + preconditions + permission_scope 预留）；为 /cosmos 节点详情抽屉提供 available_actions 数据源",
+    "v1.2 (2026-06-09): 新增 Equipment ObjectType / IAsset InterfaceType / risk_tier+lifecycle_status SPT / OPERATED_ON LinkType；现有 7 条 LinkType 全部补 cardinality；为本体图谱页（/cosmos）做底座扩充",
+    "v1.1: 6 类对象 + 7 类关系骨架"
+  ],
+
+  "_object_types": {
+    "Material": {
+      "id_prefix": "part:",
+      "primary_key": "part_name",
+      "implements": [],
+      "required_fields": ["part_name", "spec", "unit", "domain"],
+      "optional_fields": ["safety_stock", "current_stock", "lead_time_days", "risk_level", "description", "category"],
+      "domain": "supply_chain",
+      "fill_color": "#8b5cf6",
+      "file": "objects/materials.json"
+    },
+    "Supplier": {
+      "id_prefix": "supplier:",
+      "primary_key": "supplier_id",
+      "implements": [],
+      "required_fields": ["supplier_id", "name", "tier"],
+      "optional_fields": ["contact", "on_time_rate", "risk_flag", "registered_since"],
+      "domain": "supply_chain",
+      "fill_color": "#22c55e",
+      "file": "objects/suppliers.json"
+    },
+    "ManufacturingOrder": {
+      "id_prefix": "mo:",
+      "primary_key": "ref",
+      "implements": [],
+      "required_fields": ["ref", "status", "due_date"],
+      "optional_fields": ["customer_order_ref", "qty_planned", "completeness_pct", "current_step"],
+      "domain": "production",
+      "fill_color": "#f59e0b",
+      "file": "objects/manufacturing_orders.json"
+    },
+    "SalesOrder": {
+      "id_prefix": "so:",
+      "primary_key": "ref",
+      "implements": [],
+      "required_fields": ["ref", "customer", "due_date"],
+      "optional_fields": ["amount", "priority", "product_family"],
+      "domain": "supply_chain",
+      "fill_color": "#0ea5e9",
+      "file": "objects/sales_orders.json"
+    },
+    "ProcessStep": {
+      "id_prefix": "workstep:",
+      "primary_key": "step_name",
+      "implements": [],
+      "required_fields": ["step_name", "category"],
+      "optional_fields": ["equipment", "duration_min", "skill_required"],
+      "domain": "production",
+      "fill_color": "#3b82f6",
+      "file": "objects/process_steps.json"
+    },
+    "ProcessRoute": {
+      "id_prefix": "route:",
+      "primary_key": "route_id",
+      "implements": [],
+      "required_fields": ["route_id", "route_name"],
+      "optional_fields": ["governing_doc", "version", "valid_from"],
+      "domain": "production",
+      "fill_color": "#6366f1",
+      "file": "objects/process_routes.json"
+    },
+    "Equipment": {
+      "id_prefix": "equipment:",
+      "primary_key": "equipment_id",
+      "implements": ["IAsset"],
+      "required_fields": ["equipment_id", "name", "category", "status"],
+      "optional_fields": ["model", "purchased_at", "calibration_due", "location", "description"],
+      "domain": "production",
+      "fill_color": "#06b6d4",
+      "file": "objects/equipment.json"
+    },
+    "PurchaseOrder": {
+      "id_prefix": "po:",
+      "primary_key": "po_id",
+      "implements": [],
+      "required_fields": ["po_id", "supplier_id", "part_name", "qty_ordered", "status", "expected_arrival"],
+      "optional_fields": ["reference", "qty_received", "unit_price", "currency", "creation_date", "actual_arrival", "notes"],
+      "domain": "supply_chain",
+      "fill_color": "#0891b2",
+      "file": "objects/purchase_orders.json"
+    }
+  },
+
+  "_interface_types": {
+    "IAsset": {
+      "semantic": "可被业务感知的资产载体（设备 / 工装 / 检测器具）。统一资产口径，便于跨类别调度与权限管控。",
+      "required_properties": [
+        { "name": "asset_id", "type": "string", "description": "资产业务编号" },
+        { "name": "name", "type": "string", "description": "资产显示名" },
+        { "name": "status", "type": "enum", "values": ["idle", "active", "maintenance", "retired"], "description": "资产可见运行态" }
+      ]
+    }
+  },
+
+  "_shared_property_types": {
+    "risk_tier": {
+      "type": "enum",
+      "values": ["safe", "watch", "critical"],
+      "applies_to": ["Material", "Supplier", "ManufacturingOrder", "SalesOrder"],
+      "semantic": "全局风险口径：safe(正常) / watch(关注) / critical(高危)。跨实体统一三档分级，作为图谱徽章/路径流光的统一染色源。",
+      "computation": "Derived；由各 ObjectType 自身的 status_* 字段汇总（最高档收敛）"
+    },
+    "lifecycle_status": {
+      "type": "enum",
+      "values": ["draft", "active", "deprecated", "archived"],
+      "applies_to": ["ProcessRoute", "Equipment"],
+      "semantic": "对象生命周期阶段，统一治理口径，便于本体管理底座（/graph）和业务全景页（/cosmos）共享判断"
+    }
+  },
+
+  "_link_types": {
+    "SUPPLIES": {
+      "source_type": "Supplier",
+      "target_type": "Material",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "supplier provides this material",
+      "extra_fields": ["price_unit", "moq", "preferred"],
+      "file": "links/part_supplier_links.json"
+    },
+    "CAN_REPLACE": {
+      "source_type": "Material",
+      "target_type": "Material",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "source material can be replaced by target material (with compatibility info)",
+      "extra_fields": ["electrical_compat", "mechanical_compat", "process_compat", "cost_diff_pct"],
+      "file": "links/part_substitution_links.json"
+    },
+    "USED_IN": {
+      "source_type": "Material",
+      "target_type": "ProcessRoute | ProcessStep",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "material is used in a process",
+      "file": "links/part_process_links.json"
+    },
+    "CONSUMES": {
+      "source_type": "ManufacturingOrder",
+      "target_type": "Material",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "MO consumes this material",
+      "extra_fields": ["qty_required", "qty_in_stock"],
+      "file": "links/mo_part_links.json"
+    },
+    "EXECUTES": {
+      "source_type": "ManufacturingOrder",
+      "target_type": "ProcessStep",
+      "cardinality": "one_to_many",
+      "directionality": "directed",
+      "semantic": "MO executes this process step (按 sequence 顺序)",
+      "extra_fields": ["sequence", "completed_at"],
+      "file": "links/mo_workstep_links.json"
+    },
+    "FULFILLED_BY": {
+      "source_type": "SalesOrder",
+      "target_type": "ManufacturingOrder",
+      "cardinality": "one_to_many",
+      "directionality": "directed",
+      "semantic": "sales order is fulfilled by this MO",
+      "file": "links/so_mo_links.json"
+    },
+    "GOVERNED_BY": {
+      "source_type": "ProcessStep",
+      "target_type": "ProcessRoute",
+      "cardinality": "many_to_one",
+      "directionality": "directed",
+      "semantic": "process step is governed by this route",
+      "file": "links/step_route_links.json"
+    },
+    "OPERATED_ON": {
+      "source_type": "ProcessStep",
+      "target_type": "Equipment",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "工序在设备上执行（一个工序可有主备设备，一台设备承担多工序）",
+      "extra_fields": ["primary", "calibration_required"],
+      "file": "links/step_equipment_links.json"
+    },
+    "PLACED_WITH": {
+      "source_type": "PurchaseOrder",
+      "target_type": "Supplier",
+      "cardinality": "many_to_one",
+      "directionality": "directed",
+      "semantic": "采购订单下达给该供应商",
+      "file": "links/po_supplier_links.json"
+    },
+    "ORDERED": {
+      "source_type": "PurchaseOrder",
+      "target_type": "Material",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "采购订单包含该物料行项目（多物料合单时复用同一 PO）",
+      "extra_fields": ["qty_ordered", "qty_received"],
+      "file": "links/po_part_links.json"
+    }
+  },
+
+  "_data_targets": {
+    "materials_count": "12 (现有) + 适度补充航电关键件",
+    "suppliers_count": 4,
+    "manufacturing_orders_count": 6,
+    "sales_orders_count": 5,
+    "process_steps_count": 5,
+    "process_routes_count": 3,
+    "equipment_count": 8,
+    "expected_total_nodes": "约 43 (现有 35 + Equipment 8)",
+    "expected_total_links": "约 80+ (现有 71 + step_equipment 约 8-12 条)"
+  },
+
+  "_action_types": {
+    "_note": "kinetic 层（Palantir 'verbs'）。每个 ActionType 在前端节点详情抽屉表现为一个按钮；available_actions 由后端 derived 模块基于 preconditions 计算。mcp_tool_name 对齐真实业务系统接口（不写 mock.xxx），未来接通无返工。",
+    "DispatchPurchase": {
+      "id_prefix": "action:DispatchPurchase",
+      "label": "下达采购",
+      "semantic": "针对缺料物料，向已在册供应商下达采购订单",
+      "applies_to": ["Material"],
+      "preconditions": [
+        { "field": "derived.status_stock", "in": ["critical", "low"] },
+        { "field": "derived.status_supply", "in": ["multi_source", "single_source"] }
+      ],
+      "params": [
+        { "name": "part_id", "type": "string", "required": true, "from_node": "id" },
+        { "name": "supplier_id", "type": "string", "required": true, "from": "user_select_supplier" },
+        { "name": "qty", "type": "number", "required": true, "from": "user_input" }
+      ],
+      "navigates_to": "/workbench/material-shortage",
+      "mcp_tool_name": "dolibarr.purchase_order.create",
+      "permission_scope": "procurement",
+      "audit_required": true
+    },
+    "ApproveSubstitution": {
+      "id_prefix": "action:ApproveSubstitution",
+      "label": "审批替代件",
+      "semantic": "针对缺料物料，审批工艺批准的替代方案（沿 CAN_REPLACE 关系）",
+      "applies_to": ["Material"],
+      "preconditions": [
+        { "field": "derived.status_stock", "in": ["critical", "low"] },
+        { "field": "has_link", "link_type": "CAN_REPLACE", "direction": "out", "min_count": 1 }
+      ],
+      "params": [
+        { "name": "from_part", "type": "string", "required": true, "from_node": "id" },
+        { "name": "to_part", "type": "string", "required": true, "from": "user_select_substitute" },
+        { "name": "approver_role", "type": "enum", "values": ["engineer", "qa"], "required": true }
+      ],
+      "navigates_to": "/workbench/substitution-review",
+      "mcp_tool_name": "ontology.substitution.approve",
+      "permission_scope": "engineer",
+      "audit_required": true
+    },
+    "ReplenishStock": {
+      "id_prefix": "action:ReplenishStock",
+      "label": "生成补料计划",
+      "semantic": "针对低库存物料生成补料计划（不下采购单，仅入 WMS 待办）",
+      "applies_to": ["Material"],
+      "preconditions": [
+        { "field": "derived.status_stock", "in": ["critical", "low"] }
+      ],
+      "params": [
+        { "name": "part_id", "type": "string", "required": true, "from_node": "id" },
+        { "name": "target_qty", "type": "number", "required": true, "from": "user_input" }
+      ],
+      "navigates_to": "/workbench/replenish-plan",
+      "mcp_tool_name": "wms.stock_replenish.plan",
+      "permission_scope": "warehouse",
+      "audit_required": false
+    },
+    "RescheduleProduction": {
+      "id_prefix": "action:RescheduleProduction",
+      "label": "调整排程",
+      "semantic": "针对阻塞工单或保养中设备，调整生产排程",
+      "applies_to": ["ManufacturingOrder", "Equipment"],
+      "preconditions": [
+        {
+          "any": [
+            { "field": "data.api_name", "eq": "ManufacturingOrder", "and": { "field": "derived.status_progress", "eq": "blocked" } },
+            { "field": "data.api_name", "eq": "Equipment", "and": { "field": "derived.status_health", "eq": "maintenance" } }
+          ]
+        }
+      ],
+      "params": [
+        { "name": "anchor_id", "type": "string", "required": true, "from_node": "id" },
+        { "name": "new_start_date", "type": "date", "required": true, "from": "user_input" }
+      ],
+      "navigates_to": "/workbench/reschedule",
+      "mcp_tool_name": "aps.schedule.adjust",
+      "permission_scope": "planner",
+      "audit_required": true
+    }
+  },
+
+  "_derived_property_registry": {
+    "_note": "派生属性运行时计算（手册 1.3.3），不落 mock_data 文件。仅在 /ontology/graph 响应中以 derived 字段返回。",
+    "Material": ["status_stock", "status_supply", "risk_tier"],
+    "Supplier": ["status_reliability", "risk_tier"],
+    "ManufacturingOrder": ["status_progress", "risk_tier"],
+    "SalesOrder": ["status_delivery", "risk_tier"],
+    "Equipment": ["status_health", "lifecycle_status"],
+    "PurchaseOrder": ["status_delivery", "days_overdue", "risk_tier"]
+  }
+}

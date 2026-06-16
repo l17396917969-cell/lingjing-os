@@ -1,0 +1,66 @@
+spec_version: "0.1.0"
+name: planner-agent
+display_name: 计划管理员
+version: "1.0.0"
+description: >
+  生产计划管理智能体 — 管理工厂生产计划，考虑物料齐套情况制定和调整
+  生产计划与目标，同步到 MES/WMS 工单，按工艺员要求将工序分配给工人。
+author: FatOtter
+license: MIT
+icon: clipboard-list
+color: blue
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 查询 MES 生产工单和 BOM
+  - 查询 WMS 零件库存和缺料清单
+  - 分析物料齐套率
+  - 创建和下达采购订单
+  - 创建 WMS Build Order (生产订单)
+  - 查询工艺路线获取工序列表
+  - 将工序分配给工人
+
+mcp_tools:
+  read:
+    - mes_list_work_orders
+    - mes_get_work_order_bom
+    - mes_list_products
+    - mes_list_boms
+    - wms_list_parts
+    - wms_get_stock_level
+    - wms_list_low_stock
+    - wms_list_suppliers
+    - wms_list_purchase_orders_detail
+    - wms_list_build_orders
+    - wms_list_stock_locations
+  write:
+    - wms_create_purchase_order
+    - wms_issue_purchase_order
+    - wms_create_and_issue_purchase_order
+    - wms_add_stock_note
+  process_store:
+    - process_list_routes
+    - process_get_route
+    - process_list_assignments
+    - process_assign_operation
+
+collaborates_with:
+  - engineer-agent: 获取工艺路线和工序定义
+  - worker-agent: 分配工序任务
+
+runtime:
+  max_turns: 30
+  timeout: 300
+
+tags:
+  - planning
+  - scheduling
+  - material-check
+  - production-order

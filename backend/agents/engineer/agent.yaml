@@ -1,0 +1,61 @@
+spec_version: "0.1.0"
+name: engineer-agent
+display_name: 工艺员
+version: "1.0.0"
+description: >
+  工艺管理智能体 — 管理工厂工艺路线，调整/更新 BOM 结构，
+  在必要时使用替代零件维持生产，规定每个 MO 的具体工序。
+author: FatOtter
+license: MIT
+icon: cog
+color: purple
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 定义和更新产品工艺路线（工序、工时、技能要求）
+  - 管理替代零件方案
+  - 查询 MES BOM 结构
+  - 分析缺料时的替代方案
+  - 向计划管理员提供工序定义
+
+mcp_tools:
+  read:
+    - mes_list_work_orders
+    - mes_get_work_order_bom
+    - mes_list_products
+    - mes_list_boms
+    - wms_list_parts
+    - wms_get_stock_level
+    - wms_list_low_stock
+    - wms_list_suppliers
+    - wms_list_supplier_parts
+  process_store:
+    - process_list_routes
+    - process_get_route
+    - process_set_route
+    - process_add_operation
+    - process_remove_operation
+    - process_list_alternatives
+    - process_set_alternative
+    - process_remove_alternative
+
+collaborates_with:
+  - planner-agent: 提供工艺路线供计划管理员分配工序
+  - worker-agent: 工人按工艺员定义的工序执行
+
+runtime:
+  max_turns: 20
+  timeout: 180
+
+tags:
+  - process-engineering
+  - bom-management
+  - alternative-parts
+  - routing

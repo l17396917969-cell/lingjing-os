@@ -1,0 +1,21 @@
+[
+  { "source": "supplier:SUP-001", "target": "part:IC ATmega328P", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-001", "target": "part:Capacitor 100nF 0603", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-001", "target": "part:Resistor 10kΩ 0603", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-002", "target": "part:Inductor 10μH 2A", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-002", "target": "part:Crystal 16MHz", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-002", "target": "part:Polyfuse 1.2A 1812", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-003", "target": "part:IC ATmega328P", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-003", "target": "part:Connector USB-C 16Pin", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-004", "target": "part:LED Red 0805", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-004", "target": "part:Capacitor 100nF 0603", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-004", "target": "part:PCB 4-Layer 100x80", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-005", "target": "part:PCB 4-Layer 100x80", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-005", "target": "part:Connector USB-C 16Pin", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-006", "target": "part:IC ATmega328PB", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-006", "target": "part:Crystal 16MHz", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-007", "target": "part:Inductor 10μH 1.5A", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-007", "target": "part:LED Red 0805", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-008", "target": "part:Resistor 10kΩ 0603", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-008", "target": "part:Polyfuse 1.2A 1812", "link_type": "SUPPLIES" }
+]

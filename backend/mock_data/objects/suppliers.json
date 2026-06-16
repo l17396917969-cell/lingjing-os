@@ -1,0 +1,90 @@
+[
+  {
+    "id": "supplier:SUP-001",
+    "supplier_id": "SUP-001",
+    "name": "深圳华芯电子",
+    "tier": "tier_1",
+    "contact": "13800138001",
+    "on_time_rate": 0.96,
+    "risk_flag": "none",
+    "registered_since": "2022-03-15",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-002",
+    "supplier_id": "SUP-002",
+    "name": "苏州明华元器件",
+    "tier": "tier_1",
+    "contact": "13800138002",
+    "on_time_rate": 0.92,
+    "risk_flag": "none",
+    "registered_since": "2021-08-20",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-003",
+    "supplier_id": "SUP-003",
+    "name": "上海博通电子（备选）",
+    "tier": "tier_2",
+    "contact": "13800138003",
+    "on_time_rate": 0.78,
+    "risk_flag": "lead_time_risk",
+    "registered_since": "2024-01-10",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-004",
+    "supplier_id": "SUP-004",
+    "name": "东莞精电封装",
+    "tier": "tier_1",
+    "contact": "13800138004",
+    "on_time_rate": 0.94,
+    "risk_flag": "none",
+    "registered_since": "2020-11-05",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-005",
+    "supplier_id": "SUP-005",
+    "name": "中航工业精密制造",
+    "tier": "tier_1",
+    "contact": "13800138005",
+    "on_time_rate": 0.97,
+    "risk_flag": "none",
+    "registered_since": "2019-04-08",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-006",
+    "supplier_id": "SUP-006",
+    "name": "北方半导体集团",
+    "tier": "tier_1",
+    "contact": "13800138006",
+    "on_time_rate": 0.96,
+    "risk_flag": "none",
+    "registered_since": "2020-07-12",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-007",
+    "supplier_id": "SUP-007",
+    "name": "长虹微电子（备选）",
+    "tier": "tier_2",
+    "contact": "13800138007",
+    "on_time_rate": 0.83,
+    "risk_flag": "shipment_delay",
+    "registered_since": "2023-09-22",
+    "domain": "supply_chain"
+  },
+  {
+    "id": "supplier:SUP-008",
+    "supplier_id": "SUP-008",
+    "name": "厦门精工电子",
+    "tier": "tier_2",
+    "contact": "13800138008",
+    "on_time_rate": 0.91,
+    "risk_flag": "none",
+    "registered_since": "2022-12-05",
+    "domain": "supply_chain"
+  }
+]

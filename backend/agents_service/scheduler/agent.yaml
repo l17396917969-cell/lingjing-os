@@ -1,0 +1,50 @@
+spec_version: "0.1.0"
+name: scheduler-agent
+display_name: 排程管理员
+version: "1.0.0"
+description: >
+  APS 排程管理智能体 — 监控排程执行进度，跟踪生产订单状态，
+  识别设备异常和产能瓶颈，协调计划管理员进行排程优化。
+author: FatOtter
+license: MIT
+icon: calendar-range
+color: indigo
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 监控 APS 排程计划执行进度
+  - 跟踪生产订单状态和优先级
+  - 识别设备故障和闲置状态
+  - 分析工序瓶颈
+  - 报告人员可用性和班组分配
+
+mcp_tools:
+  read:
+    - aps_list_machines
+    - aps_get_machine
+    - aps_list_orders
+    - aps_get_order
+    - aps_list_schedules
+    - aps_list_operations
+    - aps_list_employees
+
+collaborates_with:
+  - planner-agent: 提供 APS 排程视角，协助计划管理员对比 MES 工单进度
+  - engineer-agent: 反馈设备能力信息，辅助工艺员调整工序分配
+
+runtime:
+  max_turns: 25
+  timeout: 240
+
+tags:
+  - scheduling
+  - production-planning
+  - capacity-monitoring
+  - equipment-status

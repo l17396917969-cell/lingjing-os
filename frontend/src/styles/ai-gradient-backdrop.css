@@ -1,0 +1,104 @@
+/* AI Native 渐变弥散动态背景
+ * 4 层叠加：底色 + 3 色斑 + noise
+ * Token 来源：lingjing-core/index.css 的 --aibg-*（深浅自动切换）
+ * 动效：每个色斑独立做位置漂移 + 缩放呼吸 + 反向旋转，三个周期错开避免同步
+ */
+
+.pj-aibg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: linear-gradient(180deg, var(--aibg-base-from), var(--aibg-base-to));
+}
+
+.pj-aibg-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(110px);
+  will-change: transform;
+  opacity: var(--aibg-blob-opacity);
+}
+
+/* a：品牌主色，左上漂移 + 顺时针旋转 */
+.pj-aibg-blob--a {
+  width: 55vw;
+  height: 55vw;
+  left: -8vw;
+  top: -12vw;
+  background: radial-gradient(circle, var(--aibg-blob-a), transparent 60%);
+  animation: pj-aibg-drift-a 28s ease-in-out infinite;
+}
+
+/* b：辅色（紫），右下漂移 + 逆时针旋转，位于时间轴区域 */
+.pj-aibg-blob--b {
+  width: 48vw;
+  height: 48vw;
+  right: -8vw;
+  bottom: -8vh;
+  background: radial-gradient(circle, var(--aibg-blob-b), transparent 60%);
+  animation: pj-aibg-drift-b 34s ease-in-out infinite;
+  animation-delay: -6s;
+}
+
+/* c：环境光，下方大色斑慢漂 */
+.pj-aibg-blob--c {
+  width: 65vw;
+  height: 65vw;
+  left: 20vw;
+  bottom: -22vw;
+  background: radial-gradient(circle, var(--aibg-blob-c), transparent 65%);
+  animation: pj-aibg-drift-c 42s ease-in-out infinite;
+  animation-delay: -18s;
+}
+
+/* 内页弱化：色斑透明度适度降低，保持可见 */
+.pj-aibg--soft .pj-aibg-blob {
+  opacity: calc(var(--aibg-blob-opacity) * 0.75);
+}
+
+/* 噪点纹理：抑制色带 */
+.pj-aibg-noise {
+  position: absolute;
+  inset: 0;
+  opacity: var(--aibg-noise-opacity);
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence baseFrequency='0.9'/></filter><rect width='100%25' height='100%25' filter='url(%23n)' opacity='0.6'/></svg>");
+  mix-blend-mode: overlay;
+}
+
+/* 色斑动画：位置 + 缩放 + 旋转，三阶段错峰 */
+@keyframes pj-aibg-drift-a {
+  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  25%  { transform: translate3d(6vw, 4vh, 0) scale(1.08) rotate(40deg); }
+  50%  { transform: translate3d(10vw, 8vh, 0) scale(1.18) rotate(80deg); }
+  75%  { transform: translate3d(4vw, 5vh, 0) scale(1.05) rotate(120deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(180deg); }
+}
+
+@keyframes pj-aibg-drift-b {
+  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  25%  { transform: translate3d(-5vw, 6vh, 0) scale(0.92) rotate(-35deg); }
+  50%  { transform: translate3d(-8vw, 10vh, 0) scale(0.85) rotate(-70deg); }
+  75%  { transform: translate3d(-3vw, 7vh, 0) scale(0.95) rotate(-105deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(-140deg); }
+}
+
+@keyframes pj-aibg-drift-c {
+  0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+  25%  { transform: translate3d(4vw, -6vh, 0) scale(1.10) rotate(20deg); }
+  50%  { transform: translate3d(7vw, -12vh, 0) scale(1.20) rotate(40deg); }
+  75%  { transform: translate3d(3vw, -7vh, 0) scale(1.08) rotate(60deg); }
+  100% { transform: translate3d(0, 0, 0) scale(1) rotate(80deg); }
+}
+
+/* 可访问性：用户启用「减少动态效果」时停止动画 */
+@media (prefers-reduced-motion: reduce) {
+  .pj-aibg-blob { animation: none !important; }
+}
+
+/* 移动端：色斑减一、模糊减半，降低渲染压力 */
+@media (max-width: 768px) {
+  .pj-aibg-blob--c { display: none; }
+  .pj-aibg-blob { filter: blur(70px); }
+}

@@ -1,0 +1,23 @@
+[
+  { "source": "mo:MO-2026-001", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 1, "completed_at": "2026-06-05T10:00:00Z" },
+  { "source": "mo:MO-2026-001", "target": "workstep:回流焊", "link_type": "EXECUTES", "sequence": 2, "completed_at": null },
+  { "source": "mo:MO-2026-001", "target": "workstep:AOI 检测", "link_type": "EXECUTES", "sequence": 3, "completed_at": null },
+  { "source": "mo:MO-2026-001", "target": "workstep:波峰焊", "link_type": "EXECUTES", "sequence": 4, "completed_at": null },
+  { "source": "mo:MO-2026-001", "target": "workstep:老化测试", "link_type": "EXECUTES", "sequence": 5, "completed_at": null },
+  { "source": "mo:MO-2026-005", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 1, "completed_at": "2026-06-04T14:00:00Z" },
+  { "source": "mo:MO-2026-005", "target": "workstep:AOI 检测", "link_type": "EXECUTES", "sequence": 2, "completed_at": null },
+  { "source": "mo:MO-2026-007", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 1, "completed_at": null },
+  { "source": "mo:MO-2026-015", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 1, "completed_at": "2026-06-03T09:00:00Z" },
+  { "source": "mo:MO-2026-015", "target": "workstep:波峰焊", "link_type": "EXECUTES", "sequence": 2, "completed_at": null },
+  { "source": "mo:MO-2026-018", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 1, "completed_at": "2026-06-02T08:00:00Z" },
+  { "source": "mo:MO-2026-018", "target": "workstep:回流焊", "link_type": "EXECUTES", "sequence": 2, "completed_at": "2026-06-02T11:00:00Z" },
+  { "source": "mo:MO-2026-018", "target": "workstep:AOI 检测", "link_type": "EXECUTES", "sequence": 3, "completed_at": "2026-06-03T10:00:00Z" },
+  { "source": "mo:MO-2026-019", "target": "workstep:CNC 粗加工", "link_type": "EXECUTES", "sequence": 1, "completed_at": "2026-06-07T16:00:00Z" },
+  { "source": "mo:MO-2026-019", "target": "workstep:热处理", "link_type": "EXECUTES", "sequence": 2, "completed_at": null },
+  { "source": "mo:MO-2026-019", "target": "workstep:精磨", "link_type": "EXECUTES", "sequence": 3, "completed_at": null },
+  { "source": "mo:MO-2026-019", "target": "workstep:密封性测试", "link_type": "EXECUTES", "sequence": 4, "completed_at": null },
+  { "source": "mo:MO-2026-020", "target": "workstep:钻孔", "link_type": "EXECUTES", "sequence": 1, "completed_at": null },
+  { "source": "mo:MO-2026-020", "target": "workstep:SMT 贴装", "link_type": "EXECUTES", "sequence": 2, "completed_at": null },
+  { "source": "mo:MO-2026-020", "target": "workstep:X-RAY 检测", "link_type": "EXECUTES", "sequence": 3, "completed_at": null },
+  { "source": "mo:MO-2026-020", "target": "workstep:振动测试", "link_type": "EXECUTES", "sequence": 4, "completed_at": null }
+]

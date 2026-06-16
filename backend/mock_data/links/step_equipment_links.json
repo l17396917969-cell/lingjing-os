@@ -1,0 +1,16 @@
+[
+  { "source": "workstep:SMT 贴装", "target": "equipment:SMT-YSM20-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "主贴片机" },
+  { "source": "workstep:回流焊", "target": "equipment:RF-PYRAMAX-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "与 SMT 串联，温区曲线必须按工艺规程" },
+  { "source": "workstep:AOI 检测", "target": "equipment:AOI-SAKI-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "回流焊后第一道光学检测" },
+  { "source": "workstep:AOI 检测", "target": "equipment:ICT-TR518-01", "link_type": "OPERATED_ON", "primary": false, "calibration_required": true, "note": "AOI 异常时进 ICT 复测，作为补充检测手段" },
+  { "source": "workstep:波峰焊", "target": "equipment:WAVE-ERSA-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "通孔器件主波峰焊（保养期间需切到选焊）" },
+  { "source": "workstep:波峰焊", "target": "equipment:SF-PILLARHOUSE-01", "link_type": "OPERATED_ON", "primary": false, "calibration_required": true, "note": "选择性波峰焊，主线保养时顶替" },
+  { "source": "workstep:老化测试", "target": "equipment:BURN-CABINET-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": false, "note": "256 通道老化柜，4 小时一轮" },
+  { "source": "workstep:钻孔", "target": "equipment:DRILL-PCB-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "PCB 钻孔主设备，本周维护中" },
+  { "source": "workstep:X-RAY 检测", "target": "equipment:XRAY-VISCOM-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "BGA/QFN 焊点 X-RAY 检测" },
+  { "source": "workstep:振动测试", "target": "equipment:VIB-IMV-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "随机振动 + 正弦振动" },
+  { "source": "workstep:CNC 粗加工", "target": "equipment:CNC-DMG-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "起落架液压阀粗加工主设备" },
+  { "source": "workstep:热处理", "target": "equipment:HEATTREAT-IPSEN-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "真空热处理炉" },
+  { "source": "workstep:精磨", "target": "equipment:GRIND-OKAMOTO-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "高精度平面磨削" },
+  { "source": "workstep:密封性测试", "target": "equipment:LEAK-INFICON-01", "link_type": "OPERATED_ON", "primary": true, "calibration_required": true, "note": "氦质谱检漏" }
+]

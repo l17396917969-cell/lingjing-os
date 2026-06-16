@@ -1,0 +1,118 @@
+[
+  {
+    "id": "material-shortage",
+    "name": "库存预警",
+    "icon": "package-search",
+    "color": "red",
+    "ontologyNodes": ["obj:Part", "obj:Supplier", "obj:PurchaseOrder"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "detect", "label": "阈值检测", "system": "WMS", "status": "completed" },
+        { "id": "analyze", "label": "影响分析", "system": "MES", "status": "completed" },
+        { "id": "alert", "label": "预警通知", "system": "WMS", "status": "in-progress" },
+        { "id": "order", "label": "生成补货单", "system": "WMS", "status": "pending" },
+        { "id": "receive", "label": "到货确认", "system": "WMS", "status": "pending" }
+      ]
+    }
+  },
+  {
+    "id": "production-orders",
+    "name": "工单滞后",
+    "icon": "cpu",
+    "color": "cyan",
+    "ontologyNodes": ["obj:WorkOrder", "obj:Product", "obj:BOM"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "detect", "label": "进度检测", "system": "MES", "status": "completed" },
+        { "id": "bom", "label": "BOM缺口分析", "system": "MES", "status": "completed" },
+        { "id": "material", "label": "物料协调", "system": "WMS", "status": "in-progress" },
+        { "id": "escalate", "label": "升级处理", "system": "MES", "status": "pending" },
+        { "id": "resolve", "label": "恢复生产", "system": "MES", "status": "pending" }
+      ]
+    }
+  },
+  {
+    "id": "stock-monitor",
+    "name": "物料缺件",
+    "icon": "warehouse",
+    "color": "amber",
+    "ontologyNodes": ["obj:WorkOrder", "obj:BOM", "obj:BOMLine", "obj:Part"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "scan", "label": "工单物料核查", "system": "MES", "status": "completed" },
+        { "id": "match", "label": "BOM-库存比对", "system": "WMS", "status": "completed" },
+        { "id": "alert", "label": "缺件告警", "system": "WMS", "status": "in-progress" },
+        { "id": "plan", "label": "补料计划", "system": "WMS", "status": "pending" },
+        { "id": "resolve", "label": "齐套确认", "system": "MES", "status": "pending" }
+      ]
+    }
+  },
+  {
+    "id": "supplier-mgmt",
+    "name": "紧急补货",
+    "icon": "shopping-cart",
+    "color": "green",
+    "ontologyNodes": ["obj:Supplier", "obj:SupplierPart", "obj:PurchaseOrder"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "shortage", "label": "缺口确认", "system": "WMS", "status": "completed" },
+        { "id": "match", "label": "供应商匹配", "system": "WMS", "status": "completed" },
+        { "id": "create-po", "label": "紧急采购单", "system": "WMS", "status": "in-progress" },
+        { "id": "approve", "label": "审批加速", "system": "WMS", "status": "pending" },
+        { "id": "track", "label": "物流追踪", "system": "WMS", "status": "pending" }
+      ]
+    }
+  },
+  {
+    "id": "bom-exception",
+    "name": "BOM异常",
+    "icon": "shield-alert",
+    "color": "purple",
+    "ontologyNodes": ["obj:BOM", "obj:BOMLine", "obj:Product", "obj:WorkOrder"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "detect", "label": "异常检测", "system": "MES", "status": "completed" },
+        { "id": "trace", "label": "物料追溯", "system": "MES", "status": "completed" },
+        { "id": "impact", "label": "影响评估", "system": "MES", "status": "in-progress" },
+        { "id": "adjust", "label": "BOM调整", "system": "MES", "status": "pending" },
+        { "id": "sync", "label": "工单同步", "system": "MES", "status": "pending" }
+      ]
+    }
+  },
+  {
+    "id": "aps",
+    "name": "APS",
+    "icon": "boxes",
+    "color": "blue",
+    "ontologyNodes": [],
+    "subwayMap": { "nodes": [] },
+    "externalUrl": "http://124.221.61.215:3000/"
+  },
+  {
+    "id": "tms",
+    "name": "TMS",
+    "icon": "wrench",
+    "color": "yellow",
+    "ontologyNodes": [],
+    "subwayMap": { "nodes": [] },
+    "externalUrl": "http://124.221.61.215/"
+  },
+  {
+    "id": "wms",
+    "name": "WMS",
+    "icon": "archive",
+    "color": "orange",
+    "ontologyNodes": [],
+    "subwayMap": { "nodes": [] },
+    "externalUrl": "http://43.142.255.191:8000/"
+  },
+  {
+    "id": "mes",
+    "name": "MES",
+    "icon": "factory",
+    "color": "indigo",
+    "ontologyNodes": [],
+    "subwayMap": { "nodes": [] },
+    "externalUrl": "http://43.142.255.191:8081/"
+  }
+]

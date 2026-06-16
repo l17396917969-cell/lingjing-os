@@ -1,0 +1,35 @@
+{
+  "lines": [
+    { "text": "正在扫描 WMS 库存数据流...", "type": "info" },
+    { "text": "检测到异常模式: 多个零件库存低于安全阈值", "type": "info", "highlightNodes": ["PartDefinition"] },
+    { "text": "Crystal 32.768kHz: in_stock=0, min=50 → CRITICAL", "type": "analysis", "highlightNodes": ["PartDefinition", "StockLevel"] },
+    { "text": "关联分析: 交叉检查 MES 在制工单 BOM 需求...", "type": "analysis", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder"] },
+    { "text": "发现关联: MO-2026-0043 需 Crystal ×100 但库存为 0", "type": "discovery", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "BillOfMaterials"] },
+    { "text": "定位供应商: DigiKey / Mouser 可供货...", "type": "analysis", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "置信度: 97.2% | 影响工单: 4 个 | 缺料零件: 7 个", "type": "analysis", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "建议: 创建物料短缺预警应用", "type": "discovery", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "MATCH (p:Part)-[:hasStock]->(s:StockLevel)", "type": "cypher", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "WHERE s.in_stock < p.minimum_stock", "type": "cypher", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "MATCH (mo:ManufacturingOrder)-[:requiresPart]->(p)", "type": "cypher", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "RETURN p.name, s.in_stock, s.minimum_stock, mo.ref", "type": "cypher", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] },
+    { "text": "✓ 新事件应用已生成: 物料短缺预警", "type": "discovery", "highlightNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"] }
+  ],
+  "cypherQuery": "MATCH (p:Part)-[:hasStock]->(s:StockLevel)\nWHERE s.in_stock < p.minimum_stock\nMATCH (mo:ManufacturingOrder)-[:requiresPart]->(p)\nRETURN p.name, s.in_stock, s.minimum_stock, mo.ref",
+  "generatedApp": {
+    "id": "shortage-alert",
+    "name": "物料短缺预警",
+    "icon": "package-search",
+    "color": "red",
+    "badge": 7,
+    "ontologyNodes": ["PartDefinition", "StockLevel", "ManufacturingOrder", "Supplier"],
+    "subwayMap": {
+      "nodes": [
+        { "id": "scan", "label": "库存扫描", "system": "WMS", "status": "completed" },
+        { "id": "cross-check", "label": "BOM交叉检查", "system": "MES", "status": "completed" },
+        { "id": "alert", "label": "触发预警", "system": "WMS", "status": "in-progress" },
+        { "id": "restock", "label": "补货执行", "system": "WMS", "status": "pending" },
+        { "id": "verify", "label": "到货验证", "system": "WMS", "status": "pending" }
+      ]
+    }
+  }
+}

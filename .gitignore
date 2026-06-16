@@ -1,0 +1,21 @@
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# IDE / 编辑器临时
+.idea/
+.vscode/
+*.swp
+*~
+
+# Node / Python 缓存(子目录各自有自己的 .gitignore,这里兜底)
+**/__pycache__/
+**/.venv/
+**/node_modules/
+**/dist/
+**/build/
+
+# 环境变量(必须各子目录单独 .env,不能进 git)
+**/.env
+**/.env.local
+**/.env.*.local

@@ -1,0 +1,15 @@
+[
+  { "source": "part:Polyfuse 1A 1812", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:Polyfuse 1A 1812", "target": "route:ROUTE-PWR-MOD", "link_type": "USED_IN" },
+  { "source": "part:IC ATmega328P", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:IC ATmega328P", "target": "route:ROUTE-SENSOR-IF", "link_type": "USED_IN" },
+  { "source": "part:Inductor 10μH 2A", "target": "route:ROUTE-PWR-MOD", "link_type": "USED_IN" },
+  { "source": "part:Inductor 10μH 2A", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:Capacitor 100nF 0603", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:Capacitor 100nF 0603", "target": "route:ROUTE-SENSOR-IF", "link_type": "USED_IN" },
+  { "source": "part:Resistor 10kΩ 0603", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:LED Red 0805", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:Crystal 16MHz", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:Connector USB-C 16Pin", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" },
+  { "source": "part:PCB 4-Layer 100x80", "target": "route:ROUTE-IND-CTRL-V2", "link_type": "USED_IN" }
+]

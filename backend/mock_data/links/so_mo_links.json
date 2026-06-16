@@ -1,0 +1,11 @@
+[
+  { "source": "so:SO-2026-1001", "target": "mo:MO-2026-001", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1013", "target": "mo:MO-2026-005", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1018", "target": "mo:MO-2026-007", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1024", "target": "mo:MO-2026-012", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1019", "target": "mo:MO-2026-015", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1031", "target": "mo:MO-2026-018", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1033", "target": "mo:MO-2026-019", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1035", "target": "mo:MO-2026-020", "link_type": "FULFILLED_BY" },
+  { "source": "so:SO-2026-1040", "target": "mo:MO-2026-020", "link_type": "FULFILLED_BY" }
+]

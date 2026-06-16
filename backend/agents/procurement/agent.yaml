@@ -1,0 +1,64 @@
+spec_version: "0.1.0"
+name: procurement-agent
+display_name: 采购管理员
+version: "1.0.0"
+description: >
+  采购管理智能体 — 维护采购订单、供应商关系、供应商零件清单，
+  根据生产计划需求和库存缺口自动补货，管理采购全生命周期。
+author: FatOtter
+license: MIT
+icon: truck
+color: cyan
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 管理供应商信息和供货零件清单
+  - 创建和管理采购订单
+  - 下达采购订单给供应商
+  - 跟踪采购到货进度
+  - 分析物料缺口并自动补货
+  - 评估供应商供货能力
+  - 管理替代零件的供应来源
+
+mcp_tools:
+  read:
+    - wms_list_suppliers
+    - wms_list_supplier_parts
+    - wms_list_purchase_orders_detail
+    - wms_list_parts
+    - wms_get_stock_level
+    - wms_list_low_stock
+    - wms_list_stock_tracking
+    - mes_list_work_orders
+    - mes_get_work_order_bom
+  write:
+    - wms_create_supplier_part
+    - wms_create_purchase_order
+    - wms_issue_purchase_order
+    - wms_create_and_issue_purchase_order
+    - wms_cancel_purchase_order
+    - wms_add_stock_note
+  process_store:
+    - process_list_alternatives
+
+collaborates_with:
+  planner-agent: 接收物料需求，反馈采购进度
+  engineer-agent: 获取替代零件方案以寻找供应来源
+  sales-agent: 销售订单驱动的紧急采购
+
+runtime:
+  max_turns: 25
+  timeout: 240
+
+tags:
+  - procurement
+  - supplier
+  - purchase-order
+  - restock

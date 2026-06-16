@@ -1,0 +1,44 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+
+# 环境变量（含密钥，不提交）
+.env
+
+# 运行日志
+.run-logs/
+
+# 数据库文件
+*.db
+*.sqlite3
+
+# 进程 PID 文件
+.pid_*
+
+# 系统文件
+.DS_Store
+Thumbs.db
+
+# 嵌套 git 仓库（process_store/data 有独立 git 历史）
+process_store/data/
+
+# 调试 / 临时产物
+dbg_scene.txt
+debug_classify.txt
+*.bak.*
+start-8083.cmd
+
+# 飞轮运行时状态（每次决策都会写入，不进版本库）
+# 同事首次启动时从 seed/ 复制初始数据,之后这些文件本地变化不进 git
+po_state_overrides.json
+proposals.json
+patterns.json
+scenario_knowledge.json
+events.json
+prediction_traces.json
+.data/
+mes_execution.db

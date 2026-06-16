@@ -1,0 +1,29 @@
+[
+  {
+    "source": "part:Polyfuse 1A 1812",
+    "target": "part:Polyfuse 1.2A 1812",
+    "link_type": "CAN_REPLACE",
+    "electrical": { "status": "ok", "note": "兼容（额定电流余量 +20%）" },
+    "mechanical": { "status": "ok", "note": "完全相同（1812 封装）" },
+    "process": { "status": "ok", "note": "工艺路线一致，无需调整 SMT 参数" },
+    "cost_diff_pct": 8
+  },
+  {
+    "source": "part:IC ATmega328P",
+    "target": "part:IC ATmega328PB",
+    "link_type": "CAN_REPLACE",
+    "electrical": { "status": "ok", "note": "引脚定义一致，电气特性等价" },
+    "mechanical": { "status": "ok", "note": "TQFP-32 封装一致" },
+    "process": { "status": "warning", "note": "需更新 SMT 贴片程序 ATmega328PB 引脚映射" },
+    "cost_diff_pct": 3
+  },
+  {
+    "source": "part:Inductor 10μH 2A",
+    "target": "part:Inductor 10μH 1.5A",
+    "link_type": "CAN_REPLACE",
+    "electrical": { "status": "warning", "note": "额定电流降级 25%，需评估实际负载" },
+    "mechanical": { "status": "ok", "note": "0805 封装一致" },
+    "process": { "status": "ok", "note": "工艺路线一致" },
+    "cost_diff_pct": -5
+  }
+]

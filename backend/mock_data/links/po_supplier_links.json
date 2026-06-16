@@ -1,0 +1,8 @@
+[
+  { "source": "po:PO-2026-0418", "target": "supplier:SUP-001", "link_type": "PLACED_WITH" },
+  { "source": "po:PO-2026-0421", "target": "supplier:SUP-005", "link_type": "PLACED_WITH" },
+  { "source": "po:PO-2026-0425", "target": "supplier:SUP-008", "link_type": "PLACED_WITH" },
+  { "source": "po:PO-2026-0427", "target": "supplier:SUP-002", "link_type": "PLACED_WITH" },
+  { "source": "po:PO-2026-0395", "target": "supplier:SUP-001", "link_type": "PLACED_WITH" },
+  { "source": "po:PO-2026-0408", "target": "supplier:SUP-004", "link_type": "PLACED_WITH" }
+]

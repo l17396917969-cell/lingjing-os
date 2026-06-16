@@ -1,0 +1,76 @@
+@import "./assets/css/lingjing-core/index.css" layer(base);
+@import "tailwindcss";
+@import "./styles/system-shell.css";
+@import "./styles/glass.css";
+@import "./styles/homepage-lingjing.css";
+@import "./styles/agent-query.css";
+@import "./styles/event-define.css";
+@import "./styles/ai-gradient-backdrop.css";
+
+/* ── 字号梯度 token（覆盖 lingjing-core 默认值）──
+   --text-2xs  10px  最小标注：徽章数字、角标
+   --text-xs   11px  辅助信息：时间戳、计数、表头
+   --text-sm   12px  次要正文：标签、按钮、元数据
+   --text-base 13px  基础正文：表格内容、描述、列表
+   --text-md   14px  主要正文：卡片内容、对话消息、输入框
+   --text-lg   16px  小标题：卡片标题、分段标题
+   --text-xl   20px  次级标题：页面区块标题、大数字
+   --text-2xl  24px  主标题：页面级标题
+*/
+:root {
+  --font-size-2xs:  10px;
+  --font-size-xs:   11px;
+  --font-size-sm:   12px;
+  --font-size-base: 13px;
+  --font-size-md:   14px;
+  --font-size-lg:   16px;
+  --font-size-xl:   20px;
+  --font-size-2xl:  24px;
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@theme {
+  --color-factory-cyan: #0066CC;
+  --color-factory-blue: #0066CC;
+  --color-factory-purple: #4338CA;
+  --color-machine-green: #00A383;
+  --color-factory-amber: #D97706;
+  --color-factory-red: #DC2626;
+  --color-factory-pink: #ec4899;
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    box-shadow: 0 0 8px 2px rgba(0, 102, 204, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 20px 6px rgba(0, 102, 204, 0.4);
+  }
+}
+
+@keyframes scan-line {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  10% {
+    opacity: 1;
+  }
+  90% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(100vh);
+    opacity: 0;
+  }
+}
+
+@keyframes typing-cursor {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}

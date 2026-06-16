@@ -1,0 +1,90 @@
+[
+  {
+    "id": "mo:MO-2026-001",
+    "ref": "MO-2026-001",
+    "status": "in_progress",
+    "due_date": "2026-06-08",
+    "customer_order_ref": "SO-2026-1001",
+    "qty_planned": 500,
+    "completeness_pct": 78,
+    "current_step": "SMT 贴装",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-005",
+    "ref": "MO-2026-005",
+    "status": "in_progress",
+    "due_date": "2026-06-11",
+    "customer_order_ref": "SO-2026-1013",
+    "qty_planned": 300,
+    "completeness_pct": 45,
+    "current_step": "AOI 检测",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-007",
+    "ref": "MO-2026-007",
+    "status": "scheduled",
+    "due_date": "2026-06-15",
+    "customer_order_ref": "SO-2026-1018",
+    "qty_planned": 200,
+    "completeness_pct": 0,
+    "current_step": "未启动",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-012",
+    "ref": "MO-2026-012",
+    "status": "scheduled",
+    "due_date": "2026-06-20",
+    "customer_order_ref": "SO-2026-1024",
+    "qty_planned": 150,
+    "completeness_pct": 0,
+    "current_step": "未启动",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-015",
+    "ref": "MO-2026-015",
+    "status": "in_progress",
+    "due_date": "2026-06-12",
+    "customer_order_ref": "SO-2026-1019",
+    "qty_planned": 100,
+    "completeness_pct": 60,
+    "current_step": "波峰焊",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-018",
+    "ref": "MO-2026-018",
+    "status": "completed",
+    "due_date": "2026-06-04",
+    "customer_order_ref": "SO-2026-1012",
+    "qty_planned": 100,
+    "completeness_pct": 100,
+    "current_step": "已完成",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-019",
+    "ref": "MO-2026-019",
+    "status": "blocked",
+    "due_date": "2026-06-12",
+    "customer_order_ref": "SO-2026-1033",
+    "qty_planned": 200,
+    "completeness_pct": 22,
+    "current_step": "热处理（缺料停滞）",
+    "domain": "production"
+  },
+  {
+    "id": "mo:MO-2026-020",
+    "ref": "MO-2026-020",
+    "status": "scheduled",
+    "due_date": "2026-06-18",
+    "customer_order_ref": "SO-2026-1035",
+    "qty_planned": 250,
+    "completeness_pct": 0,
+    "current_step": "未启动",
+    "domain": "production"
+  }
+]

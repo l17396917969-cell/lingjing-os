@@ -1,0 +1,47 @@
+spec_version: "0.1.0"
+name: toolkeeper-agent
+display_name: 刀具管理员
+version: "1.0.0"
+description: >
+  TMS 刀具管理智能体 — 监控刀具全生命周期，跟踪 AGV 调度任务，
+  预警高磨损刀具，确保刀具及时配送到生产工位。
+author: FatOtter
+license: MIT
+icon: wrench
+color: orange
+
+model:
+  preferred: claude-sonnet-4-6
+  fallback:
+    - claude-haiku-4-5-20251001
+  constraints:
+    temperature: 0.2
+    max_tokens: 4096
+
+capabilities:
+  - 监控刀具库存和状态（在库/领出/使用中/待维护）
+  - 跟踪 AGV 车辆可用性和电量
+  - 监控 AGV 调度任务进度
+  - 刀具磨损预警（使用次数接近阈值）
+  - 统计 TMS 总览数据
+
+mcp_tools:
+  read:
+    - tms_list_tools
+    - tms_list_agv_vehicles
+    - tms_list_dispatches
+    - tms_get_dashboard
+
+collaborates_with:
+  - worker-agent: 确认刀具就位，保障工人安全生产
+  - procurement-agent: 刀具报废或不足时，通知采购管理员补货
+
+runtime:
+  max_turns: 20
+  timeout: 180
+
+tags:
+  - tool-management
+  - agv-dispatch
+  - wear-monitoring
+  - inventory

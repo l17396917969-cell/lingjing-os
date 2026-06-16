@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Left green part - reversed L shape -->
+  <path d="M64 48 C64 21.5 85.5 0 112 0 L208 0 L208 48 L112 48 L112 368 L208 368 L208 272 L160 272 L160 224 L256 224 L256 416 L208 416 L208 464 C208 490.5 186.5 512 160 512 L112 512 C85.5 512 64 490.5 64 464 Z" fill="#2DD4A8"/>
+  <!-- Right blue part - reversed L shape mirrored -->
+  <path d="M448 464 C448 490.5 426.5 512 400 512 L304 512 L304 464 L400 464 L400 144 L304 144 L304 240 L352 240 L352 288 L256 288 L256 96 L304 96 L304 48 C304 21.5 325.5 0 352 0 L400 0 C426.5 0 448 21.5 448 48 Z" fill="#1A8CFF"/>
+</svg>

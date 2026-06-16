@@ -1,0 +1,110 @@
+[
+  {
+    "id": "workstep:SMT 贴装",
+    "step_name": "SMT 贴装",
+    "category": "assembly",
+    "equipment": "Yamaha YSM20 贴片机",
+    "duration_min": 25,
+    "skill_required": "SMT 操作员",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:AOI 检测",
+    "step_name": "AOI 检测",
+    "category": "quality",
+    "equipment": "Saki BF-X3 AOI 系统",
+    "duration_min": 8,
+    "skill_required": "QA 工程师",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:波峰焊",
+    "step_name": "波峰焊",
+    "category": "assembly",
+    "equipment": "ERSA POWERFLOW e-N2",
+    "duration_min": 12,
+    "skill_required": "波峰焊操作员",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:回流焊",
+    "step_name": "回流焊",
+    "category": "assembly",
+    "equipment": "BTU Pyramax 100N 回流炉",
+    "duration_min": 15,
+    "skill_required": "SMT 操作员",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:老化测试",
+    "step_name": "老化测试",
+    "category": "quality",
+    "equipment": "通用老化测试柜",
+    "duration_min": 240,
+    "skill_required": "QA 工程师",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:钻孔",
+    "step_name": "钻孔",
+    "category": "machining",
+    "equipment": "PCB 钻孔机",
+    "duration_min": 18,
+    "skill_required": "数控操作员",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:X-RAY 检测",
+    "step_name": "X-RAY 检测",
+    "category": "quality",
+    "equipment": "X-RAY 焊点检测机",
+    "duration_min": 10,
+    "skill_required": "QA 工程师",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:振动测试",
+    "step_name": "振动测试",
+    "category": "quality",
+    "equipment": "振动试验台",
+    "duration_min": 60,
+    "skill_required": "可靠性工程师",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:CNC 粗加工",
+    "step_name": "CNC 粗加工",
+    "category": "machining",
+    "equipment": "DMG MORI CTX gamma CNC",
+    "duration_min": 90,
+    "skill_required": "CNC 操作员",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:热处理",
+    "step_name": "热处理",
+    "category": "machining",
+    "equipment": "真空热处理炉",
+    "duration_min": 360,
+    "skill_required": "热处理工",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:精磨",
+    "step_name": "精磨",
+    "category": "machining",
+    "equipment": "高精度平面磨床",
+    "duration_min": 45,
+    "skill_required": "精密磨削技工",
+    "domain": "production"
+  },
+  {
+    "id": "workstep:密封性测试",
+    "step_name": "密封性测试",
+    "category": "quality",
+    "equipment": "氦质谱检漏仪",
+    "duration_min": 30,
+    "skill_required": "QA 工程师",
+    "domain": "production"
+  }
+]
