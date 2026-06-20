@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { Clock, Lightbulb, AlertTriangle, CheckCircle, XCircle, Eye } from 'lucide-react';
+import { Lightbulb, AlertTriangle, CheckCircle, XCircle, Eye } from 'lucide-react';
 import type { DecisionItemVM, CompatibilityCheck } from '@/hooks/useDecisionItems';
 
 interface DecisionCardsProps {
@@ -179,16 +179,20 @@ function DecisionCard({
       <div className="pj-hv3-card-agent-row">
         {showAgentLabel ? (
           <span className="pj-hv3-card-agent">{item.agentLabel}</span>
-        ) : (
-          <span className="pj-hv3-card-deadline-inline">
-            <Clock size={11} aria-hidden="true" />
-            {item.urgency.label}
-          </span>
-        )}
+        ) : null}
         <span className="pj-hv3-card-urgency">
           <span className={`pj-hv3-card-dot ${urgencyDotClass(item.urgency.level)}`} aria-hidden="true" />
           {urgencyLabel(item.urgency.level)}
         </span>
+        {item.attentionSignal && item.attentionSignal.days >= 2 ? (
+          <span
+            className="pj-hv3-card-attention"
+            title={`你近 ${item.attentionSignal.days} 天在意图区共问询这件物料 ${item.attentionSignal.queryCount} 次${item.attentionSignal.lastAskedAt ? `（最近 ${item.attentionSignal.lastAskedAt.slice(0, 10)}）` : ''}`}
+          >
+            <Eye size={11} aria-hidden="true" />
+            你近 {item.attentionSignal.days} 天关注
+          </span>
+        ) : null}
       </div>
 
       {item.recommendation?.rejected && (
@@ -200,41 +204,24 @@ function DecisionCard({
 
       <p className="pj-hv3-card-summary">{item.summary}</p>
 
-      {item.attentionSignal && item.attentionSignal.days >= 2 ? (
-        <span
-          className="pj-hv3-card-attention"
-          title={`你近 ${item.attentionSignal.days} 天在意图区共问询这件物料 ${item.attentionSignal.queryCount} 次${item.attentionSignal.lastAskedAt ? `（最近 ${item.attentionSignal.lastAskedAt.slice(0, 10)}）` : ''}`}
-        >
-          <Eye size={11} aria-hidden="true" />
-          你近 {item.attentionSignal.days} 天关注
-        </span>
-      ) : null}
-
-      {(item.affectedOrdersCount && item.affectedOrdersCount > 0) || item.earliestDueDate || item.riskyPartsCount || item.patternTotalSamples || item.poReference ? (
-        <div className="pj-hv3-card-impact-meta">
-          {item.riskyPartsCount && item.riskyPartsCount > 0 ? (
-            <span>{item.riskyPartsCount} 件物料未达交付量</span>
-          ) : null}
-          {item.affectedOrdersCount && item.affectedOrdersCount > 0 ? (
-            <span>影响 {item.affectedOrdersCount} 张工单</span>
-          ) : null}
-          {item.earliestDueDate ? (
-            <span>最早交期 {item.earliestDueDate}</span>
-          ) : null}
-          {item.patternTotalSamples && item.patternTotalSamples > 0 ? (
-            <span>{item.patternTotalSamples} 次提案 / 主因 {item.patternPrimaryCode}</span>
-          ) : null}
-          {item.applicableRouteHint ? (
-            <span>适用 {item.applicableRouteHint}</span>
-          ) : null}
-          {item.poSupplierName && typeof item.poSupplierOnTimePct === 'number' ? (
-            <span>{item.poSupplierName} 履约率 {item.poSupplierOnTimePct}%</span>
-          ) : null}
-          {item.poPartName && item.poQtyOrdered ? (
-            <span>{item.poPartName} × {item.poQtyOrdered} 件</span>
-          ) : null}
-        </div>
-      ) : null}
+      {(() => {
+        // 关键数据段：每个事实只在这里出现一次（天数/履约率/数量等不再散落到 summary/urgency/reason）
+        // 始终渲染，空时显示 "-" 占位，保证卡间该段固定行高、段落对齐
+        const metas: string[] = [];
+        if (item.poDaysOverdue && item.poDaysOverdue > 0) metas.push(`已逾 ${item.poDaysOverdue} 天`);
+        if (item.riskyPartsCount && item.riskyPartsCount > 0) metas.push(`${item.riskyPartsCount} 件物料未达交付量`);
+        if (item.affectedOrdersCount && item.affectedOrdersCount > 0) metas.push(`影响 ${item.affectedOrdersCount} 张工单`);
+        if (item.earliestDueDate) metas.push(`最早交期 ${item.earliestDueDate}`);
+        if (item.patternTotalSamples && item.patternTotalSamples > 0) metas.push(`${item.patternTotalSamples} 次提案 / 主因 ${item.patternPrimaryCode}`);
+        if (item.applicableRouteHint) metas.push(`适用 ${item.applicableRouteHint}`);
+        if (item.poSupplierName && typeof item.poSupplierOnTimePct === 'number') metas.push(`${item.poSupplierName} 履约率 ${item.poSupplierOnTimePct}%`);
+        if (item.poPartName && item.poQtyOrdered) metas.push(`${item.poPartName} × ${item.poQtyOrdered} 件`);
+        return (
+          <div className="pj-hv3-card-impact-meta">
+            {metas.length > 0 ? metas.map((m, i) => <span key={i}>{m}</span>) : <span className="pj-hv3-card-meta-empty">-</span>}
+          </div>
+        );
+      })()}
 
       {item.compatibilityHint || item.rejectionRateHint ? (
         <div className="pj-hv3-card-engineer-hint">
@@ -270,12 +257,6 @@ function DecisionCard({
         </div>
       )}
 
-      {showAgentLabel && item.urgency.label ? (
-        <div className="pj-hv3-card-deadline">
-          <Clock size={12} aria-hidden="true" />
-          <span>{item.urgency.label}</span>
-        </div>
-      ) : null}
       <div className="pj-hv3-card-actions">
         {isEngineerCard ? (
           <>

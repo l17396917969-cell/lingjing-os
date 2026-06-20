@@ -3203,10 +3203,10 @@
 .pj-hv3-card-agent-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 2px;
-  min-height: 22px;  /* 统一段 1 时间锚行高,无论显示 agentLabel 还是 deadline-inline 都占同样空间 */
+  min-height: 22px;  /* 统一段 1 紧迫标识行高;紧迫标签 + 关注信号在此行紧挨左排 */
 }
 
 .pj-hv3-card-agent {
@@ -6228,6 +6228,12 @@
   margin: 6px 0 8px;
   font-size: 11px;
   color: var(--theme-text-secondary);
+  min-height: 17px;  /* 固定一行高,空段显示 "-" 占位,保证卡间该段对齐 */
+}
+
+.pj-hv3-card-meta-empty {
+  color: var(--theme-text-tertiary);
+  opacity: 0.5;
 }
 
 .pj-hv3-card-impact-meta span {

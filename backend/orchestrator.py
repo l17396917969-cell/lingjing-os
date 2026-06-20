@@ -2425,8 +2425,7 @@ def _scan_po_overdue_proposals() -> int:
             path_label = "催单(供应商履约风险)"
         confidence = "高" if days_overdue >= 5 else "中"
         reason = (
-            f"{sup_name} 应到 {expected} 已逾 {days_overdue} 天未到货,"
-            f"履约率 {int((on_time_rate or 0) * 100)}%。建议催单 + 加急条款。"
+            f"{sup_name} 应到 {expected} 未到货,建议催单 + 加急条款。"
         )
 
         _proposal_store[proposal_id] = {
