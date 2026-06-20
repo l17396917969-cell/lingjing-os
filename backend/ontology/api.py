@@ -3,6 +3,7 @@ Ontology Query API — bridges Neo4j ontology to MCP tools for instance data.
 
 Runs on port 8082. Endpoints:
   GET  /ontology/graph       → full graph for visualization
+  GET  /ontology/schema      → ontology schema (object/link types) from _schema.json
   GET  /ontology/object/:rid → single ObjectType with properties
   POST /ontology/query       → query instances via ontology → MCP bridge
   GET  /ontology/actions     → available MCP-backed actions
@@ -146,55 +147,151 @@ def neo4j_session():
 
 @app.get("/ontology/graph")
 def get_graph():
-    """Return full ontology graph (nodes + edges) for reagraph visualization."""
-    with neo4j_session() as s:
-        nodes_result = s.run("""
-            MATCH (n)
-            WHERE n:ObjectType OR n:LinkType OR n:InterfaceType OR n:ActionType
-            RETURN n.rid AS id, labels(n)[0] AS nodeType,
-                   n.api_name AS api_name, n.display_name AS label,
-                   n.description AS description,
-                   coalesce(n.group_name, 'default') AS group_name,
-                   coalesce(n.source_system, '') AS source_system,
-                   coalesce(n.mcp_tool, '') AS mcp_tool,
-                   coalesce(n.asset_mapping, '') AS asset_mapping
-        """)
-        nodes = []
-        for r in nodes_result:
-            nodes.append({
-                "id": r["id"],
-                "label": r["label"] or r["api_name"],
-                "fill": _group_color(r["group_name"], r["nodeType"], r.get("asset_mapping", "")),
-                "size": _node_size(r["nodeType"]),
-                "data": {
-                    "nodeType": r["nodeType"],
-                    "group": r["group_name"],
-                    "api_name": r["api_name"],
-                    "description": r["description"],
-                    "source_system": r["source_system"],
-                    "mcp_tool": r["mcp_tool"],
-                    "asset_mapping": r.get("asset_mapping", ""),
-                },
-            })
+    """本体类型蓝图(ObjectType 节点 + LinkType 边),供本体管理页图谱视图渲染。
+    与表格视图同源 = mock_data/_schema.json(唯一 schema 真值源),不查 Neo4j。
+    节点 = ObjectType;边 = LinkType(source_type → target_type)。"""
+    raw = _load_full_schema()
+    nodes = []
+    for api_name, ot in raw.get("_object_types", {}).items():
+        if api_name.startswith("_"):
+            continue
+        nodes.append({
+            "id": f"obj:{api_name}",
+            "label": ot.get("display_name") or api_name,
+            "fill": _group_color(ot.get("domain", "default"), "ObjectType", ""),
+            "size": _node_size("ObjectType"),
+            "data": {
+                "nodeType": "ObjectType",
+                "group": ot.get("domain", "default"),
+                "api_name": api_name,
+                "description": ot.get("description", ""),
+                "source_system": "",
+                "primary_key": ot.get("primary_key", ""),
+            },
+        })
 
-        edges_result = s.run("""
-            MATCH (a)-[r]->(b)
-            WHERE (a:ObjectType OR a:LinkType OR a:InterfaceType OR a:ActionType)
-              AND (b:ObjectType OR b:LinkType OR b:InterfaceType OR b:ActionType
-                   OR b:SharedPropertyType)
-            RETURN a.rid AS source, b.rid AS target, type(r) AS rel_type
-        """)
-        edges = []
-        for r in edges_result:
-            eid = f"{r['source']}-{r['rel_type']}-{r['target']}"
-            edges.append({
-                "id": eid,
-                "source": r["source"],
-                "target": r["target"],
-                "label": r["rel_type"],
-            })
+    edges = []
+    for api_name, lt in raw.get("_link_types", {}).items():
+        if api_name.startswith("_"):
+            continue
+        src = lt.get("source_type", "")
+        tgt = lt.get("target_type", "")
+        if not src or not tgt:
+            continue
+        # target_type 可能是联合写法 "ProcessRoute | ProcessStep",拆开各连一条
+        for one_tgt in [t.strip() for t in str(tgt).split("|")]:
+            for one_src in [s.strip() for s in str(src).split("|")]:
+                edges.append({
+                    "id": f"obj:{one_src}-{api_name}-obj:{one_tgt}",
+                    "source": f"obj:{one_src}",
+                    "target": f"obj:{one_tgt}",
+                    "label": lt.get("display_name") or api_name,
+                })
 
     return {"nodes": nodes, "edges": edges}
+
+
+# ── GET /ontology/schema ──────────────────────────────────────────────────────
+# 唯一 schema 真值源 = mock_data/_schema.json。前端本体管理页(/graph)消费此接口。
+# 纯读 JSON 不依赖 Neo4j;后端结构(required_fields/optional_fields)转成前端 OntologySchemaData。
+_SCHEMA_CACHE: dict | None = None
+
+
+def _load_full_schema() -> dict:
+    """读 mock_data/_schema.json 全文,进程内缓存。唯一 schema 真值源。"""
+    global _SCHEMA_CACHE
+    if _SCHEMA_CACHE is not None:
+        return _SCHEMA_CACHE
+    # api.py 在 backend/ontology/,_schema.json 在 backend/mock_data/
+    schema_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "mock_data", "_schema.json",
+    )
+    with open(schema_path, encoding="utf-8") as f:
+        _SCHEMA_CACHE = json.load(f)
+    return _SCHEMA_CACHE
+
+
+def _infer_data_type(field: str) -> str:
+    """按字段名启发式推断数据类型,与前端 dtClass() 的 token 对齐保证染色正确。
+    _schema.json 不带类型定义时的转换层兜底,补完元数据后此函数会被真定义取代。"""
+    f = field.lower()
+    if f.endswith(("_at", "_date", "_since", "_from")) or "date" in f:
+        return "DT_DATETIME"
+    if any(k in f for k in ("rate", "pct", "price", "amount", "cost")):
+        return "DT_DOUBLE"
+    if any(k in f for k in ("qty", "stock", "_days", "count", "moq", "duration", "priority")):
+        return "DT_INTEGER"
+    if any(k in f for k in ("flag", "preferred", "required", "compat")):
+        return "DT_BOOLEAN"
+    return "DT_STRING"
+
+
+def _to_frontend_schema(raw: dict) -> dict:
+    """把 _schema.json 后端结构转成前端 OntologySchemaData。
+    缺失字段补中性默认(display_name 回落 api_name / description 空 / tool_bindings 空),
+    不编造中文名或虚构 MCP 工具(守不造假铁律)。"""
+    object_types = []
+    for api_name, ot in raw.get("_object_types", {}).items():
+        if api_name.startswith("_"):
+            continue
+        props = []
+        for fld in ot.get("required_fields", []):
+            props.append({
+                "api_name": fld, "display_name": fld,
+                "data_type": _infer_data_type(fld), "required": True,
+            })
+        for fld in ot.get("optional_fields", []):
+            props.append({
+                "api_name": fld, "display_name": fld,
+                "data_type": _infer_data_type(fld), "required": False,
+            })
+        object_types.append({
+            "api_name": api_name,
+            "display_name": ot.get("display_name") or api_name,
+            "description": ot.get("description", ""),
+            "property_count": len(props),
+            "primary_key": ot.get("primary_key", ""),
+            "interfaces": ot.get("implements", []),
+            "properties": props,
+            "tool_bindings": [],
+        })
+
+    link_types = []
+    for api_name, lt in raw.get("_link_types", {}).items():
+        if api_name.startswith("_"):
+            continue
+        link_types.append({
+            "api_name": api_name,
+            "display_name": lt.get("display_name") or api_name,
+            "description": lt.get("semantic", ""),
+            "source": lt.get("source_type", ""),
+            "target": lt.get("target_type", ""),
+            "cardinality": lt.get("cardinality", ""),
+        })
+
+    action_types = {k: v for k, v in raw.get("_action_types", {}).items() if not k.startswith("_")}
+    interfaces = {k: v for k, v in raw.get("_interface_types", {}).items() if not k.startswith("_")}
+    shared_props = {k: v for k, v in raw.get("_shared_property_types", {}).items() if not k.startswith("_")}
+    return {
+        "version": raw.get("_schema_version", ""),
+        "object_types": object_types,
+        "link_types": link_types,
+        "action_type_count": len(action_types),
+        "interface_count": len(interfaces),
+        "function_count": 0,
+        "shared_property_count": len(shared_props),
+    }
+
+
+@app.get("/ontology/schema")
+def get_schema():
+    """返回前端结构的本体 schema。唯一真值源 = mock_data/_schema.json。"""
+    try:
+        raw = _load_full_schema()
+    except FileNotFoundError:
+        raise HTTPException(503, "本体 schema 文件缺失,无法返回 schema")
+    return _to_frontend_schema(raw)
 
 
 NODE_GROUP_COLORS = {
@@ -3557,15 +3654,15 @@ def _build_urgency(evt: dict) -> dict:
             return {"label": "生产中,缺料风险", "level": "high"}
         return {"label": "待启动,排程关注", "level": "medium"}
 
-    # PO 逾期 EVT-PO-OVERDUE:按逾期天数派生
+    # PO 逾期 EVT-PO-OVERDUE:按逾期天数派生(label 只给紧迫语义,天数归"关键数据"段避免重复)
     if event_code.startswith("EVT-PO-OVERDUE-"):
         days = data.get("days_overdue", 0)
         if days >= 5:
-            return {"label": f"已逾 {days} 天,今日必拍", "level": "critical"}
+            return {"label": "今日必拍", "level": "critical"}
         elif days >= 3:
-            return {"label": f"已逾 {days} 天,3 天内拍板", "level": "high"}
+            return {"label": "3 天内拍板", "level": "high"}
         else:
-            return {"label": f"已逾 {days} 天,本周内", "level": "medium"}
+            return {"label": "本周内", "level": "medium"}
 
     # 兜底
     if impact == "critical" or priority == "P1":
@@ -3754,10 +3851,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             ratio = data.get("ratio_to_safety_pct", 0)
             summary = f"{part_name} 库存逼近 {ratio}%"
         elif is_po_overdue:
-            # PO 逾期:订单维度,段 3 ≤15 字
+            # PO 逾期:订单维度,summary 只说"谁·什么"(天数归"关键数据"段,避免重复)
             po_ref = data.get("po_reference", "")
-            days = data.get("days_overdue", 0)
-            summary = f"{po_ref} 已逾 {days} 天"
+            summary = f"{po_ref} 采购逾期"
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:

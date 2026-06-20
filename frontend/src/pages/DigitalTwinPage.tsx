@@ -166,7 +166,7 @@ export default function DigitalTwinPage() {
   const [schemaTab, setSchemaTab] = useState<SchemaTab>('object');
   const [search, setSearch] = useState('');
 
-  const { schema, loading: schemaLoading } = useOntologySchema();
+  const { schema, loading: schemaLoading, error: schemaError } = useOntologySchema();
   const { graphViewId, setGraphViewId } = useAppContext();
   const viewConfig = VIEW_CONFIGS[graphViewId];
 
@@ -325,6 +325,12 @@ export default function DigitalTwinPage() {
               <div className="pj-dt-state">
                 <Loader2 size={20} className="pj-agent-thinking-icon" />
                 <span>正在加载 Schema 数据…</span>
+              </div>
+            ) : schemaError ? (
+              <div className="pj-dt-state">
+                <Sparkles size={20} style={{ color: 'var(--warning-base)' }} />
+                <div className="pj-dt-state-title">Schema 接口暂不可用</div>
+                <p className="pj-dt-state-desc">{schemaError}</p>
               </div>
             ) : schemaTab === 'object' ? (
               <div className="pj-schema-table-wrap">
