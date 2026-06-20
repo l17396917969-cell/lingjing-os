@@ -10,6 +10,21 @@
 - 规则承接(用户主动高频)
 - LLM 兜底(用户主动长尾)
 
+## 三层数据架构(与三层产品边界是不同维度,别混)
+
+产品边界讲"功能怎么分",数据架构讲"数据怎么分层"。**三层数据严格分开,不要混为一谈**(踩过坑:把 schema 和 instance 当一回事,误判"已统一"):
+
+| 层 | 是什么 | 落在哪 | 谁能写 |
+|---|---|---|---|
+| **Schema 定义** | ObjectType/LinkType/属性的**类型定义**(本体的"源头") | `backend/mock_data/_schema.json`(**唯一 schema 真值源**) | 本体管理页 `/graph`(当前只读展示,增删改是后续阶段) |
+| **Instance 实例** | 具体的物料/供应商/工单/PO 等**实例数据** | `backend/mock_data/objects/*.json` + `links/*.json` | 只读基线 + `data/overlay/` 派生态写回 |
+| **Derived 派生** | 由实例 + 规则**实时算出**的态(risk_tier/status_stock/available_actions 等) | 不落盘,`ontology/derived/` 现算 | 不写,纯派生 |
+
+**关键规则**:
+- `_schema.json` 是**唯一** schema 真值源。后端 `GET /ontology/schema` 和 `/ontology/graph` 都从它派生,前端本体页(`/graph`)消费这俩接口。**前端不准再硬编码假 schema 兜底**(踩过:前端 MOCK_SCHEMA 与后端 _schema.json 是两套,本体页一直架空)。
+- 决策卡/事件/cosmos 的**内容来自 Instance + Derived**,不存进 Schema。Schema 只在展示时用于字段定义和染色。
+- `/graph` 是**本体 schema 管理页**(管类型定义),不管 event/决策卡。别往这里塞业务内容。
+
 ## 子项目分工
 
 | 子目录 | AGENTS.md |
@@ -28,11 +43,15 @@
 - ❌ 决策卡里加对话框 → 决策是单次拍板,不是对话
 - ❌ 在意图区加"问 AI"独立入口 → 违反 [[AI Native 不做独立查询入口]]
 
-### 2. 真值源 = mock_data + 真接口合一
+### 2. 真值源 = 显式开关切换,不做隐式回退
 
-**真值源策略**: 后端 helper 函数应该先尝试调真接口(APS / InvenTree / Dolibarr / MES / WMS),失败 / 未配置 → 回退 `data_helpers._load_all_objects()` 读 mock_data。
+数据源由 `config.DATA_SOURCE` 开关**显式决定**,不由网络可达性隐式切换。
+- `mock`(当前默认,现场无外网): 走 `data_helpers._load_all_objects()` + `mock_*` 适配器
+- 接真系统时 `.env` 设 `DATA_SOURCE=inventree` 等: 走对应 client
 
-未来真接口逐个对接,helper 内部切换,**调用方零感知**。
+mock 路径经 `mock_low_stock/mock_work_orders/mock_parts/mock_suppliers` reshape 成与真接口一致的契约,下游零改;接真系统时 helper 内部切换,**调用方零感知**。
+
+❌ **不做"网络通就用真、断了落 mock"的隐式回退**——否则首页与 cosmos/工作面会按网络可达性分叉成两套源。真接口返空/失败按错误处理(记 errors / 抛出 / 返空),不静默回退 mock。详见 `backend/AGENTS.md`。
 
 ### 3. 飞轮三层真相
 

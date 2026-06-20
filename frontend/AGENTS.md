@@ -150,10 +150,10 @@ API 失败 / 未启动时显示 skeleton / error,**不出 MOCK_ITEMS 假数据**
 - 意图答问通过 `/api/v1/intent/answer` POST
 
 **两个 ontology hook 区别**(避免错用):
-- `useOntologyGraph` (`/ontology/graph`): 老接口,本体编辑 / schema 管理类页面用,不带业务派生
-- `useCosmos` (`/ontology/cosmos`): **新接口,业务全景图谱用**,节点带 derived (risk_tier / status_stock / available_actions),按角色裁剪
+- `useOntologyGraph` (`/ontology/graph`) + `useOntologySchema` (`/ontology/schema`): **本体管理页 `/graph` 专用**,两接口都从后端唯一 schema 真值源 `_schema.json` 派生(graph 给图谱视图的类型蓝图 8 节点,schema 给表格视图的类型定义)。**渲染 Schema 层(类型定义),不是 Instance 实例。** 接口失败显式报错,**不准 fallback 假数据**(已删除历史 MOCK_SCHEMA/MOCK_GRAPH_DATA)
+- `useCosmos` (`/ontology/cosmos`): **业务全景图谱用**,渲染 Instance + Derived(节点带 risk_tier / status_stock / available_actions),按角色裁剪
 
-业务页应该用 `useCosmos`,`useOntologyGraph` 留给本体管理。
+业务实例页用 `useCosmos`;本体管理页(看 schema 类型定义)用 `useOntologyGraph`/`useOntologySchema`。两者数据层不同(Schema vs Instance),见根 `CLAUDE.md` 三层数据架构。
 
 ## 主题切换
 

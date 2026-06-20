@@ -44,9 +44,11 @@ mock 为当前主源(确定性单一真值源,现场无外网默认 `mock`);接�
 mock 路径经 `data_helpers.mock_low_stock/mock_work_orders/mock_parts/mock_suppliers` reshape 成与真接口一致的契约,下游零改。
 
 ```
-mock_data/objects/*.json   ← 物料/供应商/工单/PO/事件等实例数据
-mock_data/links/*.json     ← 关系数据(SUPPLIES/CONSUMES/PLACED_WITH 等)
-mock_data/_schema.json     ← Object/Link/Property 三层 schema 定义
+mock_data/objects/*.json   ← Instance 实例: 物料/供应商/工单/PO 等实例数据
+mock_data/links/*.json     ← Instance 关系: SUPPLIES/CONSUMES/PLACED_WITH 等
+mock_data/_schema.json     ← Schema 定义: ObjectType/LinkType/属性的**唯一 schema 真值源**
+                             GET /ontology/schema(表格) + /ontology/graph(图谱蓝图) 都从它派生
+                             前端本体页 /graph 消费,禁前端硬编码假 schema 兜底
        ↓
 data_helpers._load_all_objects()  ← 进程级永久 cache(首次读取后常驻)
 data_helpers._load_all_links()
