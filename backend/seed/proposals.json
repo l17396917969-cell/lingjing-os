@@ -1,0 +1,736 @@
+{
+  "PROP-SUB-Polyfuse_1A_1812": {
+    "status": "mock_executed",
+    "eventId": "EVT-MISS-55",
+    "partName": "Polyfuse 1A 1812",
+    "category": "substitution_request",
+    "approved_at": "2026-06-08T12:58:10Z",
+    "tracking": {
+      "current_step": "event_resolved",
+      "steps": [
+        {
+          "key": "mock_executed",
+          "label": "申请已提交工艺员",
+          "completed_at": "2026-06-08T12:58:10Z"
+        },
+        {
+          "key": "compatibility_check",
+          "label": "兼容性分析完成",
+          "completed_at": "2026-06-08T12:58:16Z"
+        },
+        {
+          "key": "engineering_approved",
+          "label": "工艺员批准",
+          "completed_at": "2026-06-08T12:58:28Z"
+        },
+        {
+          "key": "wms_substitution_active",
+          "label": "WMS 替代件已启用",
+          "completed_at": "2026-06-08T12:58:40Z"
+        },
+        {
+          "key": "event_resolved",
+          "label": "缺口已通过替代件解决",
+          "completed_at": "2026-06-08T12:58:50Z"
+        }
+      ]
+    },
+    "recommendation": {
+      "path": "substitution_request",
+      "path_label": "申请替代件",
+      "confidence": "高",
+      "reason": "该件无在册供应商,需触发替代件审批"
+    },
+    "substitution": {
+      "decision": {
+        "outcome": "approve",
+        "decided_at": "2026-06-09T08:01:36Z",
+        "decided_by": {
+          "role": "engineer",
+          "user_id": "mock-engineer-01",
+          "label": "工艺员"
+        },
+        "rationale": "电气/机械/工艺三维度均通过分析",
+        "rejection_code": null
+      }
+    },
+    "approval_context": {
+      "approved_at": "2026-06-09T08:01:36Z",
+      "approved_by_role": "engineer",
+      "approved_by_label": "工艺员",
+      "rationale": "电气/机械/工艺三维度均通过分析",
+      "compatibility_verified": {
+        "electrical": "电气特性兼容（额定电流余量 +20%）",
+        "mechanical": "外形尺寸完全相同（1812 封装）",
+        "process": "工艺路线一致，无需调整 SMT 参数"
+      },
+      "to_part_name": "Polyfuse 1.2A 1812",
+      "source_note": "工艺规程库匹配（接入 PLM 后由真实兼容性分析驱动）"
+    }
+  },
+  "PROP-EARLY-MO-2026-005": {
+    "status": "pending_approval",
+    "eventId": "EVT-EARLY-MO-2026-005",
+    "partName": "Polyfuse 1A 1812",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前采购",
+      "confidence": "中",
+      "reason": "工单 MO-2026-005 齐套率 46%,2 件物料未达交付量,提前采购可避免缺料"
+    },
+    "completeness_context": {
+      "mo_ref": "MO-2026-005",
+      "customer": "",
+      "completeness_pct": 46,
+      "risky_parts_count": 2,
+      "top_part_names": "Polyfuse 1A 1812、IC ATmega328P",
+      "scanned_at": "2026-06-15T02:46:47Z"
+    }
+  },
+  "PROP-PROCESS-IC": {
+    "status": "pending_approval",
+    "eventId": "EVT-PROCESS-IC",
+    "partName": "IC ATmega328P",
+    "category": "process_revision",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "process_revision",
+      "path_label": "固化进规程 v2",
+      "confidence": "中",
+      "reason": "IC 类件历史 50.0% 提案被驳回,主因 process_risk,建议提案前置该维度评估"
+    },
+    "process_revision_context": {
+      "category": "IC",
+      "primary_rejection_code": "process_risk",
+      "primary_rejection_pct": 100,
+      "rejection_rate_pct": 50.0,
+      "total_samples": 4,
+      "applicable_route_hint": "ROUTE-AS001",
+      "lesson_text": "IC 类件历史 50.0% 提案被驳回,主因 process_risk,建议提案前置该维度评估",
+      "scanned_at": "2026-06-15T02:46:47Z"
+    },
+    "agentRole": "engineer"
+  },
+  "PO-DRAFT-001": {
+    "status": "pending_approval",
+    "eventId": "EVT-MISS-6",
+    "partName": "IC ATmega328P",
+    "category": "purchase_order",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "direct_purchase",
+      "path_label": "直采补货",
+      "confidence": "高",
+      "reason": "备选供应商可用，交期正常"
+    }
+  },
+  "PO-DRAFT-002": {
+    "status": "mock_executed",
+    "eventId": "EVT-MISS-22",
+    "partName": "Inductor 10μH 2A",
+    "category": "purchase_order",
+    "approved_at": "2026-06-10T09:09:41Z",
+    "tracking": {
+      "current_step": "delivered",
+      "steps": [
+        {
+          "key": "mock_executed",
+          "label": "已下单",
+          "completed_at": "2026-06-10T09:09:41Z"
+        },
+        {
+          "key": "supplier_confirmed",
+          "label": "供应商确认",
+          "completed_at": "2026-06-10T09:09:49Z"
+        },
+        {
+          "key": "in_transit",
+          "label": "在途",
+          "completed_at": "2026-06-10T09:10:04Z"
+        },
+        {
+          "key": "delivered",
+          "label": "到货",
+          "completed_at": "2026-06-10T09:10:26Z"
+        }
+      ]
+    },
+    "recommendation": {
+      "path": "direct_purchase",
+      "path_label": "直采补货",
+      "confidence": "高",
+      "reason": "备选供应商可用，交期正常"
+    }
+  },
+  "PROP-EARLY-WARN-4": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-4",
+    "partName": "Resistor 10kΩ",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "中",
+      "reason": "当前库存 86,安全线 100,逼近至 86%,建议提前补 14 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 4,
+      "in_stock": 86.0,
+      "safety_stock": 100.0,
+      "shortage_to_safety": 14,
+      "ratio_to_safety_pct": 86,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-50": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-50",
+    "partName": "Header 2.54mm 1×4",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 50,安全线 100,逼近至 50%,建议提前补 50 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 50,
+      "in_stock": 50.0,
+      "safety_stock": 100.0,
+      "shortage_to_safety": 50,
+      "ratio_to_safety_pct": 50,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-60": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-60",
+    "partName": "PCB Blank FR4 X500",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 6,安全线 20,逼近至 30%,建议提前补 14 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 60,
+      "in_stock": 6.0,
+      "safety_stock": 20.0,
+      "shortage_to_safety": 14,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-68": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-68",
+    "partName": "PCB-X500",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "中",
+      "reason": "当前库存 8,安全线 10,逼近至 80%,建议提前补 2 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 68,
+      "in_stock": 8.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 2,
+      "ratio_to_safety_pct": 80,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-69": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-69",
+    "partName": "PCB-X100 Main Controller",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 69,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-70": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-70",
+    "partName": "PCB-X200 IoT Sensor Board",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 3,安全线 10,逼近至 30%,建议提前补 7 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 70,
+      "in_stock": 3.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 7,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-71": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-71",
+    "partName": "PCB-X300 Motor Driver",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 71,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-72": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-72",
+    "partName": "PCB-X400 Power Module",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 72,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-73": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-73",
+    "partName": "PCB-X500 RF Gateway",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 3,安全线 10,逼近至 30%,建议提前补 7 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 73,
+      "in_stock": 3.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 7,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-93": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-93",
+    "partName": "覆铜板 FR4 1.6mm",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 100,安全线 200,逼近至 50%,建议提前补 100 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 93,
+      "in_stock": 100.0,
+      "safety_stock": 200.0,
+      "shortage_to_safety": 100,
+      "ratio_to_safety_pct": 50,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-94": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-94",
+    "partName": "覆铜板 FR4 2.0mm",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 100,安全线 150,逼近至 67%,建议提前补 50 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 94,
+      "in_stock": 100.0,
+      "safety_stock": 150.0,
+      "shortage_to_safety": 50,
+      "ratio_to_safety_pct": 66,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-99": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-99",
+    "partName": "PP片 7628",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 100,安全线 200,逼近至 50%,建议提前补 100 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 99,
+      "in_stock": 100.0,
+      "safety_stock": 200.0,
+      "shortage_to_safety": 100,
+      "ratio_to_safety_pct": 50,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-102": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-102",
+    "partName": "清洗剂",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 100,安全线 150,逼近至 67%,建议提前补 50 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 102,
+      "in_stock": 100.0,
+      "safety_stock": 150.0,
+      "shortage_to_safety": 50,
+      "ratio_to_safety_pct": 66,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-177": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-177",
+    "partName": "Resistor 10kΩ",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 14,安全线 100,逼近至 14%,建议提前补 86 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 177,
+      "in_stock": 14.0,
+      "safety_stock": 100.0,
+      "shortage_to_safety": 86,
+      "ratio_to_safety_pct": 14,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-189": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-189",
+    "partName": "Header 2.54mm 1×4",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 50,安全线 100,逼近至 50%,建议提前补 50 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 189,
+      "in_stock": 50.0,
+      "safety_stock": 100.0,
+      "shortage_to_safety": 50,
+      "ratio_to_safety_pct": 50,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-200": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-200",
+    "partName": "PCB Blank FR4 X500",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 6,安全线 20,逼近至 30%,建议提前补 14 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 200,
+      "in_stock": 6.0,
+      "safety_stock": 20.0,
+      "shortage_to_safety": 14,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-208": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-208",
+    "partName": "PCB-X500",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "中",
+      "reason": "当前库存 8,安全线 10,逼近至 80%,建议提前补 2 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 208,
+      "in_stock": 8.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 2,
+      "ratio_to_safety_pct": 80,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-209": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-209",
+    "partName": "PCB-X100 Main Controller",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 209,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-211": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-211",
+    "partName": "PCB-X200 IoT Sensor Board",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 3,安全线 10,逼近至 30%,建议提前补 7 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 211,
+      "in_stock": 3.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 7,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-212": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-212",
+    "partName": "PCB-X300 Motor Driver",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 212,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-213": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-213",
+    "partName": "PCB-X400 Power Module",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 2,安全线 10,逼近至 20%,建议提前补 8 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 213,
+      "in_stock": 2.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 8,
+      "ratio_to_safety_pct": 20,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-WARN-214": {
+    "status": "pending_approval",
+    "eventId": "EVT-WARN-214",
+    "partName": "PCB-X500 RF Gateway",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前补货",
+      "confidence": "高",
+      "reason": "当前库存 3,安全线 10,逼近至 30%,建议提前补 7 件避免缺料"
+    },
+    "warn_context": {
+      "part_id": 214,
+      "in_stock": 3.0,
+      "safety_stock": 10.0,
+      "shortage_to_safety": 7,
+      "ratio_to_safety_pct": 30,
+      "scanned_at": "2026-06-15T02:46:49Z"
+    }
+  },
+  "PROP-EARLY-MO-2026-019": {
+    "status": "pending_approval",
+    "eventId": "EVT-EARLY-MO-2026-019",
+    "partName": "Connector USB-C 16Pin",
+    "category": "early_purchase",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "early_purchase",
+      "path_label": "提前采购",
+      "confidence": "中",
+      "reason": "工单 MO-2026-019 齐套率 50%,2 件物料未达交付量,提前采购可避免缺料"
+    },
+    "completeness_context": {
+      "mo_ref": "MO-2026-019",
+      "customer": "",
+      "completeness_pct": 50,
+      "risky_parts_count": 2,
+      "top_part_names": "Connector USB-C 16Pin、PCB 4-Layer 100x80",
+      "scanned_at": "2026-06-15T02:46:47Z"
+    }
+  },
+  "PROP-PO-EXPEDITE-PO-2026-0418": {
+    "status": "pending_approval",
+    "eventId": "EVT-PO-OVERDUE-PO-2026-0418",
+    "partName": "IC ATmega328P",
+    "category": "po_expedite",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "po_expedite",
+      "path_label": "催单",
+      "confidence": "高",
+      "reason": "深圳华芯电子 应到 2026-06-05 已逾 10 天未到货,履约率 96%。建议催单 + 加急条款。"
+    },
+    "po_overdue_context": {
+      "po_id": "PO-2026-0418",
+      "po_reference": "PO-2026-0418",
+      "supplier_id": "SUP-001",
+      "supplier_name": "深圳华芯电子",
+      "supplier_on_time_rate": 0.96,
+      "supplier_risk_flag": "none",
+      "part_name": "IC ATmega328P",
+      "qty_ordered": 200,
+      "qty_received": 0,
+      "expected_arrival": "2026-06-05",
+      "days_overdue": 10,
+      "creation_date": "2026-05-15",
+      "scanned_at": "2026-06-15T02:46:49Z"
+    },
+    "agentRole": "procurement"
+  },
+  "PROP-PO-EXPEDITE-PO-2026-0421": {
+    "status": "pending_approval",
+    "eventId": "EVT-PO-OVERDUE-PO-2026-0421",
+    "partName": "Connector USB-C 16Pin",
+    "category": "po_expedite",
+    "approved_at": null,
+    "tracking": null,
+    "recommendation": {
+      "path": "po_expedite",
+      "path_label": "催单",
+      "confidence": "高",
+      "reason": "中航工业精密制造 应到 2026-06-08 已逾 7 天未到货,履约率 97%。建议催单 + 加急条款。"
+    },
+    "po_overdue_context": {
+      "po_id": "PO-2026-0421",
+      "po_reference": "PO-2026-0421",
+      "supplier_id": "SUP-005",
+      "supplier_name": "中航工业精密制造",
+      "supplier_on_time_rate": 0.97,
+      "supplier_risk_flag": "none",
+      "part_name": "Connector USB-C 16Pin",
+      "qty_ordered": 250,
+      "qty_received": 0,
+      "expected_arrival": "2026-06-08",
+      "days_overdue": 7,
+      "creation_date": "2026-05-22",
+      "scanned_at": "2026-06-15T02:46:49Z"
+    },
+    "agentRole": "procurement"
+  }
+}

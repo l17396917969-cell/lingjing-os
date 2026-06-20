@@ -6,6 +6,14 @@
 
 灵云智是航空工业 AI Native 操作系统的后端,提供决策卡 / 规则承接 / LLM 兜底三层产品能力。**真值源是 mock_data + 真接口的合一访问层**,飞轮三层(L1 records / L2 patterns / L3 写回)用来让系统持续变聪明。
 
+## 默认 skill 加载
+
+每次对话开始时，自动加载以下 Superpowers skills（不需要手动触发）：
+- `writing-plans` — 动手前先出计划，用户审批后再执行
+- `executing-plans` — 按已审批计划逐条执行，不乱跳
+- `test-driven-development` — 先写测试再写实现代码
+- `verification-before-completion` — 收工前自检「真的做完了吗」
+
 ## 服务架构(4 个端口)
 
 | 端口 | 文件 | 职责 |
@@ -148,6 +156,7 @@ def _xxx_cached() -> X:
 4. **不要做"AI 独立查询入口"页面**。AI 主动出现在决策卡 / 意图区,不做侧边栏 chat 类
 5. **不要堆 chip**(意图区 chip 不是功能清单,是高频问题快捷入口,触发条件: ≥30 条真实问句样本再设计)
 6. **不要让 LLM 直接生成图表配置**。LLM 调工具,工具返结构化数据,前端按 type 渲染富块。LLM 不可控生成图表 spec 极不靠谱
+7. **编辑 `.cmd` / `.bat` 后必须验证行尾是 CRLF**。Edit/Write 工具会把脚本规范化成 LF,而 cmd.exe 对 LF-only 解析不可靠(尤其多行 `for ( )` 块会直接报错),会在客户机双击时复现。改完用 `head -c N file | xxd` 看到 `0d 0a`,或 `sed -i 's/$/\r/'` 转回 CRLF。
 
 ## 关键文件路径速查
 

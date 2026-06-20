@@ -42,6 +42,13 @@ export interface RejectionRateHintVM {
   percent: number;
 }
 
+// 飞轮 L2 crosstalk:意图区"你近期反复问的物料"关注信号(按不同天数计)
+export interface AttentionSignalVM {
+  days: number;
+  queryCount: number;
+  lastAskedAt: string | null;
+}
+
 export interface DecisionItemVM {
   id: string;
   agentRole: string;
@@ -66,6 +73,7 @@ export interface DecisionItemVM {
   compatibilityHint: CompatibilityHintVM | null;
   rejectionRateHint: RejectionRateHintVM | null;
   categoryLesson: string | null;
+  attentionSignal: AttentionSignalVM | null;
   // 工艺规程升级专属(EVT-PROCESS,飞轮第二层闭环)
   patternTotalSamples: number | null;
   patternPrimaryCode: string | null;
@@ -157,6 +165,9 @@ function adaptDecisionItem(raw: Record<string, unknown>, index: number): Decisio
     compatibilityHint: raw.compatibilityHint && typeof raw.compatibilityHint === 'object' ? raw.compatibilityHint as unknown as CompatibilityHintVM : null,
     rejectionRateHint: raw.rejectionRateHint && typeof raw.rejectionRateHint === 'object' ? raw.rejectionRateHint as unknown as RejectionRateHintVM : null,
     categoryLesson: typeof raw.categoryLesson === 'string' && raw.categoryLesson.trim() ? raw.categoryLesson.trim() : null,
+    attentionSignal: raw.attentionSignal && typeof raw.attentionSignal === 'object'
+      ? (raw.attentionSignal as unknown as AttentionSignalVM)
+      : null,
     patternTotalSamples: typeof raw.patternTotalSamples === 'number' ? raw.patternTotalSamples : null,
     patternPrimaryCode: typeof raw.patternPrimaryCode === 'string' && raw.patternPrimaryCode.trim() ? raw.patternPrimaryCode.trim() : null,
     patternPrimaryPct: typeof raw.patternPrimaryPct === 'number' ? raw.patternPrimaryPct : null,

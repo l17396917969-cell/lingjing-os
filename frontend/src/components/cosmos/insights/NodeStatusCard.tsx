@@ -13,7 +13,11 @@ export default function NodeStatusCard({ node, title = '中心节点状态' }: P
   const derived = data.derived ?? {};
   const apiName = data.api_name;
   const tier = derived.risk_tier;
-  const badges = collectStatusBadges(derived);
+  // 决策写回派生态：approve 催单后该 PO 被标成"加急中"，跨视图显示已处理
+  const expediteBadges = data.expedite_status === 'expedited'
+    ? [{ key: 'expedite', label: '处置', value: '加急中', tone: 'safe' as const }]
+    : [];
+  const badges = [...expediteBadges, ...collectStatusBadges(derived)];
 
   return (
     <section className="pj-insight-card pj-insight-card--node-status">

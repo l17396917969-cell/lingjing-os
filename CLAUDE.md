@@ -1,5 +1,6 @@
 # 灵云智 mono repo · AI 工具入口
 
+> 本仓为活跃主线（2026-06-20 单仓化合并自原 -main 双仓）。
 > Cursor / Claude Code / GitHub Copilot / 通义灵码 各家 AI 工具进入这个项目时,先读完这份再动代码。
 
 ## 项目是什么

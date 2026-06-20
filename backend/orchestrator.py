@@ -1404,6 +1404,7 @@ async def proposal_action(req: ProposalActionRequest):
         entry["tracking"] = _normalize_tracking(entry.get("tracking"), approved_at, category) or _make_tracking(approved_at, category)
         _complete_tracking_step(pid, "mock_executed", approved_at)
         _schedule_proposal_tracking(pid)
+        _save_proposals()
         new_status = "mock_executed"
     else:
         task = _proposal_tracking_tasks.get(pid)
@@ -1444,6 +1445,18 @@ async def proposal_action(req: ProposalActionRequest):
         if action == "approve":
             receipt_action = f"已发催单函给 {sup_name},跟进 {po_ref} 加急到货"
             message = f"催单函已发出,{sup_name} 已收到加急要求"
+            # 对象态写回：把该 PO 标成加急中，让 cosmos/工作面跨视图显示已处理态。
+            # 走 overlay（不改 mock_data 真相源）。接真 InvenTree 时改为调催单 API。
+            po_id = ctx.get("po_id")
+            if po_id:
+                try:
+                    import data_helpers
+                    data_helpers.set_object_overlay(f"po:{po_id}", {
+                        "expedite_status": "expedited",
+                        "expedited_at": approved_at,
+                    })
+                except Exception:
+                    pass
         else:
             receipt_action = f"已暂缓催单 {po_ref}"
             message = "已暂缓催单"

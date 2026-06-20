@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { createPortal } from 'react-dom';
-import { Clock, Lightbulb, AlertTriangle, CheckCircle, XCircle } from 'lucide-react';
+import { Clock, Lightbulb, AlertTriangle, CheckCircle, XCircle, Eye } from 'lucide-react';
 import type { DecisionItemVM, CompatibilityCheck } from '@/hooks/useDecisionItems';
 
 interface DecisionCardsProps {
@@ -57,6 +58,41 @@ function urgencyLabel(level: DecisionItemVM['urgency']['level']) {
   return '待处理';
 }
 
+// 决策卡 → 深度分析问题构造：带真实实体让 LLM 调对应工具产富块
+function buildDeepQuery(item: DecisionItemVM): string {
+  const cat = item.proposalCategory;
+
+  // 替代件审批 → 查替代件本身
+  if (cat === 'substitution_request' && item.compatibilityHint?.to_part) {
+    return `${item.compatibilityHint.to_part} 这件物料的库存水位、供应商表现和最近事件怎么样？`;
+  }
+
+  // 工艺规程升级 → 查 pattern 适用范围
+  if (cat === 'process_revision') {
+    if (item.applicableRouteHint) {
+      return `${item.applicableRouteHint} 工艺路线最近有哪些异常工单？这条经验是否适合固化？`;
+    }
+    return `${item.summary} —— 这条工艺规程升级建议涉及哪些历史工单和物料？`;
+  }
+
+  // PO 逾期 → 查 PO 涉及的供应商和物料
+  if (cat === 'po_expedite' && item.poReference) {
+    const segs: string[] = [];
+    if (item.poPartName) segs.push(item.poPartName);
+    if (item.poSupplierName) segs.push(`供应商 ${item.poSupplierName}`);
+    const tail = segs.length ? `${segs.join(' / ')} 历史履约情况如何，有没有备选方案？` : '历史履约和备选方案如何？';
+    return `${item.poReference} 这张采购单逾期了，${tail}`;
+  }
+
+  // 通用：拿主物料深问（缺料 / 停产警示 / 完整性等）
+  if (item.partName) {
+    return `${item.partName} 这件物料的库存水位、供应商履约率和最近事件怎么样？`;
+  }
+
+  // 兜底
+  return `请深入分析这个事项：${item.summary}`;
+}
+
 function CardSkeleton() {
   return (
     <div className="pj-hv3-decision-card pj-hv3-decision-card--skeleton" aria-hidden="true">
@@ -84,6 +120,7 @@ function DecisionCard({
   onProcessRevisionDecision?: (item: DecisionItemVM, decision: 'approve' | 'reject', rationale: string) => Promise<void>;
   currentRole?: string;
 }) {
+  const navigate = useNavigate();
   const isEngineerCard = isEngineerSubstitutionCard(item) && !!onEngineerDecision;
   const isProcessCard = isProcessRevisionCard(item) && !!onProcessRevisionDecision;
   const isCrossRole = !!(currentRole && item.agentRole && item.agentRole !== currentRole && item.agentRole !== 'system');
@@ -162,6 +199,16 @@ function DecisionCard({
       )}
 
       <p className="pj-hv3-card-summary">{item.summary}</p>
+
+      {item.attentionSignal && item.attentionSignal.days >= 2 ? (
+        <span
+          className="pj-hv3-card-attention"
+          title={`你近 ${item.attentionSignal.days} 天在意图区共问询这件物料 ${item.attentionSignal.queryCount} 次${item.attentionSignal.lastAskedAt ? `（最近 ${item.attentionSignal.lastAskedAt.slice(0, 10)}）` : ''}`}
+        >
+          <Eye size={11} aria-hidden="true" />
+          你近 {item.attentionSignal.days} 天关注
+        </span>
+      ) : null}
 
       {(item.affectedOrdersCount && item.affectedOrdersCount > 0) || item.earliestDueDate || item.riskyPartsCount || item.patternTotalSamples || item.poReference ? (
         <div className="pj-hv3-card-impact-meta">
@@ -287,9 +334,17 @@ function DecisionCard({
             className="pj-hv3-card-detail-link"
             onClick={() => onViewDetail(item.id)}
           >
-            查看详情 →
+            查看详情
           </button>
         ) : null}
+        <button
+          type="button"
+          className="pj-hv3-card-deep-link"
+          onClick={() => navigate(`/intent/answer?q=${encodeURIComponent(buildDeepQuery(item))}`)}
+          title="基于该决策上下文深入查证业务数据"
+        >
+          深度分析
+        </button>
       </div>
 
       {rejectModalOpen ? createPortal(

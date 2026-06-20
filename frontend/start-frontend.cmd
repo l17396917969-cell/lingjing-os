@@ -15,5 +15,10 @@ if not exist "%~dp0node_modules\.package-lock.json" (
   if errorlevel 1 ( echo 依赖安装失败 & pause & exit /b 1 )
 )
 
-echo 启动前端开发服务器...
-npm run dev
+echo [build] 正在构建前端产物（npm run build）...
+call npm run build
+if errorlevel 1 ( echo 构建失败 & pause & exit /b 1 )
+
+echo [serve] 启动前端静态服务 http://localhost:5173 ...
+echo 这个窗口会一直开着（前端在里面跑），不要关闭它。
+npx vite preview --port 5173 --strictPort

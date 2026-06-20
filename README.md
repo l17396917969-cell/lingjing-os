@@ -1,6 +1,7 @@
 # lingjing-os 灵云智操作系统
 
 > 航空工业 AI Native 操作系统 · 单一 mono repo,前后端共仓
+> 本仓为**活跃主线**（2026-06-20 起由原 -main 双仓单仓化合并而来，后续开发都在这里）。
 
 ## 子目录
 
@@ -26,19 +27,26 @@
 
 ## 启动
 
-### 后端
+### 一键（推荐）
+
+双击仓库根目录的 `start.cmd`：自动启 4 个后端 + 构建前端 + 等就绪后开浏览器。
+首次运行会自动建 venv、装依赖、从 `backend/seed/` 初始化飞轮数据。
+
+关闭：后端双击 `backend\stop-backend.cmd`，前端关掉「灵云智前端」窗口。
+
+### 手动（排查时用）
+
+后端：
 ```bash
 cd backend
 python -m venv .venv
 .venv/Scripts/activate    # Windows
 pip install -r requirements.txt
 cp .env.example .env       # 填 DEEPSEEK_API_KEY
-cp seed/* .                # 飞轮初始数据(只做一次)
-cp -r seed/.data .         # 同上
 # 启 4 个后端: 见 backend/AGENTS.md "启动姿势"
 ```
 
-### 前端
+前端：
 ```bash
 cd frontend
 npm install

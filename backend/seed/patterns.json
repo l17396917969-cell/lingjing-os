@@ -1,0 +1,193 @@
+{
+  "by_part": {
+    "Polyfuse 1A 1812": {
+      "total": 10,
+      "path_distribution": {
+        "purchase_order": 6,
+        "substitution_request": 3,
+        "early_purchase": 1
+      },
+      "rejection_count": 2,
+      "rejection_codes": {
+        "compatibility_concern": 1,
+        "cost_concern": 1
+      },
+      "category": "Polyfuse",
+      "primary_path": "purchase_order",
+      "primary_path_pct": 60,
+      "rejection_rate_pct": 20.0,
+      "avg_duration_minutes_normal": 226,
+      "avg_duration_minutes_rejected": 1242,
+      "rejection_time_cost_pct": 450,
+      "sample_level": "rich"
+    },
+    "IC ATmega328P": {
+      "total": 4,
+      "path_distribution": {
+        "substitution_request": 1,
+        "purchase_order": 2,
+        "po_expedite": 1
+      },
+      "rejection_count": 2,
+      "rejection_codes": {
+        "process_risk": 2
+      },
+      "category": "IC",
+      "primary_path": "purchase_order",
+      "primary_path_pct": 50,
+      "rejection_rate_pct": 50.0,
+      "avg_duration_minutes_normal": 250,
+      "avg_duration_minutes_rejected": 2062,
+      "rejection_time_cost_pct": 725,
+      "sample_level": "moderate"
+    },
+    "Connector USB-C 16Pin": {
+      "total": 2,
+      "path_distribution": {
+        "purchase_order": 2
+      },
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "category": "Connector",
+      "primary_path": "purchase_order",
+      "primary_path_pct": 100,
+      "rejection_rate_pct": 0.0,
+      "avg_duration_minutes_normal": 515,
+      "avg_duration_minutes_rejected": null,
+      "rejection_time_cost_pct": null,
+      "sample_level": "moderate"
+    },
+    "Inductor 10μH 2A": {
+      "total": 2,
+      "path_distribution": {
+        "purchase_order": 2
+      },
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "category": "Inductor",
+      "primary_path": "purchase_order",
+      "primary_path_pct": 100,
+      "rejection_rate_pct": 0.0,
+      "avg_duration_minutes_normal": 108,
+      "avg_duration_minutes_rejected": null,
+      "rejection_time_cost_pct": null,
+      "sample_level": "moderate"
+    },
+    "Crystal 16MHz": {
+      "total": 1,
+      "path_distribution": {
+        "purchase_order": 1
+      },
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "category": "Crystal",
+      "primary_path": "purchase_order",
+      "primary_path_pct": 100,
+      "rejection_rate_pct": 0.0,
+      "avg_duration_minutes_normal": 380,
+      "avg_duration_minutes_rejected": null,
+      "rejection_time_cost_pct": null,
+      "sample_level": "sparse"
+    }
+  },
+  "by_category": {
+    "Polyfuse": {
+      "total": 10,
+      "rejection_count": 2,
+      "rejection_codes": {
+        "compatibility_concern": 1,
+        "cost_concern": 1
+      },
+      "parts": [
+        "Polyfuse 1A 1812"
+      ],
+      "rejection_rate_pct": 20.0,
+      "primary_rejection_code": "compatibility_concern",
+      "primary_rejection_pct": 50,
+      "lesson": null
+    },
+    "IC": {
+      "total": 4,
+      "rejection_count": 2,
+      "rejection_codes": {
+        "process_risk": 2
+      },
+      "parts": [
+        "IC ATmega328P"
+      ],
+      "rejection_rate_pct": 50.0,
+      "primary_rejection_code": "process_risk",
+      "primary_rejection_pct": 100,
+      "lesson": "IC 类件历史 50.0% 提案被驳回,主因 process_risk,建议提案前置该维度评估"
+    },
+    "Connector": {
+      "total": 2,
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "parts": [
+        "Connector USB-C 16Pin"
+      ],
+      "rejection_rate_pct": 0.0,
+      "primary_rejection_code": null,
+      "primary_rejection_pct": 0,
+      "lesson": null
+    },
+    "Inductor": {
+      "total": 2,
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "parts": [
+        "Inductor 10μH 2A"
+      ],
+      "rejection_rate_pct": 0.0,
+      "primary_rejection_code": null,
+      "primary_rejection_pct": 0,
+      "lesson": null
+    },
+    "Crystal": {
+      "total": 1,
+      "rejection_count": 0,
+      "rejection_codes": {},
+      "parts": [
+        "Crystal 16MHz"
+      ],
+      "rejection_rate_pct": 0.0,
+      "primary_rejection_code": null,
+      "primary_rejection_pct": 0,
+      "lesson": null
+    }
+  },
+  "by_rejection_code": {
+    "compatibility_concern": {
+      "occurrences": 1,
+      "parts_affected": [
+        "Polyfuse 1A 1812"
+      ],
+      "categories_affected": [
+        "Polyfuse"
+      ]
+    },
+    "cost_concern": {
+      "occurrences": 1,
+      "parts_affected": [
+        "Polyfuse 1A 1812"
+      ],
+      "categories_affected": [
+        "Polyfuse"
+      ]
+    },
+    "process_risk": {
+      "occurrences": 2,
+      "parts_affected": [
+        "IC ATmega328P"
+      ],
+      "categories_affected": [
+        "IC"
+      ]
+    }
+  },
+  "metadata": {
+    "consolidated_at": "2026-06-15T02:46:47.160208Z",
+    "source_count": 19
+  }
+}

@@ -1214,6 +1214,10 @@ def _fetch_source_data(*, need_parts=False, need_suppliers=False) -> "_SourceDat
     """
     src = _SourceData()
 
+    from config import DATA_SOURCE
+    if DATA_SOURCE == "mock":
+        return _fetch_source_data_from_mock(src, need_parts=need_parts, need_suppliers=need_suppliers)
+
     try:
         result = _call_mcp_tool_with_retry("wms_list_low_stock", {}, retries=1)
         src.low_stock = result if isinstance(result, list) else []
@@ -1243,6 +1247,41 @@ def _fetch_source_data(*, need_parts=False, need_suppliers=False) -> "_SourceDat
         except Exception as exc:
             src.errors["wms_suppliers"] = str(exc)
             logger.warning("WMS suppliers unavailable: %s", exc)
+
+    return src
+
+
+def _fetch_source_data_from_mock(src, *, need_parts=False, need_suppliers=False) -> "_SourceData":
+    """DATA_SOURCE=mock 路径:从 data_helpers 适配层取数,与 cosmos/工作面同一份 mock 基线。
+
+    输出形状与 InvenTree 路径完全一致,下游 _build_events_and_summary 零改;
+    每个源独立 try,单源异常不阻塞整体(与真接口路径行为对齐)。
+    """
+    try:
+        src.low_stock = data_helpers.mock_low_stock()
+    except Exception as exc:
+        src.errors["wms_low_stock"] = str(exc)
+        logger.warning("mock low_stock failed: %s", exc)
+
+    try:
+        src.work_orders = data_helpers.mock_work_orders()
+    except Exception as exc:
+        src.errors["mes_work_orders"] = str(exc)
+        logger.warning("mock work_orders failed: %s", exc)
+
+    if need_parts:
+        try:
+            src.all_parts = data_helpers.mock_parts()
+        except Exception as exc:
+            src.errors["wms_parts"] = str(exc)
+            logger.warning("mock parts failed: %s", exc)
+
+    if need_suppliers:
+        try:
+            src.suppliers = data_helpers.mock_suppliers()
+        except Exception as exc:
+            src.errors["wms_suppliers"] = str(exc)
+            logger.warning("mock suppliers failed: %s", exc)
 
     return src
 
@@ -3620,7 +3659,7 @@ def _should_keep_decision_event(evt: dict, proposal_statuses_by_event: dict[str,
     return False
 
 
-def _build_decision_items(events: list) -> DecisionItemsResponse:
+def _build_decision_items(events: list, role: str = "procurement") -> DecisionItemsResponse:
     proposal_statuses_by_event = _fetch_proposal_statuses_by_event()
     proposal_recs_by_event = _fetch_proposal_recommendations_by_event()
     # 严格准入:决策卡 = 系统已经准备好的"拍板入口"
@@ -3762,6 +3801,9 @@ def _build_decision_items(events: list) -> DecisionItemsResponse:
         # 飞轮第二层:同类件元规律(透传给采购员卡作"系统建议"提示)
         category_lesson = _get_category_lesson(part_name)
 
+        # 飞轮 L2 crosstalk:意图区"你近期反复问的物料"关注信号(不改排序,仅出徽标)
+        attention_signal = _get_part_attention(part_name, role)
+
         # 拍板必需依据:影响 N 张工单 + 最早交期(EVT-EARLY 走工单维度,不复用)
         impact_meta: dict = {}
         if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue:
@@ -3832,6 +3874,7 @@ def _build_decision_items(events: list) -> DecisionItemsResponse:
             "moRef": impact_meta.get("mo_ref"),
             "stopWarning": stop_warning,  # 主动洞察:7 天内会停工的工单
             "categoryLesson": category_lesson,  # 飞轮第二层归纳:同类件元规律
+            "attentionSignal": attention_signal,  # 飞轮 L2 crosstalk:意图区关注度 {count, lastAskedAt}
             # EVT-PROCESS 工艺规程升级专属字段(飞轮第二层闭环)
             "patternTotalSamples": impact_meta.get("pattern_total_samples"),
             "patternPrimaryCode": impact_meta.get("pattern_primary_code"),
@@ -3865,7 +3908,7 @@ def _build_decision_items(events: list) -> DecisionItemsResponse:
     )
 
 
-def _build_engineer_decision_items() -> DecisionItemsResponse:
+def _build_engineer_decision_items(role: str = "engineer") -> DecisionItemsResponse:
     """工艺员视角：从 orchestrator 拉取待工艺员审批的替代件申请，转成 DecisionItemVM。
     接入真实业务后由 PLM 审批队列驱动；当前 mock 状态判断来自 orchestrator proposal_store。
     """
@@ -3975,6 +4018,7 @@ def _build_engineer_decision_items() -> DecisionItemsResponse:
             "compatibilityHint": compatibility_hint,
             "rejectionRateHint": rejection_rate_hint,
             "categoryLesson": category_lesson,
+            "attentionSignal": _get_part_attention(part_name, role),  # 飞轮 L2 crosstalk
         })
 
     # 追加工艺规程升级类 PROP-PROCESS proposal(飞轮第二层闭环)
@@ -4042,12 +4086,12 @@ def _build_engineer_decision_items() -> DecisionItemsResponse:
 @app.get("/api/v1/home/decision-items")
 def get_home_decision_items(role: str = "procurement"):
     if role == "engineer":
-        response_data = _build_engineer_decision_items()
+        response_data = _build_engineer_decision_items(role)
         return {"code": 0, "message": "ok", "data": response_data.model_dump()}
     # admin / procurement：现有事件驱动逻辑
     src = _fetch_source_data_cached()
     events, _ = _build_events_and_summary(src)
-    response_data = _build_decision_items(events)
+    response_data = _build_decision_items(events, role)
     return {"code": 0, "message": "ok", "data": response_data.model_dump()}
 
 
@@ -6314,6 +6358,7 @@ def _append_intent_log(entry: dict) -> None:
         path = _ensure_intent_logs_dir()
         with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(entry, ensure_ascii=False, default=str) + "\n")
+        _invalidate_intent_signals_cache()  # 新问询 → 决策卡关注度徽标下次读重算
     except Exception as e:
         logger.warning("intent log append failed: %s", e)
 
@@ -7197,6 +7242,137 @@ def _get_category_lesson(part_name: str) -> str | None:
         return None
     cat_pattern = (patterns.get("by_category") or {}).get(cat) or {}
     return cat_pattern.get("lesson")
+
+
+# ── 飞轮 L2 第二维度：意图区用户关注信号（crosstalk） ──────────────────────────
+# 信号源：.data/intent_logs.jsonl（每次意图问询写，飞轮 L1，_append_intent_log）
+# 归纳：按 role/part 统计近 N 天问询次数 + 最近问询时间（按 role 区分"你"）
+# 输出：intent_signals.json（可审计 L2 工件）+ 进程内 TTL 缓存（防 8s 轮询 × 多角色频繁重算 jsonl）
+# 消费：_build_decision_items 给决策卡加 attentionSignal 徽标（不改排序，仅浮现信号）
+# crosstalk = 意图区（用户主动）信号反哺决策卡（系统主动），两区飞轮反向流首次落地。
+INTENT_SIGNALS_FILE = os.path.join(os.path.dirname(os.path.dirname(__file__)), "intent_signals.json")
+_INTENT_ATTENTION_WINDOW_DAYS = 14
+_INTENT_ATTENTION_MIN_DAYS = 2  # 跨 ≥2 天问过才算"持续盯件"，单日突发不出徽标
+_INTENT_SIGNALS_TTL_SECONDS = 30
+_intent_signals_cache: dict | None = None
+_intent_signals_cache_ts: float = 0.0
+_intent_signals_lock = threading.Lock()
+
+
+def _consolidate_intent_signals() -> dict:
+    """飞轮 L2：把意图区 L1 日志（intent_logs.jsonl）归纳成 per-role/per-part 关注度。
+
+    返回 {role: {part_name: {count, last_asked_at, queries:[...]}}}。
+    只数近 _INTENT_ATTENTION_WINDOW_DAYS 天、sources 含 part: 的问询。
+    """
+    from datetime import datetime as _dt, timedelta as _td
+    path = _ensure_intent_logs_dir()
+    if not os.path.exists(path):
+        return {}
+    cutoff = _dt.utcnow() - _td(days=_INTENT_ATTENTION_WINDOW_DAYS)
+    by_role: dict = {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                ts = str(rec.get("timestamp") or rec.get("session_id") or "")
+                try:
+                    t = _dt.fromisoformat(ts.replace("Z", "+00:00")).replace(tzinfo=None)
+                    if t < cutoff:
+                        continue
+                except Exception:
+                    pass  # 时间戳异常时不丢弃，仍计入
+                role = rec.get("role") or "procurement"
+                parts = {
+                    s[len("part:"):]
+                    for s in (rec.get("sources") or [])
+                    if isinstance(s, str) and s.startswith("part:")
+                }
+                if not parts:
+                    continue
+                role_bucket = by_role.setdefault(role, {})
+                day = ts[:10]  # 关注度按"不同天数"计,跨天盯件比单日狂问更能代表持续关注
+                for p in parts:
+                    pb = role_bucket.setdefault(p, {"days": [], "query_count": 0, "last_asked_at": "", "queries": []})
+                    pb["query_count"] += 1
+                    if day and day not in pb["days"]:
+                        pb["days"].append(day)
+                    if ts > pb["last_asked_at"]:
+                        pb["last_asked_at"] = ts
+                    q = rec.get("query")
+                    if q and q not in pb["queries"]:
+                        pb["queries"].append(q)
+    except Exception:
+        return {}
+
+    # 落盘可审计工件（本进程单写者，无跨服务竞态）
+    try:
+        with open(INTENT_SIGNALS_FILE, "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "by_role": by_role,
+                    "metadata": {
+                        "consolidated_at": _dt.utcnow().isoformat() + "Z",
+                        "window_days": _INTENT_ATTENTION_WINDOW_DAYS,
+                    },
+                },
+                f,
+                indent=2,
+                ensure_ascii=False,
+            )
+    except Exception:
+        pass
+    return by_role
+
+
+def _get_intent_signals_cached() -> dict:
+    """TTL 缓存读意图关注度，防 8s 轮询 × 多角色频繁重算 jsonl。"""
+    global _intent_signals_cache, _intent_signals_cache_ts
+    now = time.time()
+    with _intent_signals_lock:
+        if _intent_signals_cache is not None and (now - _intent_signals_cache_ts) < _INTENT_SIGNALS_TTL_SECONDS:
+            return _intent_signals_cache
+        _intent_signals_cache = _consolidate_intent_signals()
+        _intent_signals_cache_ts = now
+        return _intent_signals_cache
+
+
+def _invalidate_intent_signals_cache() -> None:
+    """新问询写入后强制下次读重算，保证决策卡徽标新鲜。"""
+    global _intent_signals_cache_ts
+    with _intent_signals_lock:
+        _intent_signals_cache_ts = 0.0
+
+
+def _get_part_attention(part_name: str, role: str) -> dict | None:
+    """读单个 part 在当前 role 视角下的关注度。count < 阈值返回 None（不出徽标）。"""
+    if not part_name:
+        return None
+    role_bucket = _get_intent_signals_cached().get(role) or {}
+    rec = role_bucket.get(part_name)
+    if not rec:
+        # 容错：短名/全名差异做包含匹配
+        pl = part_name.lower()
+        for k, v in role_bucket.items():
+            if pl in k.lower() or k.lower() in pl:
+                rec = v
+                break
+    if not rec:
+        return None
+    days = len(rec.get("days") or [])
+    if days < _INTENT_ATTENTION_MIN_DAYS:
+        return None
+    return {
+        "days": days,
+        "queryCount": rec.get("query_count", 0),
+        "lastAskedAt": rec.get("last_asked_at") or None,
+    }
 
 
 def _query_part_history(part_name: str) -> dict:

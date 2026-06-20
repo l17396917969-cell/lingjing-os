@@ -23,19 +23,24 @@ _BASE = os.path.join(os.path.dirname(__file__), "mock_data")
 _OBJECTS_DIR = os.path.join(_BASE, "objects")
 _LINKS_DIR = os.path.join(_BASE, "links")
 
+# 决策写回 overlay：approve 后把对象的派生处置态（如 PO 已催单/加急中）写到这里，
+# 读取时合并进对象 data，让 cosmos/工作面跨视图显示已处理态。mock_data 保持干净真相源不动。
+# 跨进程：8083 写 overlay 文件，8082 靠 _load_all_objects 的 mtime 签名感知变更并重建合并缓存。
+_OVERLAY_PATH = os.path.join(os.path.dirname(__file__), "data", "overlay", "object_state.json")
+
 # ── 内存缓存：进程内首次读取后常驻 ──────────────────────────────────────────
-_objects_cache: dict[str, dict] | None = None
+_base_objects_cache: dict[str, dict] | None = None   # 纯 mock 基线
+_objects_cache: dict[str, dict] | None = None         # 基线 + overlay 合并结果
+_overlay_sig: float | None = None                     # 构建合并缓存时 overlay 文件的 mtime
 _links_cache: list[dict] | None = None
 _link_index_cache: dict | None = None
 
 
-def _load_all_objects() -> dict[str, dict]:
-    """读取所有 ObjectType 实例，按 id 索引。
-    返回：{node_id: {id, label, fill, size, data}, ...}
-    """
-    global _objects_cache
-    if _objects_cache is not None:
-        return _objects_cache
+def _load_base_objects() -> dict[str, dict]:
+    """读取所有 ObjectType 实例（纯 mock 基线，不含 overlay），按 id 索引。"""
+    global _base_objects_cache
+    if _base_objects_cache is not None:
+        return _base_objects_cache
 
     result: dict[str, dict] = {}
     for fname in os.listdir(_OBJECTS_DIR):
@@ -54,8 +59,54 @@ def _load_all_objects() -> dict[str, dict]:
             if not node_id:
                 continue
             result[node_id] = _to_graph_node(item, fname.replace(".json", ""))
-    _objects_cache = result
+    _base_objects_cache = result
     return result
+
+
+def _read_overlay() -> dict[str, dict]:
+    """读对象态 overlay 文件，缺失/损坏返回空。"""
+    try:
+        with open(_OVERLAY_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _overlay_mtime() -> float:
+    try:
+        return os.path.getmtime(_OVERLAY_PATH)
+    except OSError:
+        return 0.0
+
+
+def _merge_overlay(base: dict[str, dict]) -> dict[str, dict]:
+    """把 overlay 的 patch 合并进对象 data。base 不被修改（浅拷贝改写命中节点）。"""
+    overlay = _read_overlay()
+    if not overlay:
+        return base
+    merged = dict(base)
+    for node_id, patch in overlay.items():
+        node = merged.get(node_id)
+        if not node or not isinstance(patch, dict):
+            continue
+        merged[node_id] = {**node, "data": {**node["data"], **patch}}
+    return merged
+
+
+def _load_all_objects() -> dict[str, dict]:
+    """读取所有 ObjectType 实例（基线 + overlay 合并），按 id 索引。
+    返回：{node_id: {id, label, fill, size, data}, ...}
+    overlay 文件 mtime 变化时自动重建合并缓存，无需重启进程。
+    """
+    global _objects_cache, _overlay_sig
+    base = _load_base_objects()
+    sig = _overlay_mtime()
+    if _objects_cache is not None and _overlay_sig == sig:
+        return _objects_cache
+    _objects_cache = _merge_overlay(base)
+    _overlay_sig = sig
+    return _objects_cache
 
 
 _FILL_BY_API_NAME = {
@@ -66,6 +117,7 @@ _FILL_BY_API_NAME = {
     "ProcessStep": "#3b82f6",
     "ProcessRoute": "#6366f1",
     "Equipment": "#06b6d4",
+    "PurchaseOrder": "#0891b2",
     "Event": "#ef4444",
     "Technician": "#06b6d4",
 }
@@ -78,21 +130,26 @@ _API_NAME_BY_FILE = {
     "process_steps": "ProcessStep",
     "process_routes": "ProcessRoute",
     "equipment": "Equipment",
+    "purchase_orders": "PurchaseOrder",
 }
 
 
 def _to_graph_node(raw: dict, file_basename: str) -> dict:
     """把实例数据转成 reagraph 节点格式，schema 与 Neo4j 输出对齐。"""
     api_name = _API_NAME_BY_FILE.get(file_basename, "Unknown")
-    label = (
-        raw.get("part_name")
-        or raw.get("name")
-        or raw.get("ref")
-        or raw.get("step_name")
-        or raw.get("route_name")
-        or raw.get("supplier_id")
-        or raw.get("id")
-    )
+    if api_name == "PurchaseOrder":
+        # PO 节点须显示采购单号，不能降级到 part_name（否则与 Material 节点重名、看不出是哪张单）
+        label = raw.get("reference") or raw.get("po_id") or raw.get("id")
+    else:
+        label = (
+            raw.get("part_name")
+            or raw.get("name")
+            or raw.get("ref")
+            or raw.get("step_name")
+            or raw.get("route_name")
+            or raw.get("supplier_id")
+            or raw.get("id")
+        )
     return {
         "id": raw["id"],
         "label": label,
@@ -149,6 +206,94 @@ def _build_link_index() -> dict:
         index[tgt].append((src, ltype, "in", extra))
     _link_index_cache = dict(index)
     return _link_index_cache
+
+
+# ── 数据源适配层（mock → WMS/MES 契约）────────────────────────────────────────
+# DATA_SOURCE=mock 时，_fetch_source_data 经这层把 mock 对象 reshape 成
+# _call_mcp_tool(InvenTree/Dolibarr) 原本返回的契约，下游 _build_events_and_summary 零改。
+# 接真系统时 DATA_SOURCE=inventree，本层不参与。参考 [[lingjing-mock-as-truth-source]]
+
+# 工单状态：mock 用小写枚举，下游 _build_events_and_summary 按首字母大写匹配
+_WO_STATUS_MAP = {
+    "draft": "Draft",
+    "validated": "Validated",
+    "in_progress": "In Progress",
+    "produced": "Produced",
+    "cancelled": "Cancelled",
+}
+
+
+def _objects_by_api(api_name: str) -> list[dict]:
+    return [
+        n for n in _load_all_objects().values()
+        if n.get("data", {}).get("api_name") == api_name
+    ]
+
+
+def mock_low_stock() -> list[dict]:
+    """Material 中 current_stock < safety_stock 的项 → wms_list_low_stock 契约。"""
+    out = []
+    for n in _objects_by_api("Material"):
+        d = n["data"]
+        in_stock = d.get("current_stock", 0) or 0
+        min_stock = d.get("safety_stock", 0) or 0
+        if in_stock < min_stock:
+            out.append({
+                "id": n["id"],
+                "name": d.get("part_name") or n["label"],
+                "in_stock": in_stock,
+                "minimum_stock": min_stock,
+                "shortage": min_stock - in_stock,
+                "status": "CRITICAL" if in_stock == 0 else "LOW",
+            })
+    return out
+
+
+def mock_work_orders() -> list[dict]:
+    """ManufacturingOrder → mes_list_work_orders 契约。"""
+    out = []
+    for n in _objects_by_api("ManufacturingOrder"):
+        d = n["data"]
+        raw_status = (d.get("status") or "").lower()
+        out.append({
+            "id": n["id"],
+            "ref": d.get("ref") or n["label"],
+            "product_id": d.get("customer_order_ref"),
+            "product_label": d.get("product_label") or d.get("current_step"),
+            "qty_to_produce": d.get("qty_planned"),
+            "status_code": raw_status,
+            "status": _WO_STATUS_MAP.get(raw_status, d.get("status") or ""),
+            "note": d.get("note"),
+        })
+    return out
+
+
+def mock_parts() -> list[dict]:
+    """全部 Material → wms_list_parts 契约。"""
+    out = []
+    for n in _objects_by_api("Material"):
+        d = n["data"]
+        out.append({
+            "id": n["id"],
+            "name": d.get("part_name") or n["label"],
+            "description": d.get("description"),
+            "minimum_stock": d.get("safety_stock", 0) or 0,
+            "in_stock": d.get("current_stock", 0) or 0,
+        })
+    return out
+
+
+def mock_suppliers() -> list[dict]:
+    """全部 Supplier → wms_list_suppliers 契约。"""
+    out = []
+    for n in _objects_by_api("Supplier"):
+        d = n["data"]
+        out.append({
+            "id": n["id"],
+            "name": d.get("name") or d.get("supplier_id") or n["label"],
+            "description": d.get("tier"),
+        })
+    return out
 
 
 # ── 公共查询 API（业务代码调这层） ─────────────────────────────────────────────
@@ -347,9 +492,35 @@ def get_critical_parts(mo_ref: str) -> list[dict]:
     return result
 
 
+# ── 决策写回 overlay（approve 后写对象态，跨视图显示已处理）────────────────────
+
+
+def get_object_overlay(node_id: str) -> dict:
+    """取某对象当前的 overlay patch（无则空 dict）。"""
+    return _read_overlay().get(node_id) or {}
+
+
+def set_object_overlay(node_id: str, patch: dict) -> None:
+    """把 patch 合并写入 node_id 的 overlay，并清缓存让本进程立即生效。
+    其他进程靠 _load_all_objects 的 mtime 签名感知文件变化。原子写避免读到半截。
+    """
+    overlay = _read_overlay()
+    cur = overlay.get(node_id) or {}
+    cur.update(patch)
+    overlay[node_id] = cur
+    os.makedirs(os.path.dirname(_OVERLAY_PATH), exist_ok=True)
+    tmp = _OVERLAY_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(overlay, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, _OVERLAY_PATH)
+    reset_cache()
+
+
 def reset_cache():
     """开发期热更：清缓存让新数据立刻生效。"""
-    global _objects_cache, _links_cache, _link_index_cache
+    global _base_objects_cache, _objects_cache, _overlay_sig, _links_cache, _link_index_cache
+    _base_objects_cache = None
     _objects_cache = None
+    _overlay_sig = None
     _links_cache = None
     _link_index_cache = None

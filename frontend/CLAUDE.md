@@ -58,6 +58,14 @@ npm run dev    # vite 默认 5173
 - ❌ 把规则承接页(shortage-snapshot 等)塞进 LLM 兜底页(破坏规则承接的业务确定性)
 - ❌ 决策卡里插对话框(决策是单次拍板,不要切到对话语义)
 
+## 默认 skill 加载
+
+每次对话开始时，自动加载以下 Superpowers skills（不需要手动触发）：
+- `writing-plans` — 动手前先出计划，用户审批后再执行
+- `executing-plans` — 按已审批计划逐条执行，不乱跳
+- `test-driven-development` — 先写测试再写实现代码
+- `verification-before-completion` — 收工前自检「真的做完了吗」
+
 ## 视觉 token 系统(强约束)
 
 **所有颜色必须走 var() token,不准硬编码。** 主 token 体系定义在 lingjing-ui-core,核心如下:

@@ -3288,6 +3288,25 @@
   overflow: hidden;
 }
 
+/* 飞轮 L2 crosstalk:意图区关注度徽标(弱信号,不用严重度色) */
+.pj-hv3-card-attention {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 3px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  line-height: 1.7;
+  white-space: nowrap;
+  cursor: default;
+  color: var(--theme-primary);
+  background: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 22%, transparent);
+}
+.pj-hv3-card-attention svg { flex-shrink: 0; }
+
 .pj-hv3-card-impact {
   margin: 0;
   font-size: var(--font-size-xs);
@@ -3394,13 +3413,15 @@
 }
 
 .pj-hv3-card-actions > button {
-  flex: 0 1 auto;
+  flex: 1 1 0;
+  min-width: 4.5rem;  /* 4 按钮(工艺员卡)放不下时优雅换行,不挤压 */
   white-space: nowrap;
 }
 
 .pj-hv3-card-primary-btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   padding: 6px 14px;
   border-radius: 8px;
   border: none;
@@ -3419,18 +3440,33 @@
   box-shadow: 0 2px 8px color-mix(in srgb, var(--theme-primary) 35%, transparent);
 }
 
-.pj-hv3-card-detail-link {
-  border: none;
+/* 次级操作:描边按钮(与主按钮等宽铺满整行,但权重弱于实心主按钮) */
+.pj-hv3-card-detail-link,
+.pj-hv3-card-deep-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  padding: 6px 14px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--neutral-200) 70%, transparent);
   background: transparent;
-  padding: 0;
   font-size: var(--font-size-sm);
-  color: color-mix(in srgb, var(--theme-text-secondary) 70%, transparent);
+  font-weight: 500;
+  color: color-mix(in srgb, var(--theme-text-secondary) 85%, transparent);
   cursor: pointer;
   white-space: nowrap;
-  transition: color var(--anim-duration-fast) var(--anim-ease-out);
+  transition: color var(--anim-duration-fast) var(--anim-ease-out),
+              border-color var(--anim-duration-fast) var(--anim-ease-out),
+              background var(--anim-duration-fast) var(--anim-ease-out);
 }
 
-.pj-hv3-card-detail-link:hover { color: var(--theme-primary); }
+.pj-hv3-card-detail-link:hover,
+.pj-hv3-card-deep-link:hover {
+  color: var(--theme-primary);
+  border-color: color-mix(in srgb, var(--theme-primary) 50%, transparent);
+  background: color-mix(in srgb, var(--theme-primary) 7%, transparent);
+}
 
 /* ── 空/错误状态 ──────────────────────────────────────────────────────────── */
 

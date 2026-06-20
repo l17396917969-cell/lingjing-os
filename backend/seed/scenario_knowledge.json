@@ -1,0 +1,557 @@
+[
+  {
+    "scenario_id": "PROP-A03-2025-12-15",
+    "proposal_id": "PROP-A03",
+    "event_id": "EVT-MISS-2025-118",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2025-12-15T10:08:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2025-12-15T10:08:00+08:00",
+    "resolved_at": "2025-12-15T15:24:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-B11-2026-01-22",
+    "proposal_id": "PROP-B11",
+    "event_id": "EVT-MISS-2026-205",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": true,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "request_substitution",
+        "timestamp": "2026-01-22T14:15:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "reject",
+        "timestamp": "2026-01-22T16:40:00+08:00",
+        "rationale": "1.2A 替代件电流余量充足但客户验收要求规格一致",
+        "rejection_code": "compatibility_concern"
+      },
+      {
+        "role": "procurement",
+        "action": "switch_to_direct_purchase",
+        "timestamp": "2026-01-22T17:30:00+08:00",
+        "rationale": "工艺员驳回替代件后改走直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "该件首选替代件被驳回（compatibility_concern），最终通过 purchase_order 解决",
+    "started_at": "2026-01-22T14:15:00+08:00",
+    "resolved_at": "2026-01-23T09:50:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-A07-2026-02-08",
+    "proposal_id": "PROP-A07",
+    "event_id": "EVT-MISS-2026-014",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-02-08T14:45:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-02-08T14:45:00+08:00",
+    "resolved_at": "2026-02-08T19:12:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-A02-2026-04-03",
+    "proposal_id": "PROP-A02",
+    "event_id": "EVT-MISS-2026-066",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-04-03T11:20:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-04-03T11:20:00+08:00",
+    "resolved_at": "2026-04-03T17:50:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-B05-2026-04-15",
+    "proposal_id": "PROP-B05",
+    "event_id": "EVT-MISS-2026-072",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": true,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "request_substitution",
+        "timestamp": "2026-04-15T09:30:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "reject",
+        "timestamp": "2026-04-15T13:50:00+08:00",
+        "rationale": "1.2A 替代件 cost +8% 超本批工单成本预算",
+        "rejection_code": "cost_concern"
+      },
+      {
+        "role": "procurement",
+        "action": "switch_to_direct_purchase",
+        "timestamp": "2026-04-15T14:40:00+08:00",
+        "rationale": "工艺员驳回替代件后改走直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "该件首选替代件被驳回（cost_concern），最终通过 purchase_order 解决",
+    "started_at": "2026-04-15T09:30:00+08:00",
+    "resolved_at": "2026-04-16T07:20:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-A04-2026-04-20",
+    "proposal_id": "PROP-A04",
+    "event_id": "EVT-MISS-2026-077",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-04-20T10:15:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-04-20T10:15:00+08:00",
+    "resolved_at": "2026-04-20T16:40:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-D11-2026-04-25",
+    "proposal_id": "PROP-D11",
+    "event_id": "EVT-MISS-2026-079",
+    "part_name": "IC ATmega328P",
+    "shortage_pattern": {
+      "category": "substitution_request",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "substitution_request",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-04-25T09:10:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "approve",
+        "timestamp": "2026-04-25T11:05:00+08:00",
+        "rationale": "ATmega328PB 电气/机械一致，已更新 SMT 程序",
+        "to_part": "IC ATmega328PB"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 substitution_request 路径解决，无驳回",
+    "started_at": "2026-04-25T09:10:00+08:00",
+    "resolved_at": "2026-04-25T17:30:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-D04-2026-05-12",
+    "proposal_id": "PROP-D04",
+    "event_id": "EVT-MISS-2026-091",
+    "part_name": "IC ATmega328P",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": true,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "request_substitution",
+        "timestamp": "2026-05-12T10:50:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "reject",
+        "timestamp": "2026-05-12T14:20:00+08:00",
+        "rationale": "ATmega328PB SMT 程序更新涉及 D04 整批返工，工艺风险高于预期",
+        "rejection_code": "process_risk"
+      },
+      {
+        "role": "procurement",
+        "action": "switch_to_direct_purchase",
+        "timestamp": "2026-05-12T15:30:00+08:00",
+        "rationale": "工艺员驳回替代件后改走直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "该件首选替代件被驳回（process_risk），最终通过 purchase_order 解决",
+    "started_at": "2026-05-12T10:50:00+08:00",
+    "resolved_at": "2026-05-14T10:05:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-C08-2026-05-20",
+    "proposal_id": "PROP-C08",
+    "event_id": "EVT-MISS-2026-103",
+    "part_name": "Connector USB-C 16Pin",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-05-20T14:15:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-05-20T14:15:00+08:00",
+    "resolved_at": "2026-05-21T00:40:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-C12-2026-05-29",
+    "proposal_id": "PROP-C12",
+    "event_id": "EVT-MISS-2026-117",
+    "part_name": "Connector USB-C 16Pin",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-05-29T09:35:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-05-29T09:35:00+08:00",
+    "resolved_at": "2026-05-29T16:20:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-A01-2026-06-01",
+    "proposal_id": "PROP-A01",
+    "event_id": "EVT-MISS-2026-122",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "substitution_request",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "substitution_request",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-01T11:50:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "approve",
+        "timestamp": "2026-06-01T13:40:00+08:00",
+        "rationale": "1.2A 1812 电流余量 +20% 安全，工艺规程一致",
+        "to_part": "Polyfuse 1.2A 1812"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 substitution_request 路径解决，无驳回",
+    "started_at": "2026-06-01T11:50:00+08:00",
+    "resolved_at": "2026-06-01T19:20:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-E03-2026-06-03",
+    "proposal_id": "PROP-E03",
+    "event_id": "EVT-MISS-2026-128",
+    "part_name": "Inductor 10μH 2A",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-03T10:25:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-06-03T10:25:00+08:00",
+    "resolved_at": "2026-06-03T14:00:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-D02-2026-06-04",
+    "proposal_id": "PROP-D02",
+    "event_id": "EVT-MISS-2026-130",
+    "part_name": "IC ATmega328P",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": true,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "request_substitution",
+        "timestamp": "2026-06-04T09:20:00+08:00",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "reject",
+        "timestamp": "2026-06-04T13:10:00+08:00",
+        "rationale": "D02 客户验收要求源代码烧录一致，PB 引脚映射差异需重测",
+        "rejection_code": "process_risk"
+      },
+      {
+        "role": "procurement",
+        "action": "switch_to_direct_purchase",
+        "timestamp": "2026-06-04T14:00:00+08:00",
+        "rationale": "工艺员驳回替代件后改走直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "该件首选替代件被驳回（process_risk），最终通过 purchase_order 解决",
+    "started_at": "2026-06-04T09:20:00+08:00",
+    "resolved_at": "2026-06-05T06:50:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-D05-2026-06-05",
+    "proposal_id": "PROP-D05",
+    "event_id": "EVT-MISS-2026-133",
+    "part_name": "Crystal 16MHz",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-05T16:10:00+08:00",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过 purchase_order 路径解决，无驳回",
+    "started_at": "2026-06-05T16:10:00+08:00",
+    "resolved_at": "2026-06-05T22:30:00+08:00"
+  },
+  {
+    "scenario_id": "PROP-EARLY-MO-2026-005-2026-06-08",
+    "proposal_id": "PROP-EARLY-MO-2026-005",
+    "event_id": "EVT-EARLY-MO-2026-005",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "early_purchase",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "early_purchase",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-08T02:25:49Z",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过early_purchase路径解决，无驳回",
+    "started_at": "2026-06-08T02:25:49Z",
+    "resolved_at": "2026-06-08T02:26:25Z"
+  },
+  {
+    "scenario_id": "PROP-SUB-Polyfuse_1A_1812-2026-06-09",
+    "proposal_id": "PROP-SUB-Polyfuse_1A_1812",
+    "event_id": "EVT-MISS-55",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "substitution_request",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "substitution_request",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-08T12:58:10Z",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "approve",
+        "timestamp": "2026-06-08T12:58:28Z",
+        "rationale": "电气/机械/工艺三维度均通过分析",
+        "to_part": "Polyfuse 1.2A 1812"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过substitution_request路径解决，无驳回",
+    "started_at": "2026-06-08T12:58:10Z",
+    "resolved_at": "2026-06-08T12:58:50Z"
+  },
+  {
+    "scenario_id": "PROP-SUB-Polyfuse_1A_1812-2026-06-09",
+    "proposal_id": "PROP-SUB-Polyfuse_1A_1812",
+    "event_id": "EVT-MISS-55",
+    "part_name": "Polyfuse 1A 1812",
+    "shortage_pattern": {
+      "category": "substitution_request",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "substitution_request",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-08T12:58:10Z",
+        "rationale": "无在册供应商，触发替代件审批"
+      },
+      {
+        "role": "engineer",
+        "action": "approve",
+        "timestamp": "2026-06-08T12:58:28Z",
+        "rationale": "电气/机械/工艺三维度均通过分析",
+        "to_part": null
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过substitution_request路径解决，无驳回",
+    "started_at": "2026-06-08T12:58:10Z",
+    "resolved_at": "2026-06-08T12:58:50Z"
+  },
+  {
+    "scenario_id": "PO-DRAFT-002-2026-06-10",
+    "proposal_id": "PO-DRAFT-002",
+    "event_id": "EVT-MISS-22",
+    "part_name": "Inductor 10μH 2A",
+    "shortage_pattern": {
+      "category": "purchase_order",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "purchase_order",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-10T09:09:41Z",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过purchase_order路径解决，无驳回",
+    "started_at": "2026-06-10T09:09:41Z",
+    "resolved_at": "2026-06-10T09:10:26Z"
+  },
+  {
+    "scenario_id": "PROP-PO-EXPEDITE-PO-2026-0418-2026-06-15",
+    "proposal_id": "PROP-PO-EXPEDITE-PO-2026-0418",
+    "event_id": "EVT-PO-OVERDUE-PO-2026-0418",
+    "part_name": "IC ATmega328P",
+    "shortage_pattern": {
+      "category": "po_expedite",
+      "supplier_count": null,
+      "lead_time_days": null
+    },
+    "resolution_path": "po_expedite",
+    "had_rejection": false,
+    "decision_chain": [
+      {
+        "role": "procurement",
+        "action": "submit",
+        "timestamp": "2026-06-15T02:29:09Z",
+        "rationale": "AI 推荐直采"
+      }
+    ],
+    "outcome": "event_resolved",
+    "lesson": "通过po_expedite路径解决，无驳回",
+    "started_at": "2026-06-15T02:29:09Z",
+    "resolved_at": "2026-06-15T02:29:54Z"
+  }
+]

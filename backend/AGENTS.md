@@ -38,7 +38,10 @@ powershell -NoProfile -Command "Start-Process -FilePath '.venv\Scripts\python.ex
 
 ## 真值源:mock_data + 真接口合一
 
-灵云智设计原则: **真接口与 mock 合一,先用接口,没有用 mock**。
+灵云智设计原则: **数据源经适配层接入,由 `config.DATA_SOURCE` 开关显式切换**。
+mock 为当前主源(确定性单一真值源,现场无外网默认 `mock`);接真系统时 `.env` 设 `DATA_SOURCE=inventree`。
+**不做"网络通就用真、断了落 mock"的隐式回退——源由开关决定,不由网络状态决定**(否则首页与 cosmos/工作面会按网络可达性分叉成两套源)。
+mock 路径经 `data_helpers.mock_low_stock/mock_work_orders/mock_parts/mock_suppliers` reshape 成与真接口一致的契约,下游零改。
 
 ```
 mock_data/objects/*.json   ← 物料/供应商/工单/PO/事件等实例数据
@@ -51,7 +54,7 @@ data_helpers._load_all_links()
 所有业务接口 (events / cosmos / intent_answer / scan_*) 走同一份内存对象
 ```
 
-**新写 helper 函数时**: 应该先尝试调真接口(`aps_client` / 未来的 `inventree_client` / `dolibarr_client`), 接口返空/失败/未配置 → 回退 `data_helpers._load_all_objects()`。
+**新写 helper 函数时**: 数据源由 `config.DATA_SOURCE` 开关显式决定,不做隐式回退(与第 41 行一致)。`mock` 时走 `data_helpers._load_all_objects()` / `mock_*` 适配器;接真系统时(`inventree`/未来分源)走对应 client(`aps_client` / `inventree_client` / `dolibarr_client`)。真接口若返空/失败,按错误处理(记 `errors`、抛出或返空),**不要静默回退到 mock** —— 否则首页与 cosmos/工作面会按网络可达性分叉成两套源。
 
 **关键事实**: mock_data 文件**全项目零写操作**。所有 helper 都是 `_load_xxx()` 只读。决策行为写到 `proposals.json` / `patterns.json` / `scenario_knowledge.json` 这些**运行时状态文件**(本地 dirty 是正常的,不要 commit 进 push 的 commit)。
 

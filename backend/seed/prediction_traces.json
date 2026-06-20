@@ -1,0 +1,66 @@
+[
+  {
+    "type": "impact_prediction",
+    "input": {
+      "part": "IC ATmega328P",
+      "scenario": "delay",
+      "days": 7,
+      "role": "procurement"
+    },
+    "rules_fired": [
+      "rule:part_found",
+      "rule:consume_lookup(found=3)",
+      "rule:delay_calc(predicted=2, unaffected=1)"
+    ],
+    "predictions": [
+      {
+        "mo_ref": "MO-2026-001",
+        "severity": "critical",
+        "days_late": 15
+      },
+      {
+        "mo_ref": "MO-2026-005",
+        "severity": "critical",
+        "days_late": 12
+      }
+    ],
+    "narrative": "物料「IC ATmega328P」延期 7 天将影响 2 张工单，其中 2 张严重逾期",
+    "confidence": "high",
+    "predicted_at": "2026-06-15T07:50:20.681918+00:00",
+    "user_response": null,
+    "user_rejection_rationale": null,
+    "ground_truth": null
+  },
+  {
+    "type": "impact_prediction",
+    "input": {
+      "part": "IC ATmega328P",
+      "scenario": "delay",
+      "days": 7,
+      "role": "procurement"
+    },
+    "rules_fired": [
+      "rule:part_found",
+      "rule:consume_lookup(found=3)",
+      "rule:delay_calc(predicted=2, unaffected=1)"
+    ],
+    "predictions": [
+      {
+        "mo_ref": "MO-2026-001",
+        "severity": "critical",
+        "days_late": 15
+      },
+      {
+        "mo_ref": "MO-2026-005",
+        "severity": "critical",
+        "days_late": 12
+      }
+    ],
+    "narrative": "物料「IC ATmega328P」延期 7 天将影响 2 张工单，其中 2 张严重逾期",
+    "confidence": "high",
+    "predicted_at": "2026-06-15T07:50:25.017219+00:00",
+    "user_response": null,
+    "user_rejection_rationale": null,
+    "ground_truth": null
+  }
+]

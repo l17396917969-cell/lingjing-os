@@ -61,6 +61,7 @@ export const ENTITY_TYPE_LABEL: Record<string, string> = {
   ProcessStep: '工序',
   ProcessRoute: '工艺路线',
   Equipment: '设备',
+  PurchaseOrder: '采购单',
 };
 
 export const FIELD_LABEL: Record<string, string> = {

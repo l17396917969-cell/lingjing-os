@@ -30,15 +30,15 @@ process_store/data/
 dbg_scene.txt
 debug_classify.txt
 *.bak.*
-start-8083.cmd
 
-# 飞轮运行时状态（每次决策都会写入，不进版本库）
-# 同事首次启动时从 seed/ 复制初始数据,之后这些文件本地变化不进 git
-po_state_overrides.json
-proposals.json
-patterns.json
-scenario_knowledge.json
-events.json
-prediction_traces.json
-.data/
-mes_execution.db
+# 飞轮运行时状态（每次决策/问询都会写入，不进版本库；干净基线在 seed/，启动脚本不存在则拷贝）
+# 前导 / 锚定仓库根，避免误伤 seed/ 下的同名基线文件
+/proposals.json
+/patterns.json
+/scenario_knowledge.json
+/prediction_traces.json
+/intent_signals.json
+/.data/intent_logs.jsonl
+
+# 决策写回派生态（approve 后写对象态 overlay，跨视图显示已处理；mock_data 保持干净真相源不动）
+/data/overlay/

@@ -18,3 +18,20 @@ Thumbs.db
 coverage/
 playwright-report/
 test-results/
+e2e/screenshots/
+
+# 构建缓存 / tsc 产物（vite 实际加载 .ts，.js 是 tsc -b 误生成的垃圾）
+.vite/
+*.tsbuildinfo
+vite.config.js
+
+# 日志 / 调试产物
+*.log
+.run-logs/
+.codebuddy/
+.playwright-cli/
+debug.log
+
+# 根目录临时截图 / 验证脚本
+/*.png
+.tmp-*.mjs
