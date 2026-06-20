@@ -4,7 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 // 接入 SSO 后 role 由 token 提取，permissions 由后端 user_role 表查询
 // 当前角色定义 mock；接入后由 user/role 注册表替换
 
-export type UserRole = 'admin' | 'procurement' | 'engineer' | 'planner';
+export type UserRole = 'admin' | 'procurement' | 'engineer';
 
 export interface RoleNavItem {
   key: string;
@@ -39,14 +39,6 @@ export const ROLE_PROFILES: RoleProfile[] = [
     navItems: [],
   },
   {
-    role: 'planner',
-    name: '计划员',
-    label: '排产岗',
-    description: '排产计划、齐套率监控与工单阻塞处置',
-    shell: 'operator',
-    navItems: [],
-  },
-  {
     role: 'admin',
     name: '系统管理员',
     label: '管理员',
@@ -68,13 +60,14 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'lyz_user_role';
 
-const VALID_ROLES: UserRole[] = ['admin', 'procurement', 'engineer', 'planner'];
+const VALID_ROLES: UserRole[] = ['admin', 'procurement', 'engineer'];
 
 function loadRole(): UserRole {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     // 平滑迁移：旧版本里的 'operator' 自动转为 'procurement'（采购员是主业务角色）
-    if (stored === 'operator') return 'procurement';
+    // 'planner' 已撤回（多角色化路线暂缓），存量回退到采购员，避免选中不存在的角色
+    if (stored === 'operator' || stored === 'planner') return 'procurement';
     if (stored && (VALID_ROLES as string[]).includes(stored)) return stored as UserRole;
   } catch {}
   return 'procurement';

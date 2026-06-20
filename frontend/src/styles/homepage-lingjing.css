@@ -3117,10 +3117,10 @@
   align-items: stretch;
 }
 
-/* 1300-1600 区间:4 列(每列 ~310-370px) */
+/* 1300-1600 区间:3 列(每列 ~410px,给 5 段骨架+三按钮留足宽度,避免压到 280px 极限显窄) */
 @media (min-width: 1300px) and (max-width: 1599px) {
   .pj-hv3-decision-grid {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
 }
 
@@ -3414,7 +3414,7 @@
 
 .pj-hv3-card-actions > button {
   flex: 1 1 0;
-  min-width: 4.5rem;  /* 4 按钮(工艺员卡)放不下时优雅换行,不挤压 */
+  min-width: 3.5rem;  /* 三按钮(主操作+查看详情+深度分析)等分一行,降低下限避免折行 */
   white-space: nowrap;
 }
 
@@ -3422,7 +3422,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 6px 14px;
+  padding: 6px 10px;
   border-radius: 8px;
   border: none;
   background: var(--theme-primary);
@@ -3447,7 +3447,7 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 6px 14px;
+  padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, var(--neutral-200) 70%, transparent);
   background: transparent;
