@@ -20,10 +20,12 @@ playwright-report/
 test-results/
 e2e/screenshots/
 
-# 构建缓存 / tsc 产物（vite 实际加载 .ts，.js 是 tsc -b 误生成的垃圾）
+# 构建缓存 / tsc 产物（vite 实际加载 .ts，.js/.d.ts 是 tsc -b 误生成的垃圾）
 .vite/
 *.tsbuildinfo
 vite.config.js
+vite.config.d.ts
+*.config.d.ts
 
 # 日志 / 调试产物
 *.log
