@@ -3,13 +3,12 @@ import {
   Activity, ArrowRightLeft, ChevronDown, ChevronRight, GitBranch,
   LayoutList, Loader2, Network, RefreshCw, RotateCcw, Search, Sparkles,
 } from 'lucide-react';
-import KnowledgeGraph from '@/components/graph/KnowledgeGraph';
-import GraphToggle, { VIEW_CONFIGS } from '@/components/graph/GraphToggle';
+import CosmosCanvas from '@/components/cosmos/CosmosCanvas';
 import PageTransition from '@/components/layout/PageTransition';
-import { useAppContext } from '@/context/AppContext';
 import { useOntologyGraph } from '@/hooks/useOntologyGraph';
 import { useOntologySchema } from '@/hooks/useOntologySchema';
 import type { ObjectTypeDef, ToolBinding } from '@/hooks/useOntologySchema';
+import type { CosmosNode, CosmosEdge } from '@/hooks/useCosmos';
 
 type ViewMode = 'table' | 'graph';
 type SchemaTab = 'object' | 'link';
@@ -167,27 +166,21 @@ export default function DigitalTwinPage() {
   const [search, setSearch] = useState('');
 
   const { schema, loading: schemaLoading, error: schemaError } = useOntologySchema();
-  const { graphViewId, setGraphViewId } = useAppContext();
-  const viewConfig = VIEW_CONFIGS[graphViewId];
 
   const {
-    graphData, loading: graphLoading, graphError,
-    selections, actives,
-    highlightNodeWithNeighbors, clearHighlight, queryInstances,
+    graphData, loading: graphLoading, graphError, queryInstances,
   } = useOntologyGraph();
 
-  const [, setSelectedNodeId] = useState<string | null>(null);
+  // CosmosCanvas 自管高亮（focusedNodeId → 内部算 selections/actives），点击 toggle 焦点
+  const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null);
 
-  const handleNodeClick = useCallback((nodeId: string) => {
-    if (selections.includes(nodeId)) {
-      clearHighlight();
-      setSelectedNodeId(null);
-    } else {
-      highlightNodeWithNeighbors(nodeId);
-      setSelectedNodeId(nodeId);
-      queryInstances(nodeId);
-    }
-  }, [selections, clearHighlight, highlightNodeWithNeighbors, queryInstances]);
+  const handleNodeClick = useCallback((nodeId: string | null) => {
+    setFocusedNodeId((prev) => {
+      const next = prev === nodeId ? null : nodeId;
+      if (next) queryInstances(next);
+      return next;
+    });
+  }, [queryInstances]);
 
   const filteredObjects = useMemo(() => {
     if (!schema) return [];
@@ -255,12 +248,11 @@ export default function DigitalTwinPage() {
                   <span className="pj-dt-stat-label">关系</span>
                   <strong className="pj-dt-stat-value">{graphData.edges.length}</strong>
                 </div>
-                <GraphToggle viewId={graphViewId} onToggle={setGraphViewId} />
                 <button
                   type="button"
-                  onClick={() => { clearHighlight(); setSelectedNodeId(null); }}
+                  onClick={() => setFocusedNodeId(null)}
                   className="pj-dt-clear-btn"
-                  disabled={selections.length === 0}
+                  disabled={!focusedNodeId}
                 >
                   <RotateCcw size={13} />
                   清除高亮
@@ -411,14 +403,13 @@ export default function DigitalTwinPage() {
                 <p className="pj-dt-state-desc">{graphError}</p>
               </div>
             ) : (
-              <KnowledgeGraph
-                nodes={graphData.nodes}
-                edges={graphData.edges}
-                selections={selections}
-                actives={actives}
-                layoutType={viewConfig.layout}
-                enableClustering={viewConfig.clustering}
+              <CosmosCanvas
+                nodes={graphData.nodes as unknown as CosmosNode[]}
+                edges={graphData.edges as unknown as CosmosEdge[]}
+                criticalPaths={[]}
+                focusedNodeId={focusedNodeId}
                 onNodeClick={handleNodeClick}
+                showEdgeLabels
               />
             )}
           </div>
