@@ -138,6 +138,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "orchestrator"}
+
 # ── SSE subscriber registry ────────────────────────────────────────────────────
 
 _subscribers: list[asyncio.Queue] = []

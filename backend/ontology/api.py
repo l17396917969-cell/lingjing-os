@@ -128,6 +128,11 @@ app.add_middleware(
 )
 
 
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "ontology"}
+
+
 @contextmanager
 def neo4j_session():
     if GraphDatabase is None:
@@ -194,22 +199,89 @@ def get_graph():
 # ── GET /ontology/schema ──────────────────────────────────────────────────────
 # 唯一 schema 真值源 = mock_data/_schema.json。前端本体管理页(/graph)消费此接口。
 # 纯读 JSON 不依赖 Neo4j;后端结构(required_fields/optional_fields)转成前端 OntologySchemaData。
-_SCHEMA_CACHE: dict | None = None
+#
+# 本体管理页增删改:守 mock_data 只读铁律,改动不碰 _schema.json,只写 overlay。
+# 读 = 基线 _schema.json + overlay(schema_patch.json)合并;overlay 文件 mtime 变化自动重建缓存。
+# 仿 data_helpers 的 object_state.json overlay 先例(全量替换 key,非属性 patch)。
+_SCHEMA_CACHE: dict | None = None          # 基线 + overlay 合并结果
+_SCHEMA_OVERLAY_SIG: float | None = None   # 构建合并缓存时 overlay 文件的 mtime
+
+_SCHEMA_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "mock_data", "_schema.json",
+)
+_SCHEMA_OVERLAY_PATH = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    "data", "overlay", "schema_patch.json",
+)
+
+
+def _read_schema_overlay() -> dict:
+    """读 schema overlay 文件,缺失/损坏返回空 dict。
+    结构:{_object_types:{api_name:完整定义}, _link_types:{...},
+          _deleted_object_types:[api_name], _deleted_link_types:[api_name]}"""
+    try:
+        with open(_SCHEMA_OVERLAY_PATH, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_schema_overlay(overlay: dict) -> None:
+    """写 schema overlay 文件(只动 overlay,永不碰 mock_data/_schema.json)。
+    写完调用方须清缓存:先写文件再清,保证同进程下次读到新值。"""
+    os.makedirs(os.path.dirname(_SCHEMA_OVERLAY_PATH), exist_ok=True)
+    with open(_SCHEMA_OVERLAY_PATH, "w", encoding="utf-8") as f:
+        json.dump(overlay, f, ensure_ascii=False, indent=2)
+
+
+def _schema_overlay_mtime() -> float:
+    try:
+        return os.path.getmtime(_SCHEMA_OVERLAY_PATH)
+    except OSError:
+        return 0.0
+
+
+def _merge_schema_overlay(base: dict, overlay: dict) -> dict:
+    """把 overlay 合并进基线 schema。full replace 语义:
+    - _object_types/_link_types 里 overlay 的 key 整体覆盖或新增(不做字段级 deep merge)
+    - _deleted_* 列表里的 key 从结果删掉(软删,基线文件不动)
+    base 不被修改(浅拷贝 + 重建被改动的子字典)。"""
+    if not overlay:
+        return base
+    merged = dict(base)
+    for type_key, del_key in (("_object_types", "_deleted_object_types"),
+                              ("_link_types", "_deleted_link_types")):
+        types = dict(base.get(type_key, {}))
+        for api_name, defn in (overlay.get(type_key) or {}).items():
+            types[api_name] = defn
+        for api_name in (overlay.get(del_key) or []):
+            types.pop(api_name, None)
+        merged[type_key] = types
+    return merged
 
 
 def _load_full_schema() -> dict:
-    """读 mock_data/_schema.json 全文,进程内缓存。唯一 schema 真值源。"""
-    global _SCHEMA_CACHE
-    if _SCHEMA_CACHE is not None:
+    """读 mock_data/_schema.json(基线) + overlay 合并,进程内缓存。
+    overlay mtime 变化时自动重建,无需重启。"""
+    global _SCHEMA_CACHE, _SCHEMA_OVERLAY_SIG
+    sig = _schema_overlay_mtime()
+    if _SCHEMA_CACHE is not None and _SCHEMA_OVERLAY_SIG == sig:
         return _SCHEMA_CACHE
-    # api.py 在 backend/ontology/,_schema.json 在 backend/mock_data/
-    schema_path = os.path.join(
-        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-        "mock_data", "_schema.json",
-    )
-    with open(schema_path, encoding="utf-8") as f:
-        _SCHEMA_CACHE = json.load(f)
+    with open(_SCHEMA_PATH, encoding="utf-8") as f:
+        base = json.load(f)
+    _SCHEMA_CACHE = _merge_schema_overlay(base, _read_schema_overlay())
+    _SCHEMA_OVERLAY_SIG = sig
     return _SCHEMA_CACHE
+
+
+def _invalidate_schema_cache() -> None:
+    """写 overlay 后清缓存,强制下次读重建(配合 mtime 签名双保险)。"""
+    global _SCHEMA_CACHE, _SCHEMA_OVERLAY_SIG
+    _SCHEMA_CACHE = None
+    _SCHEMA_OVERLAY_SIG = None
+
 
 
 def _infer_data_type(field: str) -> str:
@@ -302,6 +374,165 @@ def get_schema():
     except FileNotFoundError:
         raise HTTPException(503, "本体 schema 文件缺失,无法返回 schema")
     return _to_frontend_schema(raw)
+
+
+# ── 本体管理页:ObjectType / LinkType 增删改 ──────────────────────────────────
+# 守 mock_data 只读铁律:写只动 data/overlay/schema_patch.json,永不碰 _schema.json。
+# full replace 语义:前端提交完整类型定义,整体覆盖/新增对应 key;删除走软删(标记 _deleted_*)。
+# 写入顺序:先写 overlay 文件 → 再清缓存,保证同进程下次读到新值。
+
+class ObjectTypePayload(BaseModel):
+    api_name: str
+    primary_key: str
+    display_name: Optional[str] = None
+    description: Optional[str] = None
+    required_fields: list[str] = []
+    optional_fields: list[str] = []
+    field_meta: dict = {}
+    domain: Optional[str] = None
+    implements: list[str] = []
+
+
+class LinkTypePayload(BaseModel):
+    api_name: str
+    source_type: str
+    target_type: str
+    display_name: Optional[str] = None
+    semantic: Optional[str] = None
+    cardinality: Optional[str] = None
+
+
+def _object_def_from_payload(p: ObjectTypePayload) -> dict:
+    return {
+        "primary_key": p.primary_key,
+        "display_name": p.display_name or p.api_name,
+        "description": p.description or "",
+        "implements": p.implements,
+        "required_fields": p.required_fields,
+        "optional_fields": p.optional_fields,
+        "field_meta": p.field_meta,
+        "domain": p.domain or "default",
+    }
+
+
+def _link_def_from_payload(p: LinkTypePayload) -> dict:
+    return {
+        "display_name": p.display_name or p.api_name,
+        "semantic": p.semantic or "",
+        "source_type": p.source_type,
+        "target_type": p.target_type,
+        "cardinality": p.cardinality or "",
+    }
+
+
+def _existing_object_types() -> dict:
+    return _load_full_schema().get("_object_types", {})
+
+
+def _existing_link_types() -> dict:
+    return _load_full_schema().get("_link_types", {})
+
+
+def _undelete(overlay: dict, del_key: str, api_name: str) -> None:
+    """重新创建一个曾被软删的类型时,把它从 _deleted_* 列表里摘掉。"""
+    deleted = overlay.get(del_key)
+    if isinstance(deleted, list) and api_name in deleted:
+        deleted.remove(api_name)
+
+
+@app.post("/ontology/schema/object")
+def create_object_type(payload: ObjectTypePayload):
+    """新增 ObjectType。api_name 不可与现有冲突;primary_key/required_fields 必填。"""
+    if not payload.primary_key.strip():
+        raise HTTPException(400, "primary_key 不能为空")
+    if not payload.required_fields:
+        raise HTTPException(400, "required_fields 至少一个字段")
+    if payload.api_name in _existing_object_types():
+        raise HTTPException(409, f"ObjectType {payload.api_name} 已存在,请用 PUT 修改")
+    overlay = _read_schema_overlay()
+    overlay.setdefault("_object_types", {})[payload.api_name] = _object_def_from_payload(payload)
+    _undelete(overlay, "_deleted_object_types", payload.api_name)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": payload.api_name}
+
+
+@app.put("/ontology/schema/object/{api_name}")
+def update_object_type(api_name: str, payload: ObjectTypePayload):
+    """改 ObjectType(full replace,整体覆盖定义)。须已存在。"""
+    if api_name not in _existing_object_types():
+        raise HTTPException(404, f"ObjectType {api_name} 不存在")
+    if not payload.primary_key.strip():
+        raise HTTPException(400, "primary_key 不能为空")
+    if not payload.required_fields:
+        raise HTTPException(400, "required_fields 至少一个字段")
+    overlay = _read_schema_overlay()
+    overlay.setdefault("_object_types", {})[api_name] = _object_def_from_payload(payload)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": api_name}
+
+
+@app.delete("/ontology/schema/object/{api_name}")
+def delete_object_type(api_name: str):
+    """软删 ObjectType。删前检查:该类型下仍有 instance 实例则拒绝。"""
+    if api_name not in _existing_object_types():
+        raise HTTPException(404, f"ObjectType {api_name} 不存在")
+    instances = data_helpers._objects_by_api(api_name)
+    if instances:
+        raise HTTPException(409, f"该类型下仍有 {len(instances)} 个实例,无法删除")
+    overlay = _read_schema_overlay()
+    overlay.get("_object_types", {}).pop(api_name, None)  # 若是 overlay 新增的直接抹掉
+    deleted = overlay.setdefault("_deleted_object_types", [])
+    if api_name not in deleted:
+        deleted.append(api_name)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": api_name}
+
+
+@app.post("/ontology/schema/link")
+def create_link_type(payload: LinkTypePayload):
+    """新增 LinkType。source_type/target_type 必填,api_name 不可冲突。"""
+    if not payload.source_type.strip() or not payload.target_type.strip():
+        raise HTTPException(400, "source_type / target_type 不能为空")
+    if payload.api_name in _existing_link_types():
+        raise HTTPException(409, f"LinkType {payload.api_name} 已存在,请用 PUT 修改")
+    overlay = _read_schema_overlay()
+    overlay.setdefault("_link_types", {})[payload.api_name] = _link_def_from_payload(payload)
+    _undelete(overlay, "_deleted_link_types", payload.api_name)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": payload.api_name}
+
+
+@app.put("/ontology/schema/link/{api_name}")
+def update_link_type(api_name: str, payload: LinkTypePayload):
+    """改 LinkType(full replace)。须已存在。"""
+    if api_name not in _existing_link_types():
+        raise HTTPException(404, f"LinkType {api_name} 不存在")
+    if not payload.source_type.strip() or not payload.target_type.strip():
+        raise HTTPException(400, "source_type / target_type 不能为空")
+    overlay = _read_schema_overlay()
+    overlay.setdefault("_link_types", {})[api_name] = _link_def_from_payload(payload)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": api_name}
+
+
+@app.delete("/ontology/schema/link/{api_name}")
+def delete_link_type(api_name: str):
+    """软删 LinkType。关系类型无 instance 概念,直接软删。"""
+    if api_name not in _existing_link_types():
+        raise HTTPException(404, f"LinkType {api_name} 不存在")
+    overlay = _read_schema_overlay()
+    overlay.get("_link_types", {}).pop(api_name, None)
+    deleted = overlay.setdefault("_deleted_link_types", [])
+    if api_name not in deleted:
+        deleted.append(api_name)
+    _save_schema_overlay(overlay)
+    _invalidate_schema_cache()
+    return {"status": "ok", "api_name": api_name}
 
 
 NODE_GROUP_COLORS = {
