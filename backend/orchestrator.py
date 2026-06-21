@@ -1594,6 +1594,35 @@ def _recommend_resolution(event_id: str, part_name: str) -> dict:
             return f"{minutes} 分钟"
         return f"{minutes // 60} 小时"
 
+    # ── L3 同类经验回退 ──────────────────────────────────────────────────────
+    # 该物料自己没有历史(part_pattern 空)时,回退查同类件(by_category)的经验规律,
+    # 让新物料也能拿到"基于同类历史"的推荐(而非干巴巴规则)。诚实标注"同类"+样本量,
+    # 不假装是该物料自身历史。规则版相似性=类别匹配;将来真数据到了换向量检索,此函数签名不变。
+    if not part_pattern:
+        cat = _load_part_categories().get(part_name)
+        cat_pattern = ((patterns.get("by_category") or {}).get(cat) or {}) if cat else {}
+        cat_total = cat_pattern.get("total", 0)
+        if cat_total > 0:
+            cat_level = cat_pattern.get("sample_level", "sparse")
+            cat_primary = cat_pattern.get("primary_path")
+            cat_rej_rate = cat_pattern.get("rejection_rate_pct", 0)
+            cat_rej_code = cat_pattern.get("primary_rejection_code")
+            conf = "中" if cat_level == "rich" else "低"
+            # 同类驳回率高 → 推直采避坑;否则跟随同类主路径
+            if cat_rej_rate >= 50 and cat_rej_code:
+                reason = f"该物料无自身历史;同类({cat})共 {cat_total} 次处置、替代件驳回率 {cat_rej_rate}%(主因 {cat_rej_code}),建议直采避开驳回"
+                path, label = "direct_purchase", "直采补货"
+            elif cat_primary == "substitution_request" and has_supplier:
+                reason = f"该物料无自身历史;同类({cat}){cat_total} 次处置参考,本件有在册供应商,建议直采"
+                path, label = "direct_purchase", "直采补货"
+            elif not has_supplier:
+                reason = f"该物料无自身历史且无在册供应商;同类({cat}){cat_total} 次处置经验,需触发替代件审批"
+                path, label = "substitution_request", "申请替代件"
+            else:
+                reason = f"该物料无自身历史;参考同类({cat}){cat_total} 次处置(样本{'充足' if cat_level=='rich' else '有限'}),建议直采"
+                path, label = "direct_purchase", "直采补货"
+            return {"path": path, "path_label": label, "confidence": conf, "reason": reason}
+
     # 有过驳回历史 → 这类件直接推荐直采(避免再走替代件被驳回)
     had_rejection_history = rejection_rate > 0 if part_pattern else False
 
@@ -1939,17 +1968,26 @@ def _consolidate_patterns() -> dict:
             "total": 0,
             "rejection_count": 0,
             "rejection_codes": {},
+            "path_distribution": {},
             "parts": [],
         })
         cb["total"] += bucket["total"]
         cb["rejection_count"] += bucket["rejection_count"]
         for code, cnt in bucket["rejection_codes"].items():
             cb["rejection_codes"][code] = cb["rejection_codes"].get(code, 0) + cnt
+        # 同类件路径分布聚合(L3 同类经验回退用):累加各 part 的 path_distribution
+        for path, cnt in (bucket.get("path_distribution") or {}).items():
+            cb["path_distribution"][path] = cb["path_distribution"].get(path, 0) + cnt
         cb["parts"].append(part)
 
     for cat, cb in cat_buckets.items():
         total = cb["total"]
         cb["rejection_rate_pct"] = round(cb["rejection_count"] / total * 100, 1) if total else 0
+        # 同类件主路径(L3 同类经验回退推荐用) + 样本量分级(诚实标注置信度)
+        pd = cb["path_distribution"]
+        cb["primary_path"] = max(pd.items(), key=lambda x: x[1])[0] if pd else None
+        cb["primary_path_pct"] = round(pd.get(cb["primary_path"], 0) / total * 100) if (total and cb["primary_path"]) else 0
+        cb["sample_level"] = "rich" if total >= 5 else "moderate" if total >= 2 else "sparse"
         codes = cb["rejection_codes"]
         if codes:
             primary_code = max(codes.items(), key=lambda x: x[1])[0]
