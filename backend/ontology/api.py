@@ -235,16 +235,26 @@ def _to_frontend_schema(raw: dict) -> dict:
     for api_name, ot in raw.get("_object_types", {}).items():
         if api_name.startswith("_"):
             continue
+        # 优先读 _schema.json 的 field_meta 真元数据(中文名/类型/描述),没有才回退启发式推断
+        field_meta = ot.get("field_meta", {})
         props = []
         for fld in ot.get("required_fields", []):
+            fm = field_meta.get(fld, {})
             props.append({
-                "api_name": fld, "display_name": fld,
-                "data_type": _infer_data_type(fld), "required": True,
+                "api_name": fld,
+                "display_name": fm.get("display_name") or fld,
+                "data_type": fm.get("data_type") or _infer_data_type(fld),
+                "required": True,
+                "description": fm.get("description", ""),
             })
         for fld in ot.get("optional_fields", []):
+            fm = field_meta.get(fld, {})
             props.append({
-                "api_name": fld, "display_name": fld,
-                "data_type": _infer_data_type(fld), "required": False,
+                "api_name": fld,
+                "display_name": fm.get("display_name") or fld,
+                "data_type": fm.get("data_type") or _infer_data_type(fld),
+                "required": False,
+                "description": fm.get("description", ""),
             })
         object_types.append({
             "api_name": api_name,

@@ -12,9 +12,23 @@
     "Material": {
       "id_prefix": "part:",
       "primary_key": "part_name",
+      "display_name": "物料",
+      "description": "生产所需的零件/原材料，含库存水位、采购周期、风险等级",
       "implements": [],
       "required_fields": ["part_name", "spec", "unit", "domain"],
       "optional_fields": ["safety_stock", "current_stock", "lead_time_days", "risk_level", "description", "category"],
+      "field_meta": {
+        "part_name": { "display_name": "物料名称", "data_type": "DT_STRING", "description": "物料唯一名称（主键）" },
+        "spec": { "display_name": "规格型号", "data_type": "DT_STRING", "description": "物料规格/型号描述" },
+        "unit": { "display_name": "计量单位", "data_type": "DT_STRING", "description": "如 个/件/米" },
+        "domain": { "display_name": "所属域", "data_type": "DT_STRING", "description": "业务域归类" },
+        "safety_stock": { "display_name": "安全库存", "data_type": "DT_INTEGER", "description": "低于此值触发缺料预警" },
+        "current_stock": { "display_name": "当前库存", "data_type": "DT_INTEGER", "description": "实时在库数量" },
+        "lead_time_days": { "display_name": "采购周期", "data_type": "DT_INTEGER", "description": "采购到货所需天数" },
+        "risk_level": { "display_name": "风险等级", "data_type": "DT_STRING", "description": "物料供应风险评级" },
+        "description": { "display_name": "描述", "data_type": "DT_STRING", "description": "物料补充说明" },
+        "category": { "display_name": "类别", "data_type": "DT_STRING", "description": "物料分类（如 IC/电容/连接器）" }
+      },
       "domain": "supply_chain",
       "fill_color": "#8b5cf6",
       "file": "objects/materials.json"
@@ -22,9 +36,20 @@
     "Supplier": {
       "id_prefix": "supplier:",
       "primary_key": "supplier_id",
+      "display_name": "供应商",
+      "description": "物料供应方，含履约率、风险标记、合作时长",
       "implements": [],
       "required_fields": ["supplier_id", "name", "tier"],
       "optional_fields": ["contact", "on_time_rate", "risk_flag", "registered_since"],
+      "field_meta": {
+        "supplier_id": { "display_name": "供应商编号", "data_type": "DT_STRING", "description": "供应商唯一编号（主键）" },
+        "name": { "display_name": "供应商名称", "data_type": "DT_STRING", "description": "供应商全称" },
+        "tier": { "display_name": "供应商等级", "data_type": "DT_STRING", "description": "供应商分级（如 A/B/C）" },
+        "contact": { "display_name": "联系方式", "data_type": "DT_STRING", "description": "联系人/电话" },
+        "on_time_rate": { "display_name": "准时交付率", "data_type": "DT_DOUBLE", "description": "历史按时到货比例" },
+        "risk_flag": { "display_name": "风险标记", "data_type": "DT_STRING", "description": "如交期不稳/质量风险" },
+        "registered_since": { "display_name": "合作起始", "data_type": "DT_DATETIME", "description": "首次合作日期" }
+      },
       "domain": "supply_chain",
       "fill_color": "#22c55e",
       "file": "objects/suppliers.json"
@@ -32,9 +57,20 @@
     "ManufacturingOrder": {
       "id_prefix": "mo:",
       "primary_key": "ref",
+      "display_name": "生产工单",
+      "description": "车间生产任务单，含状态、交期、齐套率、当前工序",
       "implements": [],
       "required_fields": ["ref", "status", "due_date"],
       "optional_fields": ["customer_order_ref", "qty_planned", "completeness_pct", "current_step"],
+      "field_meta": {
+        "ref": { "display_name": "工单号", "data_type": "DT_STRING", "description": "生产工单唯一编号（主键）" },
+        "status": { "display_name": "工单状态", "data_type": "DT_STRING", "description": "如 待开始/进行中/已完成/阻塞" },
+        "due_date": { "display_name": "交付日期", "data_type": "DT_DATETIME", "description": "工单要求完工日期" },
+        "customer_order_ref": { "display_name": "关联销售订单", "data_type": "DT_STRING", "description": "对应的销售订单号" },
+        "qty_planned": { "display_name": "计划数量", "data_type": "DT_INTEGER", "description": "计划生产数量" },
+        "completeness_pct": { "display_name": "齐套率", "data_type": "DT_DOUBLE", "description": "物料齐套百分比" },
+        "current_step": { "display_name": "当前工序", "data_type": "DT_STRING", "description": "当前所处工序" }
+      },
       "domain": "production",
       "fill_color": "#f59e0b",
       "file": "objects/manufacturing_orders.json"
@@ -42,9 +78,19 @@
     "SalesOrder": {
       "id_prefix": "so:",
       "primary_key": "ref",
+      "display_name": "销售订单",
+      "description": "客户订单，驱动生产工单，含客户、交期、金额、优先级",
       "implements": [],
       "required_fields": ["ref", "customer", "due_date"],
       "optional_fields": ["amount", "priority", "product_family"],
+      "field_meta": {
+        "ref": { "display_name": "订单号", "data_type": "DT_STRING", "description": "销售订单唯一编号（主键）" },
+        "customer": { "display_name": "客户", "data_type": "DT_STRING", "description": "下单客户名称" },
+        "due_date": { "display_name": "交付日期", "data_type": "DT_DATETIME", "description": "客户要求交付日期" },
+        "amount": { "display_name": "订单金额", "data_type": "DT_DOUBLE", "description": "订单总金额" },
+        "priority": { "display_name": "优先级", "data_type": "DT_STRING", "description": "订单优先级" },
+        "product_family": { "display_name": "产品族", "data_type": "DT_STRING", "description": "所属产品系列" }
+      },
       "domain": "supply_chain",
       "fill_color": "#0ea5e9",
       "file": "objects/sales_orders.json"
@@ -52,9 +98,18 @@
     "ProcessStep": {
       "id_prefix": "workstep:",
       "primary_key": "step_name",
+      "display_name": "工序",
+      "description": "工艺路线中的单个加工步骤，含所需设备、工时、技能要求",
       "implements": [],
       "required_fields": ["step_name", "category"],
       "optional_fields": ["equipment", "duration_min", "skill_required"],
+      "field_meta": {
+        "step_name": { "display_name": "工序名称", "data_type": "DT_STRING", "description": "工序唯一名称（主键）" },
+        "category": { "display_name": "工序类别", "data_type": "DT_STRING", "description": "工序分类（如 贴片/焊接/检测）" },
+        "equipment": { "display_name": "所需设备", "data_type": "DT_STRING", "description": "执行该工序的设备" },
+        "duration_min": { "display_name": "工时(分钟)", "data_type": "DT_INTEGER", "description": "标准工时" },
+        "skill_required": { "display_name": "技能要求", "data_type": "DT_STRING", "description": "操作人员技能等级要求" }
+      },
       "domain": "production",
       "fill_color": "#3b82f6",
       "file": "objects/process_steps.json"
@@ -62,9 +117,18 @@
     "ProcessRoute": {
       "id_prefix": "route:",
       "primary_key": "route_id",
+      "display_name": "工艺路线",
+      "description": "产品的工序编排，含管控文件、版本、生效日期",
       "implements": [],
       "required_fields": ["route_id", "route_name"],
       "optional_fields": ["governing_doc", "version", "valid_from"],
+      "field_meta": {
+        "route_id": { "display_name": "路线编号", "data_type": "DT_STRING", "description": "工艺路线唯一编号（主键）" },
+        "route_name": { "display_name": "路线名称", "data_type": "DT_STRING", "description": "工艺路线名称" },
+        "governing_doc": { "display_name": "管控文件", "data_type": "DT_STRING", "description": "工艺规程文件编号" },
+        "version": { "display_name": "版本", "data_type": "DT_STRING", "description": "工艺路线版本" },
+        "valid_from": { "display_name": "生效日期", "data_type": "DT_DATETIME", "description": "该版本生效起始日期" }
+      },
       "domain": "production",
       "fill_color": "#6366f1",
       "file": "objects/process_routes.json"
@@ -72,9 +136,22 @@
     "Equipment": {
       "id_prefix": "equipment:",
       "primary_key": "equipment_id",
+      "display_name": "设备",
+      "description": "生产设备/工装/检测器具，含状态、型号、校准到期、位置",
       "implements": ["IAsset"],
       "required_fields": ["equipment_id", "name", "category", "status"],
       "optional_fields": ["model", "purchased_at", "calibration_due", "location", "description"],
+      "field_meta": {
+        "equipment_id": { "display_name": "设备编号", "data_type": "DT_STRING", "description": "设备唯一编号（主键）" },
+        "name": { "display_name": "设备名称", "data_type": "DT_STRING", "description": "设备名称" },
+        "category": { "display_name": "设备类别", "data_type": "DT_STRING", "description": "设备分类（如 贴片机/回流焊/AOI）" },
+        "status": { "display_name": "运行状态", "data_type": "DT_STRING", "description": "如 空闲/运行中/维护中/退役" },
+        "model": { "display_name": "型号", "data_type": "DT_STRING", "description": "设备型号" },
+        "purchased_at": { "display_name": "采购日期", "data_type": "DT_DATETIME", "description": "设备采购日期" },
+        "calibration_due": { "display_name": "校准到期", "data_type": "DT_DATETIME", "description": "下次校准截止日期" },
+        "location": { "display_name": "位置", "data_type": "DT_STRING", "description": "设备所在车间/工位" },
+        "description": { "display_name": "描述", "data_type": "DT_STRING", "description": "设备补充说明" }
+      },
       "domain": "production",
       "fill_color": "#06b6d4",
       "file": "objects/equipment.json"
@@ -82,9 +159,26 @@
     "PurchaseOrder": {
       "id_prefix": "po:",
       "primary_key": "po_id",
+      "display_name": "采购订单",
+      "description": "向供应商下达的采购单，含订购量、到货状态、预计到货日",
       "implements": [],
       "required_fields": ["po_id", "supplier_id", "part_name", "qty_ordered", "status", "expected_arrival"],
       "optional_fields": ["reference", "qty_received", "unit_price", "currency", "creation_date", "actual_arrival", "notes"],
+      "field_meta": {
+        "po_id": { "display_name": "采购单号", "data_type": "DT_STRING", "description": "采购订单唯一编号（主键）" },
+        "supplier_id": { "display_name": "供应商编号", "data_type": "DT_STRING", "description": "下达给的供应商" },
+        "part_name": { "display_name": "采购物料", "data_type": "DT_STRING", "description": "采购的物料名称" },
+        "qty_ordered": { "display_name": "订购数量", "data_type": "DT_INTEGER", "description": "订单订购数量" },
+        "status": { "display_name": "订单状态", "data_type": "DT_STRING", "description": "如 已下达/在途/已到货" },
+        "expected_arrival": { "display_name": "预计到货", "data_type": "DT_DATETIME", "description": "预计到货日期" },
+        "reference": { "display_name": "采购单参考号", "data_type": "DT_STRING", "description": "对外展示的采购单参考号" },
+        "qty_received": { "display_name": "已收数量", "data_type": "DT_INTEGER", "description": "已到货数量" },
+        "unit_price": { "display_name": "单价", "data_type": "DT_DOUBLE", "description": "物料采购单价" },
+        "currency": { "display_name": "币种", "data_type": "DT_STRING", "description": "结算币种" },
+        "creation_date": { "display_name": "创建日期", "data_type": "DT_DATETIME", "description": "采购单创建日期" },
+        "actual_arrival": { "display_name": "实际到货", "data_type": "DT_DATETIME", "description": "实际到货日期" },
+        "notes": { "display_name": "备注", "data_type": "DT_STRING", "description": "采购单备注" }
+      },
       "domain": "supply_chain",
       "fill_color": "#0891b2",
       "file": "objects/purchase_orders.json"
@@ -122,66 +216,74 @@
     "SUPPLIES": {
       "source_type": "Supplier",
       "target_type": "Material",
+      "display_name": "供货",
       "cardinality": "many_to_many",
       "directionality": "directed",
-      "semantic": "supplier provides this material",
+      "semantic": "供应商供应该物料",
       "extra_fields": ["price_unit", "moq", "preferred"],
       "file": "links/part_supplier_links.json"
     },
     "CAN_REPLACE": {
       "source_type": "Material",
       "target_type": "Material",
+      "display_name": "可替代",
       "cardinality": "many_to_many",
       "directionality": "directed",
-      "semantic": "source material can be replaced by target material (with compatibility info)",
+      "semantic": "源物料可被目标物料替代（含兼容性信息）",
       "extra_fields": ["electrical_compat", "mechanical_compat", "process_compat", "cost_diff_pct"],
       "file": "links/part_substitution_links.json"
     },
     "USED_IN": {
       "source_type": "Material",
       "target_type": "ProcessRoute | ProcessStep",
+      "display_name": "用于",
       "cardinality": "many_to_many",
       "directionality": "directed",
-      "semantic": "material is used in a process",
+      "semantic": "物料用于某道工艺（路线或工序）",
       "file": "links/part_process_links.json"
     },
     "CONSUMES": {
       "source_type": "ManufacturingOrder",
       "target_type": "Material",
+      "display_name": "消耗",
       "cardinality": "many_to_many",
       "directionality": "directed",
-      "semantic": "MO consumes this material",
+      "semantic": "生产工单消耗该物料",
       "extra_fields": ["qty_required", "qty_in_stock"],
       "file": "links/mo_part_links.json"
     },
     "EXECUTES": {
       "source_type": "ManufacturingOrder",
       "target_type": "ProcessStep",
+      "display_name": "执行",
       "cardinality": "one_to_many",
       "directionality": "directed",
-      "semantic": "MO executes this process step (按 sequence 顺序)",
+      "semantic": "生产工单按 sequence 顺序执行该工序",
       "extra_fields": ["sequence", "completed_at"],
       "file": "links/mo_workstep_links.json"
     },
     "FULFILLED_BY": {
       "source_type": "SalesOrder",
       "target_type": "ManufacturingOrder",
+      "display_name": "履约于",
       "cardinality": "one_to_many",
       "directionality": "directed",
-      "semantic": "sales order is fulfilled by this MO",
+      "semantic": "销售订单由该生产工单履约",
       "file": "links/so_mo_links.json"
     },
     "GOVERNED_BY": {
       "source_type": "ProcessStep",
       "target_type": "ProcessRoute",
+      "display_name": "受控于",
       "cardinality": "many_to_one",
       "directionality": "directed",
-      "semantic": "process step is governed by this route",
+      "semantic": "工序受该工艺路线管控",
       "file": "links/step_route_links.json"
     },
     "OPERATED_ON": {
       "source_type": "ProcessStep",
       "target_type": "Equipment",
+      "display_name": "加工于",
       "cardinality": "many_to_many",
       "directionality": "directed",
       "semantic": "工序在设备上执行（一个工序可有主备设备，一台设备承担多工序）",
@@ -191,6 +293,7 @@
     "PLACED_WITH": {
       "source_type": "PurchaseOrder",
       "target_type": "Supplier",
+      "display_name": "下达给",
       "cardinality": "many_to_one",
       "directionality": "directed",
       "semantic": "采购订单下达给该供应商",
@@ -199,6 +302,7 @@
     "ORDERED": {
       "source_type": "PurchaseOrder",
       "target_type": "Material",
+      "display_name": "订购",
       "cardinality": "many_to_many",
       "directionality": "directed",
       "semantic": "采购订单包含该物料行项目（多物料合单时复用同一 PO）",
