@@ -38,6 +38,11 @@ from process_store import ProcessStore
 app = FastAPI(title="Agent Registry & Process Store API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "service": "agents"}
+
 store = ProcessStore()
 
 AGENTS_DIR = os.path.dirname(os.path.abspath(__file__))
