@@ -31,7 +31,7 @@ export function useGlobalSummary() {
     let cancelled = false;
     fetchGlobalSummary()
       .then((d) => { if (!cancelled) setData(d); })
-      .catch(() => {});
+      .catch((e) => { console.warn('[global-summary] 加载失败，保留上次值:', e); });
     return () => { cancelled = true; };
   }, [reloadToken]);
 
