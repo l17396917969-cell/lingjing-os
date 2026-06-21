@@ -362,24 +362,26 @@ export default function DigitalTwinPage() {
                   {schema && <span className="pj-schema-tab-count">{schema.link_types.length}</span>}
                 </button>
               </div>
-              <div className="pj-schema-search">
-                <Search size={13} className="pj-schema-search-icon" />
-                <input
-                  type="text"
-                  className="pj-schema-search-input"
-                  placeholder="搜索 API 名称、显示名称、来源系统…"
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                />
+              <div className="pj-schema-tabbar-right">
+                <div className="pj-schema-search">
+                  <Search size={13} className="pj-schema-search-icon" />
+                  <input
+                    type="text"
+                    className="pj-schema-search-input"
+                      placeholder="搜索 API / 名称 / 来源系统"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className="pj-schema-add-btn"
+                  onClick={() => openCreate(schemaTab)}
+                >
+                  <Plus size={13} />
+                  新增{schemaTab === 'object' ? '对象类型' : '关系类型'}
+                </button>
               </div>
-              <button
-                type="button"
-                className="pj-schema-add-btn"
-                onClick={() => openCreate(schemaTab)}
-              >
-                <Plus size={13} />
-                新增{schemaTab === 'object' ? '对象类型' : '关系类型'}
-              </button>
             </div>
 
             {schemaLoading ? (

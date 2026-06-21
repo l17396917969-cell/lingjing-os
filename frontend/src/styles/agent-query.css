@@ -1322,14 +1322,20 @@
   position: relative;
   display: flex;
   align-items: center;
-  max-width: 280px;
-  width: 100%;
-  align-self: center;
+  width: 240px;
+}
+
+.pj-schema-tabbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .pj-schema-search-icon {
   position: absolute;
   left: 10px;
+  z-index: 1;
   color: var(--theme-text-secondary, #64748b);
   pointer-events: none;
 }
@@ -1720,7 +1726,6 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  align-self: center;
   height: 32px;
   padding: 0 14px;
   border: 1px solid var(--theme-primary, #4f8ef7);
