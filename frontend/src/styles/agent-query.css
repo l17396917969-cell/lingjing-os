@@ -1715,6 +1715,141 @@
   }
 }
 
+/* ── Schema CRUD：新增按钮 / 行操作 / 表单模态 ── */
+.pj-schema-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: center;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--theme-primary, #4f8ef7);
+  border-radius: var(--radius-lg, 8px);
+  background: var(--theme-primary, #4f8ef7);
+  color: #fff;
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, box-shadow 0.15s;
+}
+
+.pj-schema-add-btn:hover {
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--theme-primary, #4f8ef7) 35%, transparent);
+}
+
+.pj-schema-col-actions {
+  width: 88px;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.pj-schema-row-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  border: 1px solid rgba(203, 213, 225, 0.7);
+  border-radius: var(--radius-md, 6px);
+  background: #fff;
+  color: var(--theme-text-secondary, #64748b);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+
+.pj-schema-row-action:hover {
+  color: var(--theme-primary, #4f8ef7);
+  border-color: var(--theme-primary, #4f8ef7);
+  background: color-mix(in srgb, var(--theme-primary, #4f8ef7) 8%, transparent);
+}
+
+.pj-schema-row-action--danger:hover {
+  color: var(--error-base, #ef4444);
+  border-color: var(--error-base, #ef4444);
+  background: color-mix(in srgb, var(--error-base, #ef4444) 8%, transparent);
+}
+
+.pj-schema-modal {
+  width: 520px;
+}
+
+.pj-schema-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.pj-schema-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pj-schema-field-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--theme-text-secondary, #64748b);
+}
+
+.pj-schema-field-input,
+.pj-schema-field-textarea {
+  width: 100%;
+  padding: 7px 10px;
+  border: 1px solid color-mix(in srgb, var(--theme-text-secondary) 22%, transparent);
+  border-radius: 6px;
+  background: transparent;
+  font-size: 13px;
+  color: var(--theme-text-primary);
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.pj-schema-field-textarea {
+  resize: vertical;
+}
+
+.pj-schema-field-input:focus,
+.pj-schema-field-textarea:focus {
+  border-color: var(--theme-primary, #4f8ef7);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary, #4f8ef7) 12%, transparent);
+}
+
+.pj-schema-field-input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.pj-schema-form-error {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--error-base, #ef4444) 10%, transparent);
+  color: var(--error-base, #ef4444);
+  font-size: 12px;
+}
+
+.pj-schema-modal-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 16px;
+  border-radius: 6px;
+  border: none;
+  font-size: 13px;
+  cursor: pointer;
+  background: var(--theme-primary, #4f8ef7);
+  color: #fff;
+}
+
+.pj-schema-modal-confirm:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 
 /* ---------------------------------------------------------
    pj-define-* - EventDefinitionPage

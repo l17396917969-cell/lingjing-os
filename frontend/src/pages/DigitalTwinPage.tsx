@@ -1,14 +1,18 @@
 import { useState, useCallback, useMemo } from 'react';
 import {
   Activity, ArrowRightLeft, ChevronDown, ChevronRight, GitBranch,
-  LayoutList, Loader2, Network, RefreshCw, RotateCcw, Search, Sparkles,
+  LayoutList, Loader2, Network, Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2,
 } from 'lucide-react';
 import CosmosCanvas from '@/components/cosmos/CosmosCanvas';
 import PageTransition from '@/components/layout/PageTransition';
+import SchemaEditModal from '@/components/schema/SchemaEditModal';
+import type { SchemaKind, SchemaMode } from '@/components/schema/SchemaEditModal';
 import { useOntologyGraph } from '@/hooks/useOntologyGraph';
 import { useOntologySchema } from '@/hooks/useOntologySchema';
-import type { ObjectTypeDef, ToolBinding } from '@/hooks/useOntologySchema';
+import type { ObjectTypeDef, LinkTypeDef, ToolBinding } from '@/hooks/useOntologySchema';
 import type { CosmosNode, CosmosEdge } from '@/hooks/useCosmos';
+
+const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 
 type ViewMode = 'table' | 'graph';
 type SchemaTab = 'object' | 'link';
@@ -74,7 +78,11 @@ function ToolBindingsTable({ bindings }: { bindings: ToolBinding[] }) {
   );
 }
 
-function ObjectTypeRow({ obj }: { obj: ObjectTypeDef }) {
+function ObjectTypeRow({ obj, onEdit, onDelete }: {
+  obj: ObjectTypeDef;
+  onEdit: (obj: ObjectTypeDef) => void;
+  onDelete: (obj: ObjectTypeDef) => void;
+}) {
   const [expanded, setExpanded] = useState(false);
 
   return (
@@ -99,10 +107,28 @@ function ObjectTypeRow({ obj }: { obj: ObjectTypeDef }) {
             <span key={iface} className="pj-schema-iface-tag">{iface}</span>
           ))}
         </td>
+        <td className="pj-schema-col-actions">
+          <button
+            type="button"
+            className="pj-schema-row-action"
+            title="编辑"
+            onClick={(e) => { e.stopPropagation(); onEdit(obj); }}
+          >
+            <Pencil size={13} />
+          </button>
+          <button
+            type="button"
+            className="pj-schema-row-action pj-schema-row-action--danger"
+            title="删除"
+            onClick={(e) => { e.stopPropagation(); onDelete(obj); }}
+          >
+            <Trash2 size={13} />
+          </button>
+        </td>
       </tr>
       {expanded && (
         <tr className="pj-schema-expand-row">
-          <td colSpan={8} className="pj-schema-expand-cell">
+          <td colSpan={9} className="pj-schema-expand-cell">
             <div className="pj-schema-expand-card">
               <div className="pj-schema-expand-card-meta">
                 <SourceBadge system={obj.source_system} />
@@ -165,7 +191,42 @@ export default function DigitalTwinPage() {
   const [schemaTab, setSchemaTab] = useState<SchemaTab>('object');
   const [search, setSearch] = useState('');
 
-  const { schema, loading: schemaLoading, error: schemaError } = useOntologySchema();
+  const { schema, loading: schemaLoading, error: schemaError, reload: reloadSchema } = useOntologySchema();
+
+  // ── Schema CRUD 模态 + 删除态 ──
+  const [modal, setModal] = useState<{
+    kind: SchemaKind; mode: SchemaMode; obj?: ObjectTypeDef; link?: LinkTypeDef;
+  } | null>(null);
+  const [deleting, setDeleting] = useState<{ kind: SchemaKind; api_name: string; label: string } | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  const openCreate = useCallback((kind: SchemaKind) => setModal({ kind, mode: 'create' }), []);
+  const openEditObject = useCallback((obj: ObjectTypeDef) => setModal({ kind: 'object', mode: 'edit', obj }), []);
+  const openEditLink = useCallback((link: LinkTypeDef) => setModal({ kind: 'link', mode: 'edit', link }), []);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleting) return;
+    setDeleteBusy(true);
+    setDeleteError(null);
+    try {
+      const resp = await fetch(
+        `${ONTOLOGY_API}/schema/${deleting.kind}/${encodeURIComponent(deleting.api_name)}`,
+        { method: 'DELETE' },
+      );
+      if (!resp.ok) {
+        let detail = `${resp.status}`;
+        try { const j = await resp.json(); if (j?.detail) detail = j.detail; } catch { /* 非 JSON */ }
+        throw new Error(detail);
+      }
+      setDeleting(null);
+      reloadSchema();
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setDeleteBusy(false);
+    }
+  }, [deleting, reloadSchema]);
 
   const {
     graphData, loading: graphLoading, graphError, queryInstances,
@@ -270,7 +331,7 @@ export default function DigitalTwinPage() {
                 <span>Shared Properties: <strong>{schema.shared_property_count}</strong></span>
               </div>
             )}
-            <button type="button" className="pj-dt-clear-btn">
+            <button type="button" className="pj-dt-clear-btn" onClick={() => reloadSchema()}>
               <RefreshCw size={13} />
               刷新
             </button>
@@ -311,6 +372,14 @@ export default function DigitalTwinPage() {
                   onChange={(e) => setSearch(e.target.value)}
                 />
               </div>
+              <button
+                type="button"
+                className="pj-schema-add-btn"
+                onClick={() => openCreate(schemaTab)}
+              >
+                <Plus size={13} />
+                新增{schemaTab === 'object' ? '对象类型' : '关系类型'}
+              </button>
             </div>
 
             {schemaLoading ? (
@@ -337,16 +406,22 @@ export default function DigitalTwinPage() {
                       <th className="pj-schema-col-num">属性数</th>
                       <th>主键</th>
                       <th>实现接口</th>
+                      <th className="pj-schema-col-actions">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredObjects.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="pj-schema-empty-cell">无匹配结果</td>
+                        <td colSpan={9} className="pj-schema-empty-cell">无匹配结果</td>
                       </tr>
                     ) : (
                       filteredObjects.map((obj) => (
-                        <ObjectTypeRow key={obj.api_name} obj={obj} />
+                        <ObjectTypeRow
+                          key={obj.api_name}
+                          obj={obj}
+                          onEdit={openEditObject}
+                          onDelete={(o) => { setDeleteError(null); setDeleting({ kind: 'object', api_name: o.api_name, label: o.display_name || o.api_name }); }}
+                        />
                       ))
                     )}
                   </tbody>
@@ -363,12 +438,13 @@ export default function DigitalTwinPage() {
                       <th>源对象</th>
                       <th>目标对象</th>
                       <th>基数</th>
+                      <th className="pj-schema-col-actions">操作</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredLinks.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="pj-schema-empty-cell">无匹配结果</td>
+                        <td colSpan={7} className="pj-schema-empty-cell">无匹配结果</td>
                       </tr>
                     ) : (
                       filteredLinks.map((link) => (
@@ -379,6 +455,24 @@ export default function DigitalTwinPage() {
                           <td><span className="pj-schema-obj-ref">{link.source}</span></td>
                           <td><span className="pj-schema-obj-ref">{link.target}</span></td>
                           <td><span className="pj-schema-cardinality">{link.cardinality}</span></td>
+                          <td className="pj-schema-col-actions">
+                            <button
+                              type="button"
+                              className="pj-schema-row-action"
+                              title="编辑"
+                              onClick={() => openEditLink(link)}
+                            >
+                              <Pencil size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              className="pj-schema-row-action pj-schema-row-action--danger"
+                              title="删除"
+                              onClick={() => { setDeleteError(null); setDeleting({ kind: 'link', api_name: link.api_name, label: link.display_name || link.api_name }); }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
                         </tr>
                       ))
                     )}
@@ -412,6 +506,41 @@ export default function DigitalTwinPage() {
                 showEdgeLabels
               />
             )}
+          </div>
+        )}
+
+        {modal && (
+          <SchemaEditModal
+            kind={modal.kind}
+            mode={modal.mode}
+            initialObject={modal.obj}
+            initialLink={modal.link}
+            onClose={() => setModal(null)}
+            onSaved={() => reloadSchema()}
+          />
+        )}
+
+        {deleting && (
+          <div className="pj-hv3-card-modal-mask" onClick={() => !deleteBusy && setDeleting(null)}>
+            <div className="pj-hv3-card-modal pj-schema-modal" onClick={(e) => e.stopPropagation()}>
+              <h3 className="pj-hv3-card-modal-title">删除确认</h3>
+              <p className="pj-hv3-card-modal-prompt">
+                确定删除{deleting.kind === 'object' ? '对象类型' : '关系类型'}
+                <strong>「{deleting.label}」</strong>？
+                {deleting.kind === 'object' && '若该类型下仍有实例，将被拒绝。'}
+                此操作为软删除，可恢复（不改动基线 schema）。
+              </p>
+              {deleteError && <p className="pj-schema-form-error">{deleteError}</p>}
+              <div className="pj-hv3-card-modal-actions">
+                <button type="button" className="pj-hv3-card-modal-cancel" onClick={() => setDeleting(null)} disabled={deleteBusy}>
+                  取消
+                </button>
+                <button type="button" className="pj-hv3-card-modal-confirm" onClick={confirmDelete} disabled={deleteBusy}>
+                  {deleteBusy && <Loader2 size={13} className="pj-agent-thinking-icon" />}
+                  确认删除
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

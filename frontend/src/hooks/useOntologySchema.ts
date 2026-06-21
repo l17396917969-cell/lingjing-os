@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 
@@ -54,9 +54,10 @@ export function useOntologySchema() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     let cancelled = false;
     setLoading(true);
+    setError(null);
 
     fetch(`${ONTOLOGY_API}/schema`)
       .then((r) => {
@@ -76,5 +77,7 @@ export function useOntologySchema() {
     return () => { cancelled = true; };
   }, []);
 
-  return { schema, loading, error };
+  useEffect(() => reload(), [reload]);
+
+  return { schema, loading, error, reload };
 }
