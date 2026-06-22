@@ -31,8 +31,8 @@ npm run dev   # vite 默认 5173
 | 文件 | 作用 |
 |---|---|
 | [`AGENTS.md`](./AGENTS.md) | AI 开发指南(也复制成 `CLAUDE.md` 和 `.github/copilot-instructions.md`) |
-| [`docs/架构蓝图_V2_20260616.html`](./docs/架构蓝图_V2_20260616.html) | 愿景架构图 + 实现状态(浏览器打开看) |
-| [`docs/PRD_V1_现有功能_20260616.md`](./docs/PRD_V1_现有功能_20260616.md) | 现有功能详细 PRD(同事手动读) |
+| [`../docs/架构蓝图.html`](../docs/架构蓝图.html) | 愿景架构图 + 实现状态(浏览器打开看) |
+| [`../docs/PRD_详细设计.md`](../docs/PRD_详细设计.md) | 产品详细设计正本(同事手动读) |
 
 ## 反模式速查
 

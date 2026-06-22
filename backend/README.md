@@ -40,7 +40,6 @@ cp .env.example .env
 ## 文档
 
 - [`AGENTS.md`](./AGENTS.md):AI 开发指南(也复制成 `CLAUDE.md` 和 `.github/copilot-instructions.md`)
-- [`plans/`](./plans/):未实施的设计 plan(L3 写回等)
 
 ## 反模式速查
 

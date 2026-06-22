@@ -53,7 +53,7 @@ data_helpers._load_all_links()
 
 **新写 helper 函数时**: 应该先尝试调真接口(`aps_client` / 未来的 `inventree_client` / `dolibarr_client`), 接口返空/失败/未配置 → 回退 `data_helpers._load_all_objects()`。
 
-**关键事实**: mock_data 文件**全项目零写操作**。所有 helper 都是 `_load_xxx()` 只读。决策行为写到 `proposals.json` / `patterns.json` / `scenario_knowledge.json` 这些**运行时状态文件**(本地 dirty 是正常的,不要 commit 进 push 的 commit)。
+**关键事实(精确边界)**: "mock_data 只读"约束 = **Layer 2 业务实例 `objects/*.json` + `links/*.json`** 全项目零写,所有 helper 都是 `_load_xxx()` 只读;决策行为写到 `proposals.json` / `patterns.json` / `scenario_knowledge.json` 这些**运行时状态文件**(本地 dirty 是正常的,不要 commit 进 push 的 commit)。**例外:Layer 1 Schema 定义 `_schema.json` 由本体管理页 `/graph` 直写**(结构定义动作,非业务实例,编辑即生效、git 跟踪),见 `ontology/api.py` 的 `_save_full_schema`。别把"零写"套到 schema 层。
 
 ## 三层产品边界(请遵守)
 
@@ -72,9 +72,9 @@ data_helpers._load_all_links()
 
 - **L1 records**: 真。每次决策行为写入 `proposals.json` + `scenario_knowledge.json`
 - **L2 patterns**: 真。`_consolidate_patterns()` 在 startup 一次性抽 rejection_rate / lesson_text 等聚合,后续增量更新
-- **L3 写回业务系统**: **完全没做**。决策只到本地 proposals.json,**未写回 APS / InvenTree / Dolibarr / WMS / MES**
-  - 后果: 同一个 PO 被催过之后,下次秘书巡检读 mock_data 还是 "Placed",决策卡重复弹
-  - 设计 plan 在 `plans/cheeky-seeking-lantern.md`(po_expedite override 层),**未实施**
+- **L3a 本地处置态写回**: **PO 催单已跑通(部分)**。approve 后 `set_object_overlay` 把 PO 标 `expedite_status: expedited` 写进 `data/overlay/object_state.json`,`_scan_po_overdue_proposals` 读它去重 → 同一 PO 不再重复弹卡(2026-06-22 实测:删运行时 proposal 记录后仍不弹,确证靠 PO 处置态而非脆弱的 proposal 状态)。overlay 整套代码 6-20 单仓化就在,06-22 补了 scan 读 overlay 这一环并实测跑通。其余 category 的 scan 尚未接 overlay 去重(同类缺口,可顺势扩)
+- **L3b 真写回业务系统**: **完全没做**。决策仍只到本地 overlay,**未写回 APS / InvenTree / Dolibarr / WMS / MES**
+  - 后果: 接外部系统后决策才真正作用到业务系统;当前只是本地闭环
 
 ## 决策卡设计规则
 
@@ -142,7 +142,7 @@ def _xxx_cached() -> X:
 
 ## 不复踩的反模式(从已发生的坑提炼)
 
-1. **不要直接写 mock_data 文件**(暴力且失去审计)。L3 写回走 override 字典 + JSON 持久化(plan 在 `plans/cheeky-seeking-lantern.md`)
+1. **不要直接写 mock_data 文件**(暴力且失去审计)。L3 写回走 override 字典 + JSON 持久化(方案待补,尚无独立文档)
 2. **不要在 dependencies 是函数变化时直接 Math.random()**(useMemo 重算时跳)。用 sentinel + click 时拦截
 3. **不要直接绕过 trust_env=False**(Windows 代理 7890 会拦本机调用,导致 502)
 4. **不要做"AI 独立查询入口"页面**。AI 主动出现在决策卡 / 意图区,不做侧边栏 chat 类
@@ -158,7 +158,6 @@ data_helpers.py        # mock_data 真值源访问
 aps_client.py          # APS 真接口
 mock_data/             # 真值源
 seed/                  # 飞轮初始 seed (proposals/patterns 等)
-plans/                 # 实施 plan(L3 写回等未实施方案)
 .env.example           # 环境变量模板
 ```
 
@@ -166,5 +165,5 @@ plans/                 # 实施 plan(L3 写回等未实施方案)
 
 - `_proposal_store` 数据结构: 改要 `_normalize_proposal` 同步白名单
 - `_load_all_objects()` 永久 cache: 任何 patch 必须返回新 dict 不污染原 cache
-- mock_data 文件: 零写,所有写操作走 override 字典
+- mock_data 的 `objects/*.json` + `links/*.json`(Layer 2 实例): 零写,所有写操作走 override 字典 / overlay。**例外**: `_schema.json`(Layer 1 Schema)由本体管理页 `/graph` 直写,见 `_save_full_schema`
 - `lingjing-frontend-old/` 目录: 仅作参考代码源,不要在这里写新功能

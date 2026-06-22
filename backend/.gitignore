@@ -39,6 +39,7 @@ debug_classify.txt
 /prediction_traces.json
 /intent_signals.json
 /.data/intent_logs.jsonl
+/.data/prediction_log.jsonl
 
 # 决策写回派生态（approve 后写对象态 overlay，跨视图显示已处理；mock_data 保持干净真相源不动）
 /data/overlay/

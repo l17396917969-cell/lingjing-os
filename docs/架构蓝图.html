@@ -86,16 +86,17 @@
 <body>
   <div class="page">
     <section class="header">
-      <h1>基于 Ontology 的工业操作系统平台总架构 <span class="stamp">V2 · 2026-06-16</span></h1>
+      <h1>基于 Ontology 的工业操作系统平台总架构 <span class="stamp">V3 · 2026-06-22</span></h1>
       <p>
         以 Ontology 为业务语义内核,以 Agent 为执行机制,以工作台为协作界面,形成 AI 原生的工业操作系统平台。
         <br/>本图为愿景架构 + 当前实现状态,各模块徽章标注了进度。
+        <br/><strong>V3 更新</strong>:Schema 直写改造(本体管理页 /graph 可编辑)、Layer 1/2 分层澄清、PRD 详细设计完成、L3 写回拆 L3a(本地处置态 overlay 去重·PO 催单已跑通)/L3b(真写回外部系统·未做)。
       </p>
       <div class="legend">
-        <span class="legend-item"><span class="legend-dot legend-done"></span>✅ 已实现 — 当前线上可用</span>
-        <span class="legend-item"><span class="legend-dot legend-progress"></span>🚧 进行中 — 部分实现</span>
-        <span class="legend-item"><span class="legend-dot legend-pending"></span>⚪ 待实现 — 路线图</span>
-        <span class="legend-item"><span class="legend-dot legend-blocked"></span>🔒 暂缓 — 等前置条件</span>
+        <span class="legend-item"><span class="legend-dot legend-done"></span>已实现 — 当前线上可用</span>
+        <span class="legend-item"><span class="legend-dot legend-progress"></span>进行中 — 部分实现</span>
+        <span class="legend-item"><span class="legend-dot legend-pending"></span>待实现 — 路线图</span>
+        <span class="legend-item"><span class="legend-dot legend-blocked"></span>缺口 / 暂缓 — 等前置条件</span>
       </div>
     </section>
 
@@ -106,9 +107,9 @@
           <div class="layer-desc">承载 AI 原生交互界面，主入口是诉求、工作台、分析与治理入口。</div>
           <div class="grid-5">
             <div class="card is-done"><span class="badge badge-done">已实现</span><strong>AI 首页入口</strong><span>意图输入、快捷诉求、待决策卡、摘要与回执</span></div>
-            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>场景工作台</strong><span>缺料工作面已闭环,设备故障/质量异常/客户加急/BOM 变更 4 类待开</span></div>
+            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>场景工作台</strong><span>缺料工作面 + 替代件审批工作面已闭环,设备故障/质量异常/客户加急/BOM 变更等待开</span></div>
             <div class="card is-done"><span class="badge badge-done">已实现</span><strong>深层分析页</strong><span>意图答问 + 富块 + 思考过程 + 图谱抽屉,事件 / Agent 日志 / cosmos</span></div>
-            <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>管理控制台</strong><span>本体治理、Agent 配置、权限策略与运行监控</span></div>
+            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>管理控制台</strong><span>本体 Schema 管理已实现(/graph 直写);Agent 配置、权限策略、运行监控待实现</span></div>
             <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>开放接口 / API Gateway</strong><span>对接 Web、移动端、外部系统与第三方应用</span></div>
           </div>
         </section>
@@ -120,11 +121,11 @@
             <div class="subsection-title">业务运行层</div>
             <div class="grid-6">
               <div class="card is-done"><span class="badge badge-done">已实现</span><strong>意图承接中心</strong><span>关键词分类 + LLM 兜底,5 类规则承接路由</span></div>
-              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>多 Agent 编排中心</strong><span>当前 mock 编排,真 MES/WMS/Planner/Procurement Agent 接入待做</span></div>
+              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>多 Agent 编排中心</strong><span>8 个 SOUL.md 角色定义 + worker_log 被动记录;Agent 间编排/任务分发/结果汇总未做,真 Agent 本体待建</span></div>
               <div class="card is-done"><span class="badge badge-done">已实现</span><strong>AI 结论生成中心</strong><span>结论卡 5 段汇报框架,含 top_items/action_proposals/report</span></div>
-              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>场景工作台运行时</strong><span>缺料工作面三列闭环,其余 4 类工作面待开</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>动作确认与回执中心</strong><span>proposal_action approve/reject + tracking 4 步推进</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>后台巡检与待决策池</strong><span>_scan_po_overdue / _scan_early_purchase / _scan_process_revision</span></div>
+              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>场景工作台运行时</strong><span>缺料工作面三列闭环 + 替代件审批工作面,其余场景待开</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>动作确认与回执中心</strong><span>proposal_action approve/reject + 按 category 分套 tracking 推进(直采/催单 4 步、替代件 5 步、规程升级 3 步)</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>后台巡检与待决策池</strong><span>5 个 scan:low_stock_replenish / low_completeness / po_overdue / process_revision / no_supplier_substitution</span></div>
             </div>
             <div class="flow">
               <div class="flow-node">用户触发通道</div><div class="flow-arrow">→</div>
@@ -167,41 +168,43 @@
           <div class="layer-title">本体层 Ontology Layer</div>
           <div class="layer-desc">平台语义内核，基于 Palantir Foundry Ontology 四层架构，支持查询、推理、执行与治理。</div>
           <div class="runtime-capability">
-            <div class="cap"><strong>Ontology Query ✅</strong><span>已实现:面向业务对象与关系查询,屏蔽底层物理结构</span></div>
-            <div class="cap"><strong>Reasoning / Derived Logic ✅</strong><span>已实现:派生属性 risk_tier/status_stock/status_delivery 等</span></div>
-            <div class="cap"><strong>Action Execution 🚧</strong><span>本地 proposal_store 闭环;真写回 APS/InvenTree 待做(L3 飞轮)</span></div>
+            <div class="cap"><strong>Ontology Query</strong><span>已实现:面向业务对象与关系查询,屏蔽底层物理结构</span></div>
+            <div class="cap"><strong>Reasoning / Derived Logic</strong><span>已实现:派生属性 risk_tier/status_stock/status_delivery 等</span></div>
+            <div class="cap"><strong>Action Execution</strong><span>进行中:本地 proposal_store + overlay 闭环;L3a 本地处置态写回 PO 催单已实测跑通(overlay 去重),其余 category 待接;L3b 真写回 APS/InvenTree 完全没做</span></div>
           </div>
           <div class="subsection">
             <div class="subsection-title">Security 安全层</div>
             <div class="grid-3">
-              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>Permission 权限管控</strong><span>角色级已做(admin/procurement/engineer),功能/对象/属性级未细化</span></div>
+              <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>Permission 权限管控</strong><span>仅前端角色选择器 + 后端数据范围过滤(_ROLE_API_FILTER),无认证、无鉴权;功能/对象/属性级管控未做</span></div>
               <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>Marking 数据密级</strong><span>密级控制、脱敏、拦截待引入</span></div>
               <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>Branch 环境分支</strong><span>开发/测试/生产分支隔离</span></div>
             </div>
           </div>
           <div class="subsection">
             <div class="subsection-title">Action 行为层</div>
-            <div class="grid-3">
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>ActionType 事务化动作</strong><span>5 个 PROP-XXX category + 4 步 tracking workflow</span></div>
+            <div class="grid-4">
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>ActionType 事务化动作</strong><span>4 个 ActionType(DispatchPurchase/ApproveSubstitution/ReplenishStock/RescheduleProduction) + 按 category 分套 tracking workflow(3~5 步)</span></div>
               <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>参数校验 / 规则拦截</strong><span>proposal_action 基本校验,完整审批条件待补</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>全链路审计 / 可回滚</strong><span>scenario_knowledge.json + decision_chain 完整记录</span></div>
+              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>全链路审计 / 可回滚</strong><span>审计完整(scenario_knowledge.json + decision_chain);回滚仅 recovery-simulation 模拟端点,真回滚未落地</span></div>
+              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>L3 写回</strong><span>L3a 本地处置态写回:PO 催单 overlay 去重已实测跑通(同一 PO 不重复弹),其余 category 待接;L3b 真写回外部系统完全没做</span></div>
             </div>
           </div>
           <div class="subsection">
             <div class="subsection-title">Logic 逻辑层</div>
             <div class="grid-3">
               <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>InterfaceType 接口规范</strong><span>schema 定义已有,InterfaceType 抽象层待沉淀</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>SPT / Derived 派生能力</strong><span>cosmos derived(risk_tier/status_*/available_actions) 实时派生</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>SPT / Derived 派生能力</strong><span>2 个 SPT(risk_tier/lifecycle_status);DERIVERS 实现 5 类型派生(schema 声明 6 类,PurchaseOrder 仅声明未实现),输出 status_*/risk_tier/available_actions</span></div>
               <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>约束 / Function 函数</strong><span>规则函数已嵌入派生逻辑,Function 化抽象待做</span></div>
             </div>
           </div>
           <div class="subsection">
-            <div class="subsection-title">Data 数据层</div>
-            <div class="grid-4">
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>ObjectType 对象类型</strong><span>Material/Supplier/MO/SalesOrder/PurchaseOrder/Equipment/ProcessRoute 等 9 类</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>PropertyType 属性类型</strong><span>schema v1.4,字段统一口径</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>LinkType 关系类型</strong><span>SUPPLIES/CONSUMES/PLACED_WITH/ORDERED 等 10+ 关系</span></div>
-              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>Object / Link 实例数据</strong><span>mock_data 真值源,~75 节点 + 关系网络</span></div>
+            <div class="subsection-title">Data 数据层(Schema 定义 / Instance 实例 分层)</div>
+            <div class="grid-5">
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>Schema 管理 /graph</strong><span>本体管理页 CRUD,2026-06-22 完成直写改造,编辑直写 _schema.json、git 跟踪结构变更</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>ObjectType 对象类型</strong><span>Material/Supplier/MO/SalesOrder/PurchaseOrder/Equipment/ProcessRoute 等 9 类;/graph 可增删改</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>PropertyType / LinkType</strong><span>schema v1.4 字段统一口径;SUPPLIES/CONSUMES/PLACED_WITH/ORDERED 等 10 类关系</span></div>
+              <div class="card is-done"><span class="badge badge-done">已实现</span><strong>Instance 实例数据</strong><span>objects/ 种子只读,~75 节点 + 关系网络,真值源</span></div>
+              <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>Instance overlay</strong><span>处置态写回 object_state.json,基线+overlay 按 mtime 合并跨进程感知;PO 催单这条 2026-06-22 实测跑通,其余 category 待接</span></div>
             </div>
           </div>
         </section>
@@ -210,7 +213,7 @@
           <div class="layer-title">数据层 Data Layer</div>
           <div class="layer-desc">数据层是本体在不同技术载体上的分层落地，分别承载事务、关系、检索、缓存和文件能力。</div>
           <div class="grid-6">
-            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>事务数据</strong><span>当前 mock_data JSON 文件,真接 PostgreSQL/MySQL 待做</span></div>
+            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>事务数据</strong><span>Schema 层直写 JSON + Instance 层种子只读 / overlay 分层,未来统一换 PostgreSQL</span></div>
             <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>语义关系</strong><span>mock_data links 已具,Neo4j/Galaxybase 真存待引入</span></div>
             <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>向量检索</strong><span>Milvus 语义召回、知识匹配</span></div>
             <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>会话与缓存</strong><span>进程级 Python dict cache,Redis 待引入</span></div>
@@ -223,8 +226,8 @@
           <div class="layer-title">横切关注点 Cross-cutting Concerns</div>
           <div class="layer-desc">贯穿整个平台的基础治理能力，保证平台可建、可跑、可持续演进。</div>
           <div class="grid-4">
-            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>安全体系</strong><span>认证 + 角色授权基础已做,数据审计 + 访问隔离待补</span></div>
-            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>可观测性</strong><span>本地 .run-logs 日志 + 思考过程可解释,链路追踪 + 指标待引入</span></div>
+            <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>安全体系</strong><span>当前无认证、无授权(主业务 8082/8083/8084 零鉴权,仅 8080 MCP 网关有 token 闸);数据审计 + 访问隔离待补</span></div>
+            <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>可观测性</strong><span>本地 .run-logs 日志 + 思考过程可解释 + 8082/8083/8084 三服务 /health 探活,链路追踪 + 指标待引入</span></div>
             <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>配置中心</strong><span>.env + config.py 模型配置,运行时 prompt/路由热更新待做</span></div>
             <div class="card is-pending"><span class="badge badge-pending">待实现</span><strong>服务网格 / 集成治理</strong><span>服务发现、熔断限流、灰度发布、SLA 管控</span></div>
           </div>

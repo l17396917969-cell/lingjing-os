@@ -39,9 +39,10 @@
 |---|---|
 | L1 records (决策行为持久化) | ✅ 真 |
 | L2 patterns (聚合归纳) | ✅ 真 |
-| L3 写回真业务系统 | 🔒 未做(plan 在 `backend/plans/cheeky-seeking-lantern.md`) |
+| L3a 本地处置态写回(overlay 去重) | 🟡 部分跑通(PO 催单已实测闭环,其余 category 待接) |
+| L3b 真写回外部业务系统 | 🔒 未做(完全没做,思路见 PRD 第 6 章 P0) |
 
-L3 没做意味着:决策只到本地 proposals.json,**未写回 APS / InvenTree**。
+L3a:approve 后把 PO 标 `expedite_status: expedited` 写进 overlay,巡检读它去重 → 同一 PO 不重复弹(2026-06-22 实测跑通)。L3b:决策仍只到本地 overlay,**未写回 APS / InvenTree** 等真系统。
 
 ### 4. 视觉 token 强约束
 
@@ -70,8 +71,7 @@ L3 没做意味着:决策只到本地 proposals.json,**未写回 APS / InvenTree
 ## 关键文档
 
 - [`README.md`](./README.md) 项目总入口
-- [`docs/架构蓝图_V2_20260616.html`](./docs/架构蓝图_V2_20260616.html) 愿景架构 + 实现状态
-- [`docs/PRD_V1_现有功能_20260616.md`](./docs/PRD_V1_现有功能_20260616.md) 现有功能详细设计
+- [`docs/架构蓝图.html`](./docs/架构蓝图.html) 愿景架构 + 实现状态
+- [`docs/PRD_详细设计.md`](./docs/PRD_详细设计.md) 产品详细设计正本
 - [`backend/AGENTS.md`](./backend/AGENTS.md) 后端开发指南
 - [`frontend/AGENTS.md`](./frontend/AGENTS.md) 前端开发指南
-- [`backend/plans/cheeky-seeking-lantern.md`](./backend/plans/cheeky-seeking-lantern.md) L3 写回 plan

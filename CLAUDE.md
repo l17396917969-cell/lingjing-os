@@ -16,11 +16,12 @@
 
 | 层 | 是什么 | 落在哪 | 谁能写 |
 |---|---|---|---|
-| **Schema 定义** | ObjectType/LinkType/属性的**类型定义**(本体的"源头") | `backend/mock_data/_schema.json`(**唯一 schema 真值源**) | 本体管理页 `/graph`(当前只读展示,增删改是后续阶段) |
-| **Instance 实例** | 具体的物料/供应商/工单/PO 等**实例数据** | `backend/mock_data/objects/*.json` + `links/*.json` | 只读基线 + `data/overlay/` 派生态写回 |
+| **Schema 定义** | ObjectType/LinkType/属性的**类型定义**(本体的"源头") | `backend/mock_data/_schema.json`(**唯一 schema 真值源**) | 本体管理页 `/graph` **直写 _schema.json**(管理员有意识的结构定义动作,类比数据库迁移,git 跟踪变更) |
+| **Instance 实例** | 具体的物料/供应商/工单/PO 等**实例数据** | `backend/mock_data/objects/*.json` + `links/*.json` | **只读铁律**:基线零写,运行时写入走 `data/overlay/` 派生态 |
 | **Derived 派生** | 由实例 + 规则**实时算出**的态(risk_tier/status_stock/available_actions 等) | 不落盘,`ontology/derived/` 现算 | 不写,纯派生 |
 
 **关键规则**:
+- **"mock_data 只读铁律"的精确边界 = Layer 2 业务实例(`objects/*.json` + `links/*.json`),不含 Layer 1 Schema 定义。** Layer 2 锁死(决策卡要确定性触发、接真系统要对照基准),运行时写入走 `data/overlay/` overlay。Layer 1 Schema 是结构定义,由本体管理页直写 `_schema.json`,编辑即生效、git 跟踪。**别再把"零写"套到 Schema 层。**
 - `_schema.json` 是**唯一** schema 真值源。后端 `GET /ontology/schema` 和 `/ontology/graph` 都从它派生,前端本体页(`/graph`)消费这俩接口。**前端不准再硬编码假 schema 兜底**(踩过:前端 MOCK_SCHEMA 与后端 _schema.json 是两套,本体页一直架空)。
 - 决策卡/事件/cosmos 的**内容来自 Instance + Derived**,不存进 Schema。Schema 只在展示时用于字段定义和染色。
 - `/graph` 是**本体 schema 管理页**(管类型定义),不管 event/决策卡。别往这里塞业务内容。
@@ -33,6 +34,38 @@
 | `frontend/` | [`frontend/AGENTS.md`](./frontend/AGENTS.md) React + 视觉 token 强约束 |
 
 **改后端就读 `backend/AGENTS.md`。改前端就读 `frontend/AGENTS.md`。** 这份是项目级总览。
+
+## 启动姿势(开发 / 部署两套脚本,别用错)
+
+前端有两种跑法,**用错会看不到自己刚改的代码**:
+- **`npm run dev`(开发模式)**: vite 实时编译,改源码浏览器立刻刷新(HMR)。**日常开发必须用这个。**
+- **`vite preview`(部署模式)**: 先 `npm run build` 打包成 dist 产物,再跑产物。改了源码**不会生效**,除非重新 build。只在给客户/别的机器部署时用。
+
+### 两个脚本(都在 `lingjing-os/` 仓根目录)
+
+| 脚本 | 前端跑法 | 用途 | 什么时候用 |
+|---|---|---|---|
+| `start-dev.cmd` | `npm run dev` | **开发** | 自己平时改代码、验证改动,**默认用这个** |
+| `start.cmd` | `build + vite preview` | **部署** | 特殊节点打包到别的机器上跑、给客户演示稳定产物 |
+
+两个脚本后端段都调 `backend\start-backend.cmd`(4 个服务),只有前端段不同。
+
+### 坑:仓根目录 vs 项目根目录有两个同名 start.cmd
+
+- ✅ **`lingjing-os/start.cmd`** → 调 `backend\start-backend.cmd`,是**活跃主线**(单仓)。要用就用这个目录下的。
+- ❌ `E:\work2026\灵云智项目\start.cmd`(外层项目根) → 调 `lingjing-os-backend-main\`,指向**已冻结的旧双仓**,别用。
+
+### 端口
+
+| 端口 | 服务 |
+|---|---|
+| 8080 | MCP / 早期 chat SSE |
+| 8082 | ontology 主接口层 |
+| 8083 | orchestrator 决策审批 |
+| 8084 | agents 模拟器 |
+| 5173 | 前端 vite |
+
+启动后探测端口用 `netstat -ano \| findstr ":808"`,**不要用 curl**(Windows 系统代理会拦本机 curl)。
 
 ## 跨前后端的共同原则
 
@@ -59,9 +92,10 @@ mock 路径经 `mock_low_stock/mock_work_orders/mock_parts/mock_suppliers` resha
 |---|---|
 | L1 records (决策行为持久化) | ✅ 真 |
 | L2 patterns (聚合归纳) | ✅ 真 |
-| L3 写回真业务系统 | 🔒 未做(plan 在 `backend/plans/cheeky-seeking-lantern.md`) |
+| L3a 本地处置态写回(overlay 去重) | 🟡 部分跑通(PO 催单已实测闭环,其余 category 待接) |
+| L3b 真写回外部业务系统 | 🔒 未做(完全没做,思路见 PRD 第 6 章 P0) |
 
-L3 没做意味着:决策只到本地 proposals.json,**未写回 APS / InvenTree**。
+L3a:approve 后把 PO 标 `expedite_status: expedited` 写进 overlay,巡检读它去重 → 同一 PO 不重复弹(2026-06-22 实测跑通)。L3b:决策仍只到本地 overlay,**未写回 APS / InvenTree** 等真系统。
 
 ### 4. 视觉 token 强约束
 
@@ -90,8 +124,7 @@ L3 没做意味着:决策只到本地 proposals.json,**未写回 APS / InvenTree
 ## 关键文档
 
 - [`README.md`](./README.md) 项目总入口
-- [`docs/架构蓝图_V2_20260616.html`](./docs/架构蓝图_V2_20260616.html) 愿景架构 + 实现状态
-- [`docs/PRD_V1_现有功能_20260616.md`](./docs/PRD_V1_现有功能_20260616.md) 现有功能详细设计
+- [`docs/架构蓝图.html`](./docs/架构蓝图.html) 愿景架构 + 实现状态
+- [`docs/PRD_详细设计.md`](./docs/PRD_详细设计.md) 产品详细设计正本
 - [`backend/AGENTS.md`](./backend/AGENTS.md) 后端开发指南
 - [`frontend/AGENTS.md`](./frontend/AGENTS.md) 前端开发指南
-- [`backend/plans/cheeky-seeking-lantern.md`](./backend/plans/cheeky-seeking-lantern.md) L3 写回 plan
