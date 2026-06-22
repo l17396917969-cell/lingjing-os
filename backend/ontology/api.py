@@ -200,87 +200,56 @@ def get_graph():
 # 唯一 schema 真值源 = mock_data/_schema.json。前端本体管理页(/graph)消费此接口。
 # 纯读 JSON 不依赖 Neo4j;后端结构(required_fields/optional_fields)转成前端 OntologySchemaData。
 #
-# 本体管理页增删改:守 mock_data 只读铁律,改动不碰 _schema.json,只写 overlay。
-# 读 = 基线 _schema.json + overlay(schema_patch.json)合并;overlay 文件 mtime 变化自动重建缓存。
-# 仿 data_helpers 的 object_state.json overlay 先例(全量替换 key,非属性 patch)。
-_SCHEMA_CACHE: dict | None = None          # 基线 + overlay 合并结果
-_SCHEMA_OVERLAY_SIG: float | None = None   # 构建合并缓存时 overlay 文件的 mtime
+# 本体管理页增删改:Schema 层(Layer 1 类型定义)直写 _schema.json,编辑即数据源头。
+# 区别于 Layer 2 业务实例(objects/*.json)——那层守只读铁律,运行时写入走 object_state.json overlay。
+# Schema 是管理员有意识的结构定义动作(类比数据库迁移),就该可读写、git 跟踪变更。
+# 读 = 直读 _schema.json,进程缓存按文件自身 mtime 失效(写回后变更自动重建,无需重启)。
+_SCHEMA_CACHE: dict | None = None      # _schema.json 解析结果缓存
+_SCHEMA_SIG: float | None = None       # 构建缓存时 _schema.json 的 mtime
 
 _SCHEMA_PATH = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "mock_data", "_schema.json",
 )
-_SCHEMA_OVERLAY_PATH = os.path.join(
-    os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-    "data", "overlay", "schema_patch.json",
-)
 
 
-def _read_schema_overlay() -> dict:
-    """读 schema overlay 文件,缺失/损坏返回空 dict。
-    结构:{_object_types:{api_name:完整定义}, _link_types:{...},
-          _deleted_object_types:[api_name], _deleted_link_types:[api_name]}"""
+def _schema_mtime() -> float:
     try:
-        with open(_SCHEMA_OVERLAY_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
-def _save_schema_overlay(overlay: dict) -> None:
-    """写 schema overlay 文件(只动 overlay,永不碰 mock_data/_schema.json)。
-    写完调用方须清缓存:先写文件再清,保证同进程下次读到新值。"""
-    os.makedirs(os.path.dirname(_SCHEMA_OVERLAY_PATH), exist_ok=True)
-    with open(_SCHEMA_OVERLAY_PATH, "w", encoding="utf-8") as f:
-        json.dump(overlay, f, ensure_ascii=False, indent=2)
-
-
-def _schema_overlay_mtime() -> float:
-    try:
-        return os.path.getmtime(_SCHEMA_OVERLAY_PATH)
+        return os.path.getmtime(_SCHEMA_PATH)
     except OSError:
         return 0.0
 
 
-def _merge_schema_overlay(base: dict, overlay: dict) -> dict:
-    """把 overlay 合并进基线 schema。full replace 语义:
-    - _object_types/_link_types 里 overlay 的 key 整体覆盖或新增(不做字段级 deep merge)
-    - _deleted_* 列表里的 key 从结果删掉(软删,基线文件不动)
-    base 不被修改(浅拷贝 + 重建被改动的子字典)。"""
-    if not overlay:
-        return base
-    merged = dict(base)
-    for type_key, del_key in (("_object_types", "_deleted_object_types"),
-                              ("_link_types", "_deleted_link_types")):
-        types = dict(base.get(type_key, {}))
-        for api_name, defn in (overlay.get(type_key) or {}).items():
-            types[api_name] = defn
-        for api_name in (overlay.get(del_key) or []):
-            types.pop(api_name, None)
-        merged[type_key] = types
-    return merged
-
-
 def _load_full_schema() -> dict:
-    """读 mock_data/_schema.json(基线) + overlay 合并,进程内缓存。
-    overlay mtime 变化时自动重建,无需重启。"""
-    global _SCHEMA_CACHE, _SCHEMA_OVERLAY_SIG
-    sig = _schema_overlay_mtime()
-    if _SCHEMA_CACHE is not None and _SCHEMA_OVERLAY_SIG == sig:
+    """读 mock_data/_schema.json,进程内缓存。
+    文件 mtime 变化时自动重建(本体管理页写回后无需重启)。"""
+    global _SCHEMA_CACHE, _SCHEMA_SIG
+    sig = _schema_mtime()
+    if _SCHEMA_CACHE is not None and _SCHEMA_SIG == sig:
         return _SCHEMA_CACHE
     with open(_SCHEMA_PATH, encoding="utf-8") as f:
-        base = json.load(f)
-    _SCHEMA_CACHE = _merge_schema_overlay(base, _read_schema_overlay())
-    _SCHEMA_OVERLAY_SIG = sig
+        _SCHEMA_CACHE = json.load(f)
+    _SCHEMA_SIG = sig
     return _SCHEMA_CACHE
 
 
+def _save_full_schema(schema: dict) -> None:
+    """整体写回 _schema.json(原子写:临时文件 + os.replace,防写中崩坏)。
+    调用方传入的 schema 必须是完整 dict(含全部顶层 key,不能只写 _object_types/_link_types)。
+    写完清缓存,下次读重建。"""
+    tmp = _SCHEMA_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(schema, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+    os.replace(tmp, _SCHEMA_PATH)
+    _invalidate_schema_cache()
+
+
 def _invalidate_schema_cache() -> None:
-    """写 overlay 后清缓存,强制下次读重建(配合 mtime 签名双保险)。"""
-    global _SCHEMA_CACHE, _SCHEMA_OVERLAY_SIG
+    """写回后清缓存,强制下次读重建(配合 mtime 签名双保险)。"""
+    global _SCHEMA_CACHE, _SCHEMA_SIG
     _SCHEMA_CACHE = None
-    _SCHEMA_OVERLAY_SIG = None
+    _SCHEMA_SIG = None
 
 
 
@@ -377,9 +346,10 @@ def get_schema():
 
 
 # ── 本体管理页:ObjectType / LinkType 增删改 ──────────────────────────────────
-# 守 mock_data 只读铁律:写只动 data/overlay/schema_patch.json,永不碰 _schema.json。
-# full replace 语义:前端提交完整类型定义,整体覆盖/新增对应 key;删除走软删(标记 _deleted_*)。
-# 写入顺序:先写 overlay 文件 → 再清缓存,保证同进程下次读到新值。
+# Schema 层(Layer 1 类型定义)直写 _schema.json,编辑即数据源头。
+# full replace 语义:前端提交完整类型定义,整体覆盖/新增对应 key。
+# 写回 = 读完整 schema → 只改 _object_types/_link_types → 整体写回(保留其余顶层 key)。
+# 删除 = 硬删(从文件真删),恢复出厂靠 git checkout _schema.json,无软删概念。
 
 class ObjectTypePayload(BaseModel):
     api_name: str
@@ -433,13 +403,6 @@ def _existing_link_types() -> dict:
     return _load_full_schema().get("_link_types", {})
 
 
-def _undelete(overlay: dict, del_key: str, api_name: str) -> None:
-    """重新创建一个曾被软删的类型时,把它从 _deleted_* 列表里摘掉。"""
-    deleted = overlay.get(del_key)
-    if isinstance(deleted, list) and api_name in deleted:
-        deleted.remove(api_name)
-
-
 @app.post("/ontology/schema/object")
 def create_object_type(payload: ObjectTypePayload):
     """新增 ObjectType。api_name 不可与现有冲突;primary_key/required_fields 必填。"""
@@ -449,11 +412,10 @@ def create_object_type(payload: ObjectTypePayload):
         raise HTTPException(400, "required_fields 至少一个字段")
     if payload.api_name in _existing_object_types():
         raise HTTPException(409, f"ObjectType {payload.api_name} 已存在,请用 PUT 修改")
-    overlay = _read_schema_overlay()
-    overlay.setdefault("_object_types", {})[payload.api_name] = _object_def_from_payload(payload)
-    _undelete(overlay, "_deleted_object_types", payload.api_name)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    schema["_object_types"] = {**schema.get("_object_types", {}),
+                               payload.api_name: _object_def_from_payload(payload)}
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": payload.api_name}
 
 
@@ -466,28 +428,26 @@ def update_object_type(api_name: str, payload: ObjectTypePayload):
         raise HTTPException(400, "primary_key 不能为空")
     if not payload.required_fields:
         raise HTTPException(400, "required_fields 至少一个字段")
-    overlay = _read_schema_overlay()
-    overlay.setdefault("_object_types", {})[api_name] = _object_def_from_payload(payload)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    schema["_object_types"] = {**schema.get("_object_types", {}),
+                               api_name: _object_def_from_payload(payload)}
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": api_name}
 
 
 @app.delete("/ontology/schema/object/{api_name}")
 def delete_object_type(api_name: str):
-    """软删 ObjectType。删前检查:该类型下仍有 instance 实例则拒绝。"""
+    """硬删 ObjectType(从 _schema.json 真删)。删前检查:该类型下仍有 instance 实例则拒绝。"""
     if api_name not in _existing_object_types():
         raise HTTPException(404, f"ObjectType {api_name} 不存在")
     instances = data_helpers._objects_by_api(api_name)
     if instances:
         raise HTTPException(409, f"该类型下仍有 {len(instances)} 个实例,无法删除")
-    overlay = _read_schema_overlay()
-    overlay.get("_object_types", {}).pop(api_name, None)  # 若是 overlay 新增的直接抹掉
-    deleted = overlay.setdefault("_deleted_object_types", [])
-    if api_name not in deleted:
-        deleted.append(api_name)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    object_types = dict(schema.get("_object_types", {}))
+    object_types.pop(api_name, None)
+    schema["_object_types"] = object_types
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": api_name}
 
 
@@ -498,11 +458,10 @@ def create_link_type(payload: LinkTypePayload):
         raise HTTPException(400, "source_type / target_type 不能为空")
     if payload.api_name in _existing_link_types():
         raise HTTPException(409, f"LinkType {payload.api_name} 已存在,请用 PUT 修改")
-    overlay = _read_schema_overlay()
-    overlay.setdefault("_link_types", {})[payload.api_name] = _link_def_from_payload(payload)
-    _undelete(overlay, "_deleted_link_types", payload.api_name)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    schema["_link_types"] = {**schema.get("_link_types", {}),
+                             payload.api_name: _link_def_from_payload(payload)}
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": payload.api_name}
 
 
@@ -513,25 +472,23 @@ def update_link_type(api_name: str, payload: LinkTypePayload):
         raise HTTPException(404, f"LinkType {api_name} 不存在")
     if not payload.source_type.strip() or not payload.target_type.strip():
         raise HTTPException(400, "source_type / target_type 不能为空")
-    overlay = _read_schema_overlay()
-    overlay.setdefault("_link_types", {})[api_name] = _link_def_from_payload(payload)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    schema["_link_types"] = {**schema.get("_link_types", {}),
+                             api_name: _link_def_from_payload(payload)}
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": api_name}
 
 
 @app.delete("/ontology/schema/link/{api_name}")
 def delete_link_type(api_name: str):
-    """软删 LinkType。关系类型无 instance 概念,直接软删。"""
+    """硬删 LinkType(从 _schema.json 真删)。关系类型无 instance 概念,直接删。"""
     if api_name not in _existing_link_types():
         raise HTTPException(404, f"LinkType {api_name} 不存在")
-    overlay = _read_schema_overlay()
-    overlay.get("_link_types", {}).pop(api_name, None)
-    deleted = overlay.setdefault("_deleted_link_types", [])
-    if api_name not in deleted:
-        deleted.append(api_name)
-    _save_schema_overlay(overlay)
-    _invalidate_schema_cache()
+    schema = dict(_load_full_schema())
+    link_types = dict(schema.get("_link_types", {}))
+    link_types.pop(api_name, None)
+    schema["_link_types"] = link_types
+    _save_full_schema(schema)
     return {"status": "ok", "api_name": api_name}
 
 
@@ -1776,6 +1733,91 @@ def _build_po_overdue_events(now: str) -> list:
     return events
 
 
+def _build_po_at_risk_events(now: str) -> list:
+    """从 orchestrator 拉取活跃的 PROP-PO-ATRISK proposal,派生 EVT-PO-ATRISK 预测卡事件。
+
+    设计参考 [[lingjing-decision-card-triggers]] 预测卡(雷达):未逾期但有逾期风险的在途 PO → 决策卡。
+    与 _build_po_overdue_events(报警器,已逾期)并行:at_risk 是雷达,在缺料发生前提示。
+    proposal 由 _scan_po_at_risk_proposals 基于 mock_data/objects/purchase_orders.json + suppliers.json 真实派生。
+    诚实红线 [[lingjing-real-product-not-demo]]:卡面只用真实字段,不写"平均延误 X 天"(无数据支撑)。
+    """
+    events = []
+    try:
+        proposals = _get_proposals_cached()
+    except Exception:
+        return events
+
+    for p in proposals:
+        if not isinstance(p, dict):
+            continue
+        if p.get("category") != "po_at_risk":
+            continue
+        if p.get("status") != "pending_approval":
+            continue
+        ctx = p.get("po_at_risk_context") or {}
+        po_id = ctx.get("po_id")
+        if not po_id:
+            continue
+
+        ev_id = f"EVT-PO-ATRISK-{po_id}"
+        part_name = ctx.get("part_name", "")
+        sup_name = ctx.get("supplier_name", "")
+        days_until = ctx.get("days_until_due", 0)
+        expected = ctx.get("expected_arrival", "")
+        po_ref = ctx.get("po_reference") or po_id
+        qty = ctx.get("qty_ordered", 0)
+
+        events.append({
+            "id": ev_id,
+            "eventId": ev_id,
+            "eventCode": ev_id,
+            "appId": "material-shortage",
+            "appName": "采购订单逾期风险",
+            "title": f"{po_ref} 到货风险(还有 {days_until} 天)",
+            "subtitle": f"{part_name} × {qty} 件,{sup_name} 预计 {expected} 到货",
+            "businessSummary": (
+                f"采购订单 {po_ref}({part_name} × {qty})预计 {expected} 到货(还有 {days_until} 天),"
+                f"供应商 {sup_name} 履约偏弱,建议提前确认发货状态"
+            ),
+            "priority": "P1",
+            "status": "pending",
+            "sourceSystem": "WMS",
+            "sourceObject": f"PurchaseOrder#{po_id}",
+            "ontologyNode": "obj:PurchaseOrder",
+            "affectedEntity": part_name or po_ref,
+            "affectedScope": (
+                f"采购订单 {po_ref} 预计 {expected} 到货(还有 {days_until} 天),"
+                f"涉及物料 {part_name} × {qty} 件"
+            ),
+            "impactSummary": f"PO {po_ref} 有逾期风险,提前确认可避免缺料",
+            "businessImpactLevel": "high",
+            "timestamp": now,
+            "createdAt": now,
+            "updatedAt": now,
+            "data": {
+                "name": part_name,
+                "po_id": po_id,
+                "po_reference": po_ref,
+                "supplier_id": ctx.get("supplier_id"),
+                "supplier_name": sup_name,
+                "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+                "supplier_risk_flag": ctx.get("supplier_risk_flag"),
+                "lead_time_days": ctx.get("lead_time_days"),
+                "qty_ordered": qty,
+                "qty_received": ctx.get("qty_received", 0),
+                "expected_arrival": expected,
+                "days_until_due": days_until,
+                "risk_score": ctx.get("risk_score"),
+                "signals_used": ctx.get("signals_used"),
+                "long_lead": ctx.get("long_lead"),
+                "creation_date": ctx.get("creation_date"),
+                "is_po_at_risk": True,
+                "source": "po_at_risk_scan",
+            },
+        })
+    return events
+
+
 def _enrich_warn_events_with_proposals(events: list) -> None:
     """P1a:把有 PROP-EARLY-WARN-{partId} proposal 关联的 EVT-WARN-{id} 事件升级。
 
@@ -2159,6 +2201,17 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(po_overdue_events)
         apps_summary["material-shortage"] = existing
 
+    # 7c. 采购订单逾期风险预测卡 EVT-PO-ATRISK:对接 orchestrator PROP-PO-ATRISK proposal(雷达)
+    # 设计参考 [[lingjing-decision-card-triggers]] 预测卡 + [[lingjing-real-product-not-demo]] 诚实红线
+    po_at_risk_events = _build_po_at_risk_events(now)
+    events.extend(po_at_risk_events)
+    if po_at_risk_events:
+        existing = apps_summary.get("material-shortage", {})
+        existing["eventCount"] = existing.get("eventCount", 0) + len(po_at_risk_events)
+        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(po_at_risk_events)
+        existing["pendingCount"] = existing.get("pendingCount", 0) + len(po_at_risk_events)
+        apps_summary["material-shortage"] = existing
+
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
     # 设计参考 [[lingjing-roadmap-real-interface-driven]] P1a + [[lingjing-anti-event-multiplication]]
@@ -2383,6 +2436,26 @@ def _build_event_judgment(evt: dict) -> dict:
             "daysOverdue": raw_data.get("days_overdue"),
             "creationDate": raw_data.get("creation_date"),
             "status": "placed",
+        }
+    elif raw_data.get("is_po_at_risk"):
+        # 预测卡(雷达):未逾期但有风险的在途 PO。诚实字段:临近天数 + 风险分 + 信号,无延误天数
+        po_context = {
+            "poId": raw_data.get("po_id"),
+            "poReference": raw_data.get("po_reference"),
+            "supplierId": raw_data.get("supplier_id"),
+            "supplierName": raw_data.get("supplier_name"),
+            "supplierOnTimeRate": raw_data.get("supplier_on_time_rate"),
+            "supplierRiskFlag": raw_data.get("supplier_risk_flag"),
+            "qtyOrdered": raw_data.get("qty_ordered"),
+            "qtyReceived": raw_data.get("qty_received"),
+            "expectedArrival": raw_data.get("expected_arrival"),
+            "daysUntilDue": raw_data.get("days_until_due"),
+            "riskScore": raw_data.get("risk_score"),
+            "signalsUsed": raw_data.get("signals_used"),
+            "longLead": raw_data.get("long_lead"),
+            "leadTimeDays": raw_data.get("lead_time_days"),
+            "creationDate": raw_data.get("creation_date"),
+            "status": "at_risk",
         }
 
     return {
@@ -3905,6 +3978,18 @@ def _build_urgency(evt: dict) -> dict:
         else:
             return {"label": "本周内", "level": "medium"}
 
+    # PO 逾期风险预测卡 EVT-PO-ATRISK:按临近度 + 风险分派生(还没晚,雷达提前预警)
+    # 诚实红线:label 只说紧迫语义,不编延误天数
+    if event_code.startswith("EVT-PO-ATRISK-"):
+        days_until = data.get("days_until_due", 99)
+        risk_score = data.get("risk_score", 0)
+        if days_until <= 2 and risk_score >= 50:
+            return {"label": "临近到货且风险高,今日确认", "level": "high"}
+        elif days_until <= 4:
+            return {"label": "到货临近,本周内确认", "level": "medium"}
+        else:
+            return {"label": "履约偏弱,持续关注", "level": "medium"}
+
     # 兜底
     if impact == "critical" or priority == "P1":
         return {"label": "高优先级,尽快拍板", "level": "high"}
@@ -3930,6 +4015,8 @@ def _build_primary_action(evt: dict) -> dict:
     elif app_id == "material-shortage":
         if str(evt.get("eventCode", "")).startswith("EVT-PO-OVERDUE-"):
             return {"label": "催单", "type": "confirm"}
+        if str(evt.get("eventCode", "")).startswith("EVT-PO-ATRISK-"):
+            return {"label": "确认发货状态", "type": "confirm"}
         return {"label": "查看详情", "type": "review"}
     return {"label": "查看详情", "type": "review"}
 
@@ -4027,7 +4114,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             return 3  # 工艺规程升级元规律
         if code.startswith("EVT-WARN-"):
             return 4  # 库存逼近(未缺)
-        return 5
+        if code.startswith("EVT-PO-ATRISK-"):
+            return 5  # PO 逾期风险预测(雷达,还没晚,排在已发生事项之后)
+        return 6
 
     decision_events.sort(
         key=lambda e: (
@@ -4070,6 +4159,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         is_process_event = event_code.startswith("EVT-PROCESS-")
         is_warn_replenish = event_code.startswith("EVT-WARN-") and (data or {}).get("is_warn_replenish")
         is_po_overdue = event_code.startswith("EVT-PO-OVERDUE-")
+        is_po_at_risk = event_code.startswith("EVT-PO-ATRISK-")
 
         # 业务化 summary
         if is_early_event:
@@ -4095,6 +4185,10 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             # PO 逾期:订单维度,summary 只说"谁·什么"(天数归"关键数据"段,避免重复)
             po_ref = data.get("po_reference", "")
             summary = f"{po_ref} 采购逾期"
+        elif is_po_at_risk:
+            # PO 逾期风险:订单维度,summary 只说"谁·风险"(临近天数归"关键数据"段)
+            po_ref = data.get("po_reference", "")
+            summary = f"{po_ref} 到货风险"
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4109,7 +4203,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # EVT-WARN-PROP 是物料维度逼近(还未真缺料),跳过 stop_warning(还没停工时间)
         # EVT-PO-OVERDUE 是订单维度,聚焦在 PO 履约不在工单停工,跳过避免语义错位
         stop_warning = None
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk:
             try:
                 prediction = _predict_part_delay_impact(part_name, days=7)
                 critical_mos = [
@@ -4143,7 +4237,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
 
         # 拍板必需依据:影响 N 张工单 + 最早交期(EVT-EARLY 走工单维度,不复用)
         impact_meta: dict = {}
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk:
             try:
                 from data_helpers import get_impact_chain
                 chain = get_impact_chain(part_name, max_orders=20)
@@ -4192,6 +4286,24 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             impact_meta["po_days_overdue"] = data.get("days_overdue", 0)
             impact_meta["po_expected_arrival"] = data.get("expected_arrival", "")
 
+        # EVT-PO-ATRISK 逾期风险预测上下文:供应商履约率 + 临近天数 + 风险分
+        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]];诚实红线:只用真实字段
+        if is_po_at_risk:
+            sup_name = data.get("supplier_name", "")
+            on_time_rate = data.get("supplier_on_time_rate")
+            on_time_pct = int(on_time_rate * 100) if isinstance(on_time_rate, (int, float)) else None
+            impact_meta["po_supplier_name"] = sup_name
+            impact_meta["po_supplier_on_time_pct"] = on_time_pct
+            impact_meta["po_supplier_risk_flag"] = data.get("supplier_risk_flag", "none")
+            impact_meta["po_qty_ordered"] = data.get("qty_ordered", 0)
+            impact_meta["po_part_name"] = data.get("name", "")
+            impact_meta["po_reference"] = data.get("po_reference", "")
+            impact_meta["po_expected_arrival"] = data.get("expected_arrival", "")
+            impact_meta["po_days_until_due"] = data.get("days_until_due", 0)
+            impact_meta["po_risk_score"] = data.get("risk_score", 0)
+            impact_meta["po_long_lead"] = data.get("long_lead", False)
+            impact_meta["po_lead_time_days"] = data.get("lead_time_days", 0)
+
         item: dict = {
             "id": f"decision-{evt['id']}",
             "agentRole": agent_role,
@@ -4230,6 +4342,11 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             "poSupplierRiskFlag": impact_meta.get("po_supplier_risk_flag"),
             "poQtyOrdered": impact_meta.get("po_qty_ordered"),
             "poPartName": impact_meta.get("po_part_name"),
+            # EVT-PO-ATRISK 逾期风险预测卡专属字段(雷达,诚实风险预警)
+            "poDaysUntilDue": impact_meta.get("po_days_until_due"),
+            "poRiskScore": impact_meta.get("po_risk_score"),
+            "poLongLead": impact_meta.get("po_long_lead"),
+            "poLeadTimeDays": impact_meta.get("po_lead_time_days"),
         }
         if rec:
             item["recommendation"] = rec

@@ -88,6 +88,11 @@ export interface DecisionItemVM {
   poSupplierRiskFlag: string | null;
   poQtyOrdered: number | null;
   poPartName: string | null;
+  // 采购订单逾期风险预测卡专属(EVT-PO-ATRISK,雷达,诚实风险预警)
+  poDaysUntilDue: number | null;
+  poRiskScore: number | null;
+  poLongLead: boolean | null;
+  poLeadTimeDays: number | null;
 }
 
 type DecisionItemsState = 'loading' | 'empty' | 'ready' | 'error';
@@ -180,6 +185,10 @@ function adaptDecisionItem(raw: Record<string, unknown>, index: number): Decisio
     poSupplierRiskFlag: typeof raw.poSupplierRiskFlag === 'string' && raw.poSupplierRiskFlag.trim() ? raw.poSupplierRiskFlag.trim() : null,
     poQtyOrdered: typeof raw.poQtyOrdered === 'number' ? raw.poQtyOrdered : null,
     poPartName: typeof raw.poPartName === 'string' && raw.poPartName.trim() ? raw.poPartName.trim() : null,
+    poDaysUntilDue: typeof raw.poDaysUntilDue === 'number' ? raw.poDaysUntilDue : null,
+    poRiskScore: typeof raw.poRiskScore === 'number' ? raw.poRiskScore : null,
+    poLongLead: typeof raw.poLongLead === 'boolean' ? raw.poLongLead : null,
+    poLeadTimeDays: typeof raw.poLeadTimeDays === 'number' ? raw.poLeadTimeDays : null,
   };
 }
 

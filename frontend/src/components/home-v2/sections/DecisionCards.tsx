@@ -84,6 +84,13 @@ function buildDeepQuery(item: DecisionItemVM): string {
     return `${item.poReference} 这张采购单逾期了，${tail}`;
   }
 
+  // PO 逾期风险预测(雷达) → 查供应商履约和该料的备选/缓冲
+  // proposalCategory 取自 recommendation.path,预测卡是 po_confirm_shipment
+  if (cat === 'po_confirm_shipment' && item.poReference) {
+    const sup = item.poSupplierName ? `供应商 ${item.poSupplierName}` : '这家供应商';
+    return `${item.poReference} 还没逾期但有到货风险，${sup}最近的发货和履约情况如何？该料有没有备选或安全库存可缓冲？`;
+  }
+
   // 通用：拿主物料深问（缺料 / 停产警示 / 完整性等）
   if (item.partName) {
     return `${item.partName} 这件物料的库存水位、供应商履约率和最近事件怎么样？`;
@@ -216,6 +223,9 @@ function DecisionCard({
         if (item.applicableRouteHint) metas.push(`适用 ${item.applicableRouteHint}`);
         if (item.poSupplierName && typeof item.poSupplierOnTimePct === 'number') metas.push(`${item.poSupplierName} 履约率 ${item.poSupplierOnTimePct}%`);
         if (item.poPartName && item.poQtyOrdered) metas.push(`${item.poPartName} × ${item.poQtyOrdered} 件`);
+        // 预测卡(雷达):临近天数 + 长周期料标记(诚实字段,不写延误天数)
+        if (typeof item.poDaysUntilDue === 'number' && item.poDaysUntilDue >= 0) metas.push(`还有 ${item.poDaysUntilDue} 天到货`);
+        if (item.poLongLead && item.poLeadTimeDays) metas.push(`计划交期 ${item.poLeadTimeDays} 天、缺了补不回来`);
         return (
           <div className="pj-hv3-card-impact-meta">
             {metas.length > 0 ? metas.map((m, i) => <span key={i}>{m}</span>) : <span className="pj-hv3-card-meta-empty">-</span>}

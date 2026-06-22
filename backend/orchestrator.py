@@ -94,6 +94,15 @@ _PO_EXPEDITE_STEPS: list[dict[str, object]] = [
     {"key": "delivered", "label": "到货,逾期已闭环", "offset_seconds": 45},
 ]
 
+# PO 逾期风险确认流程(雷达预警 → 采购员拍板提前确认 → 供应商回复发货状态)
+# 与 _PO_EXPEDITE_STEPS 区别:还没逾期,动作是"确认发货状态"而非"催单";到货只是确认风险已排除
+_PO_CONFIRM_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed", "label": "已向供应商发确认函", "offset_seconds": 0},
+    {"key": "supplier_acknowledged", "label": "供应商已回复发货状态", "offset_seconds": 10},
+    {"key": "in_transit", "label": "确认在途、按期推进", "offset_seconds": 25},
+    {"key": "delivered", "label": "到货,风险已排除", "offset_seconds": 45},
+]
+
 # 工作流注册表 — 按 proposal.category 索引
 # 接入真实业务后，每个 category 对应一套外部系统对接和状态机
 _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
@@ -102,6 +111,7 @@ _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
     "early_purchase":         _EARLY_PURCHASE_STEPS,
     "process_revision":       _PROCESS_REVISION_STEPS,
     "po_expedite":            _PO_EXPEDITE_STEPS,
+    "po_at_risk":             _PO_CONFIRM_STEPS,
 }
 
 def _workflow_for(category: str | None) -> list[dict[str, object]]:
@@ -297,6 +307,9 @@ def _ensure_proposal(
     # 保留采购订单逾期上下文(PROP-PO-EXPEDITE 卡 3 才有)
     if entry.get("po_overdue_context"):
         normalized["po_overdue_context"] = entry["po_overdue_context"]
+    # 保留采购订单逾期风险上下文(PROP-PO-ATRISK 预测卡才有)
+    if entry.get("po_at_risk_context"):
+        normalized["po_at_risk_context"] = entry["po_at_risk_context"]
     # 保留 agentRole 标记（PROP-PROCESS 显式标 engineer）
     if entry.get("agentRole"):
         normalized["agentRole"] = entry["agentRole"]
@@ -1434,6 +1447,7 @@ async def proposal_action(req: ProposalActionRequest):
     cat_now = _proposal_store[pid].get("category")
     is_substitution = (cat_now == "substitution_request")
     is_po_expedite = (cat_now == "po_expedite")
+    is_po_at_risk = (cat_now == "po_at_risk")
     if is_substitution:
         agent_label = "工艺助手"
         if action == "approve":
@@ -1465,6 +1479,29 @@ async def proposal_action(req: ProposalActionRequest):
         else:
             receipt_action = f"已暂缓催单 {po_ref}"
             message = "已暂缓催单"
+    elif is_po_at_risk:
+        agent_label = "采购助手"
+        ctx = _proposal_store[pid].get("po_at_risk_context") or {}
+        po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
+        sup_name = ctx.get("supplier_name", "供应商")
+        if action == "approve":
+            receipt_action = f"已向 {sup_name} 发确认函,跟进 {po_ref} 发货状态"
+            message = f"已向 {sup_name} 确认 {po_ref} 发货状态"
+            # 对象态写回:把该 PO 标成已确认,让雷达 scan 下轮 auto_dismiss 不再重复预警。
+            # 走 overlay(不改 mock_data 真相源)。接真 InvenTree 时改为调发货状态查询 API。
+            po_id = ctx.get("po_id")
+            if po_id:
+                try:
+                    import data_helpers
+                    data_helpers.set_object_overlay(f"po:{po_id}", {
+                        "expedite_status": "expedited",
+                        "expedited_at": approved_at,
+                    })
+                except Exception:
+                    pass
+        else:
+            receipt_action = f"已暂缓确认 {po_ref}"
+            message = "已暂缓确认"
     else:
         agent_label = "采购助手"
         if action == "approve":
@@ -2423,6 +2460,11 @@ def _scan_po_overdue_proposals() -> int:
         if not node_id.startswith("po:"):
             continue
         data = node.get("data") or {}
+        # 已催单/加急处置过的 PO（approve 时写入 overlay 的 expedite_status）→ 不再视为待催。
+        # 去重依据是 PO 自身处置态，而非 proposal 运行时状态：即使 proposals.json 丢失，
+        # 只要 PO 被催过就不会重复弹卡。这是 L3 写回闭环真正被 scan 消费的一环。
+        if str(data.get("expedite_status", "")).strip() == "expedited":
+            continue
         status = str(data.get("status", "")).strip()
         # 只盯 Placed(已下达 + 在途) — Pending 还未发,Complete/Cancelled 不需催
         if status != "Placed":
@@ -2517,6 +2559,194 @@ def _scan_po_overdue_proposals() -> int:
     _save_proposals()
     return len([p for p in _proposal_store.values()
                 if p.get("status") == "pending_approval" and str(p.get("category")) == "po_expedite"])
+
+
+# ── 预测卡(雷达):未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK ──────────────
+_PREDICTION_LOG_PATH = os.path.join(os.path.dirname(__file__), ".data", "prediction_log.jsonl")
+_AT_RISK_NEAR_DAYS = 4
+_AT_RISK_ONTIME_THRESHOLD = 0.90
+_AT_RISK_FLAGS = ("lead_time_risk", "shipment_delay")
+_RISK_FLAG_LABELS = {
+    "lead_time_risk": "交期不稳定风险",
+    "shipment_delay": "发货延迟风险",
+}
+
+
+def _append_prediction_log(entry: dict) -> None:
+    """预警卡预测日志(规则自生数据底座)。PO 真到货后由对账回填 actual_outcome。"""
+    try:
+        os.makedirs(os.path.dirname(_PREDICTION_LOG_PATH), exist_ok=True)
+        with open(_PREDICTION_LOG_PATH, "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except Exception:
+        pass
+
+
+def _scan_po_at_risk_proposals() -> int:
+    """秘书巡检(雷达):已下达、未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK-{po_id} 预警卡。
+
+    与 _scan_po_overdue_proposals 并行:overdue 管"已经晚了"(报警器),at_risk 管"还没晚但快了"(雷达)。
+    触发:status==Placed 且 qty_received==0 且 expected_arrival>=today 且未被 overlay expedited,
+         临近到期(<=4 天) 且 (supplier.on_time_rate<0.90 或 risk_flag in lead_time_risk/shipment_delay)。
+    lead_time_days>=30 作紧急度加权(长周期料缺了补不回来),不单独触发。
+
+    诚实红线 [[lingjing-real-product-not-demo]]:卡面只用真实字段,不写"平均延误 X 天"(无数据支撑)。
+    每生成一张卡埋 prediction_log,PO 真到货后回填 actual_outcome → 规则自生数据底座。
+    数据源:mock_data/objects/{purchase_orders,suppliers,materials}.json(单一真相源)。
+    """
+    try:
+        from data_helpers import _load_all_objects, reset_cache
+        reset_cache()
+        all_objects = _load_all_objects()
+    except Exception:
+        return 0
+
+    today = datetime.now(timezone.utc).date()
+    active_po_ids: set = set()
+
+    for node_id, node in all_objects.items():
+        if not node_id.startswith("po:"):
+            continue
+        data = node.get("data") or {}
+        if str(data.get("expedite_status", "")).strip() == "expedited":
+            continue
+        if str(data.get("status", "")).strip() != "Placed":
+            continue
+        if (data.get("qty_received") or 0) > 0:
+            continue
+        expected = str(data.get("expected_arrival", "")).strip()
+        if not expected:
+            continue
+        try:
+            expected_date = datetime.strptime(expected, "%Y-%m-%d").date()
+        except ValueError:
+            continue
+        # 已逾期 → 归 overdue scan 管,预警只看未逾期
+        if expected_date < today:
+            continue
+        if data.get("actual_arrival"):
+            continue
+
+        days_until = (expected_date - today).days
+        if days_until > _AT_RISK_NEAR_DAYS:
+            continue
+
+        supplier_id = data.get("supplier_id", "")
+        sup_data = (all_objects.get(f"supplier:{supplier_id}") or {}).get("data") or {}
+        sup_name = sup_data.get("name", supplier_id)
+        on_time_rate = sup_data.get("on_time_rate")
+        risk_flag = str(sup_data.get("risk_flag", "none")).strip()
+
+        low_ontime = isinstance(on_time_rate, (int, float)) and on_time_rate < _AT_RISK_ONTIME_THRESHOLD
+        flagged = risk_flag in _AT_RISK_FLAGS
+        # 主触发:临近 且 (准时率低 或 有风险标签)
+        if not (low_ontime or flagged):
+            continue
+
+        part_name = data.get("part_name", "")
+        part_data = (all_objects.get(f"part:{part_name}") or {}).get("data") or {}
+        lead_time_days = part_data.get("lead_time_days") or 0
+        long_lead = lead_time_days >= 30
+
+        po_id = data.get("po_id") or node_id.replace("po:", "")
+        active_po_ids.add(po_id)
+
+        proposal_id = f"PROP-PO-ATRISK-{po_id}"
+        existing = _proposal_store.get(proposal_id)
+        # 已处置 / 已有活跃预警 → 不重复生成、不重复写 log
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "pending_approval"):
+            continue
+
+        # 风险分(透明加权,signals_used 记命中项,供 prediction_log 回溯与规则自生)
+        signals_used = []
+        risk_score = (_AT_RISK_NEAR_DAYS + 1 - days_until) * 10  # 越近分越高
+        signals_used.append(f"near_due:{days_until}d")
+        if low_ontime:
+            risk_score += int(round((_AT_RISK_ONTIME_THRESHOLD - on_time_rate) * 100))
+            signals_used.append(f"low_ontime:{on_time_rate}")
+        if flagged:
+            risk_score += 30
+            signals_used.append(f"risk_flag:{risk_flag}")
+        if long_lead:
+            risk_score += 15
+            signals_used.append(f"long_lead:{lead_time_days}d")
+
+        on_time_pct = int(round(on_time_rate * 100)) if isinstance(on_time_rate, (int, float)) else None
+        risk_label = _RISK_FLAG_LABELS.get(risk_flag, "履约偏弱")
+        # 诚实文案:只陈述真实字段,不编造延误天数
+        reason_bits = [f"{sup_name} 预计 {expected} 到货(还有 {days_until} 天)"]
+        if on_time_pct is not None:
+            reason_bits.append(f"准时率 {on_time_pct}%")
+        if flagged:
+            reason_bits.append(f"标记{risk_label}")
+        if long_lead:
+            reason_bits.append(f"该料计划交期 {lead_time_days} 天、缺了补不回来")
+        reason = ";".join(reason_bits) + "。建议提前确认发货状态,必要时预备催单。"
+
+        now_zulu = _to_zulu(datetime.now(timezone.utc))
+        _proposal_store[proposal_id] = {
+            "status": "pending_approval",
+            "eventId": f"EVT-PO-ATRISK-{po_id}",
+            "partName": part_name,
+            "category": "po_at_risk",
+            "agentRole": "procurement",
+            "approved_at": None,
+            "tracking": None,
+            "recommendation": {
+                "path": "po_confirm_shipment",
+                "path_label": "确认发货状态",
+                "confidence": "中",
+                "reason": reason,
+            },
+            "po_at_risk_context": {
+                "po_id": po_id,
+                "po_reference": data.get("reference") or po_id,
+                "supplier_id": supplier_id,
+                "supplier_name": sup_name,
+                "supplier_on_time_rate": on_time_rate,
+                "supplier_risk_flag": risk_flag,
+                "part_name": part_name,
+                "lead_time_days": lead_time_days,
+                "qty_ordered": data.get("qty_ordered", 0),
+                "qty_received": data.get("qty_received", 0),
+                "expected_arrival": expected,
+                "days_until_due": days_until,
+                "risk_score": risk_score,
+                "signals_used": signals_used,
+                "long_lead": long_lead,
+                "creation_date": data.get("creation_date"),
+                "scanned_at": now_zulu,
+            },
+        }
+
+        # 埋 prediction_log:规则自生数据底座,PO 真到货后回填 actual_outcome
+        _append_prediction_log({
+            "po_id": po_id,
+            "part_name": part_name,
+            "supplier_id": supplier_id,
+            "predicted_at": now_zulu,
+            "expected_arrival": expected,
+            "risk_score": risk_score,
+            "signals_used": signals_used,
+            "predicted_outcome": "at_risk_overdue",
+            "actual_outcome": None,
+        })
+
+    # 校验:已到货/已逾期转催单/已处置 → at_risk 预警 auto_dismiss
+    for pid, entry in list(_proposal_store.items()):
+        if not pid.startswith("PROP-PO-ATRISK-"):
+            continue
+        po_id = pid.replace("PROP-PO-ATRISK-", "", 1)
+        if po_id in active_po_ids:
+            continue
+        if entry.get("status") == "pending_approval":
+            entry["status"] = "auto_dismissed"
+            entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
+            entry["dismiss_reason"] = "PO 已到货/已逾期转催单/状态变更,预警自动消除"
+
+    _save_proposals()
+    return len([p for p in _proposal_store.values()
+                if p.get("status") == "pending_approval" and str(p.get("category")) == "po_at_risk"])
 
 
 def _scan_no_supplier_substitution_proposals() -> int:
@@ -3463,6 +3693,11 @@ async def startup():
     # 卡 3:已下达但延期未到货的 PO → PROP-PO-EXPEDITE-{po_id} 催单 proposal
     try:
         _scan_po_overdue_proposals()
+    except Exception:
+        pass
+    # 预测卡(雷达):未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK-{po_id} 预警 proposal
+    try:
+        _scan_po_at_risk_proposals()
     except Exception:
         pass
     for proposal_id in list(_proposal_store.keys()):

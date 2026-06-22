@@ -3,6 +3,8 @@
   { "source": "po:PO-2026-0421", "target": "part:Connector USB-C 16Pin", "link_type": "ORDERED", "qty_ordered": 250, "qty_received": 0 },
   { "source": "po:PO-2026-0425", "target": "part:Resistor 10kΩ 0603", "link_type": "ORDERED", "qty_ordered": 5000, "qty_received": 0 },
   { "source": "po:PO-2026-0427", "target": "part:Crystal 16MHz", "link_type": "ORDERED", "qty_ordered": 500, "qty_received": 0 },
+  { "source": "po:PO-2026-0431", "target": "part:Connector USB-C 16Pin", "link_type": "ORDERED", "qty_ordered": 300, "qty_received": 0 },
+  { "source": "po:PO-2026-0433", "target": "part:Inductor 10μH 1.5A", "link_type": "ORDERED", "qty_ordered": 400, "qty_received": 0 },
   { "source": "po:PO-2026-0395", "target": "part:Capacitor 100nF 0603", "link_type": "ORDERED", "qty_ordered": 8000, "qty_received": 8000 },
   { "source": "po:PO-2026-0408", "target": "part:LED Red 0805", "link_type": "ORDERED", "qty_ordered": 2000, "qty_received": 2000 }
 ]
