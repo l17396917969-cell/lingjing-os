@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Loader2 } from 'lucide-react';
 import type { ObjectTypeDef, LinkTypeDef } from '@/hooks/useOntologySchema';
@@ -75,6 +75,15 @@ export default function SchemaEditModal({
 
   const title = `${isEdit ? '编辑' : '新增'}${kind === 'object' ? '对象类型' : '关系类型'}`;
 
+  // 填表弹窗只允许 Esc / 取消 / 提交三种退出,不允许点遮罩关闭(防误点丢失已填内容)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Escape' && !submitting) onClose();
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [submitting, onClose]);
+
   async function handleSubmit() {
     setError(null);
 
@@ -131,10 +140,9 @@ export default function SchemaEditModal({
   }
 
   return createPortal(
-    <div className="pj-hv3-card-modal-mask" onClick={onClose}>
+    <div className="pj-hv3-card-modal-mask">
       <div
         className="pj-hv3-card-modal pj-schema-modal"
-        onClick={(e) => e.stopPropagation()}
       >
         <h3 className="pj-hv3-card-modal-title">{title}</h3>
 
