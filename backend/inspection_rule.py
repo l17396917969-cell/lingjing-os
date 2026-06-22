@@ -92,19 +92,19 @@ class TriggerSpec:
 class EnrichSpec:
     """从关联对象取一个值，挂进 context 供生卡用。对应槽位 2.3。"""
     as_key: str                          # 取出后在 context 里的键名
-    linked_prefix: str                   # 关联对象前缀（'supplier:' / 'part:'）
-    linked_id_field: str                 # 被扫对象上存关联 id 的字段（supplier_id / part_name）
-    linked_field: str                    # 取关联对象的哪个属性（on_time_rate / lead_time_days）
+    linked_prefix: str                   # 关联对象前缀（如 '<assoc>:'）
+    linked_id_field: str                 # 被扫对象上存关联 id 的字段
+    linked_field: str                    # 取关联对象的哪个属性
 
 
 # ── 上下文字段（槽位 2.3 完整版：生卡 context 的每一个键）──────────────────────
-# 读 4 个 scan 的 *_context 字典，归纳出键的来源只有 4 种形态——全部可声明：
-#   self_field   —— 取被扫对象自身字段（po_id / qty_ordered / expected_arrival）
-#   linked       —— 取关联对象属性（supplier_name / on_time_rate）= 老 EnrichSpec 的能力
-#   date_diff    —— 两个日期相减得天数（days_overdue = today - expected_arrival）
-#   id_strip     —— node_id 去前缀兜底（po_id 缺省时 = node_id.replace('po:','')）
-# 派生量里"days_overdue / days_until_due"是 date_diff；risk_score/signals_used 这类
-# 加权派生不在此列——它们随 recommendation 富化逻辑走 per-rule 注入函数，不进内核协议。
+# 读多个 scan 的 *_context 字典，归纳出键的来源只有 4 种形态——全部可声明：
+#   self_field   —— 取被扫对象自身字段
+#   linked       —— 取关联对象属性 = 老 EnrichSpec 的能力
+#   date_diff    —— 两个日期相减得天数（如剩余/超期天数 = 基准日 ∓ 某日期字段）
+#   id_strip     —— node_id 去前缀兜底（id 字段缺省时 = node_id 去掉前缀）
+# 派生的天数差是 date_diff；加权派生（如打分 / 命中信号列表）这类不在此列——
+# 它们随 recommendation 富化逻辑走 per-rule 注入函数，不进内核协议。
 _CTX_SELF_FIELD = "self_field"
 _CTX_LINKED = "linked"
 _CTX_DATE_DIFF = "date_diff"
@@ -140,11 +140,11 @@ class ContextFieldSpec:
 @dataclass
 class EmitSpec:
     """命中后生成什么决策卡。对应槽位 2.4。"""
-    proposal_id_tpl: str                 # 'PROP-PO-EXPEDITE-{po_id}'，{} 内为对象字段名
-    event_id_tpl: str                    # 'EVT-PO-OVERDUE-{po_id}'
-    category: str                        # po_expedite / po_at_risk / early_purchase / permission_expire
-    recommendation_path: str             # po_expedite / po_confirm_shipment / …
-    agent_role: str = ""                 # procurement / engineer / …（空=秘书）
+    proposal_id_tpl: str                 # 'PROP-<SCENE>-{id}'，{} 内为对象字段名
+    event_id_tpl: str                    # 'EVT-<SCENE>-{id}'
+    category: str                        # 卡分类标识（由声明给出，内核不认识具体值）
+    recommendation_path: str             # 推荐路径标识（由声明给出）
+    agent_role: str = ""                 # 主责角色标识（由声明给出，空=秘书）
 
 
 # ── 自愈（槽位 2.5：auto_dismiss）─────────────────────────────────────────────
@@ -172,10 +172,11 @@ class EventRule:
     heal: HealSpec
     # filter / conditions 复用 derived._eval_one_cond 的子句语法（list[dict]）
     filter: list[dict] = field(default_factory=list)      # 前置过滤（status==Placed 等）
-    conditions: list[dict] = field(default_factory=list)  # 附加条件（supplier.on_time_rate<0.9 等）
+    conditions: list[dict] = field(default_factory=list)  # 附加条件（关联对象属性阈值等）
     enrich: list[EnrichSpec] = field(default_factory=list)
     context_fields: list[ContextFieldSpec] = field(default_factory=list)  # 槽位 2.3 完整版
-    dedup_overlay_field: str = ""        # 对象上的处置态字段（expedite_status），==expedited 跳过
+    dedup_overlay_field: str = ""        # 对象上的处置态字段名（由声明给出），值 == dedup_overlay_value 时跳过
+    dedup_overlay_value: str = ""         # 处置态命中值（由声明给出）；内核只做相等比较，不认识具体业务值
     description: str = ""
 
     @classmethod
@@ -197,5 +198,6 @@ class EventRule:
             enrich=[EnrichSpec(**e) for e in d.get("enrich", [])],
             context_fields=[ContextFieldSpec(**c) for c in d.get("context_fields", [])],
             dedup_overlay_field=d.get("dedup_overlay_field", ""),
+            dedup_overlay_value=d.get("dedup_overlay_value", ""),
             description=d.get("description", ""),
         )

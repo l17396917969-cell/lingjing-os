@@ -28,7 +28,7 @@ def _eval_cond(cond: dict, node: dict, all_objects: dict | None = None) -> bool:
 
     扩展（po_at_risk / 901 共需，N=2）：
     - linked 取值：{linked_prefix, linked_id_field, linked_field} 先解析到关联对象属性，
-      再按 in/eq/neq/lt/le 比较。覆盖 supplier.on_time_rate<0.9 这类跨对象条件。
+      再按 in/eq/neq/lt/le 比较。覆盖关联对象属性阈值这类跨对象条件。
     - 数值比较：lt / le（库存、准时率）。
     """
     if "any" in cond:
@@ -201,9 +201,10 @@ def interpret_rule(
             continue
         data = node.get("data") or {}
 
-        # 处置态去重字段（overlay）：==expedited 跳过
+        # 处置态去重字段（overlay）：字段值 == 声明给的命中值则跳过。
+        # 内核只做相等比较，命中值由 rule.dedup_overlay_value 声明给出（不认识具体业务词）。
         if rule.dedup_overlay_field:
-            if str(data.get(rule.dedup_overlay_field, "")).strip() == "expedited":
+            if str(data.get(rule.dedup_overlay_field, "")).strip() == rule.dedup_overlay_value:
                 continue
 
         # 前置过滤

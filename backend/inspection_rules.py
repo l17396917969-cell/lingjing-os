@@ -38,6 +38,7 @@ PO_OVERDUE = EventRule.from_dict({
     "trigger": {"field": "data.expected_arrival", "operator": "lt_today"},
     "conditions": [{"field": "data.actual_arrival", "empty": True}],
     "dedup_overlay_field": "expedite_status",
+    "dedup_overlay_value": "expedited",
     "context_fields": [
         {"as_key": "po_id", "kind": "id_strip", "field": "po_id", "strip_prefix": "po:"},
         {"as_key": "po_reference", "kind": "self_field", "field": "reference", "fallback_key": "po_id"},
@@ -95,6 +96,7 @@ PO_AT_RISK = EventRule.from_dict({
         ]},
     ],
     "dedup_overlay_field": "expedite_status",
+    "dedup_overlay_value": "expedited",
     "context_fields": [
         {"as_key": "po_id", "kind": "id_strip", "field": "po_id", "strip_prefix": "po:"},
         {"as_key": "po_reference", "kind": "self_field", "field": "reference", "fallback_key": "po_id"},
