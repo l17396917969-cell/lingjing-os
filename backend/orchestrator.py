@@ -105,6 +105,14 @@ _PO_CONFIRM_STEPS: list[dict[str, object]] = [
 
 # 工作流注册表 — 按 proposal.category 索引
 # 接入真实业务后，每个 category 对应一套外部系统对接和状态机
+# 901 厂房权限到期续期流程(车间主任主责,权限快到期 → 确认续期需求 → 园区系统续期 → 闭环)
+_PERMISSION_RENEWAL_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",           "label": "权限续期提醒已发送",    "offset_seconds": 0},
+    {"key": "supervisor_acknowledged", "label": "监督员已确认续期需求",  "offset_seconds": 10},
+    {"key": "in_transit",              "label": "园区系统续期中",         "offset_seconds": 25},
+    {"key": "delivered",               "label": "权限已续期,提醒已闭环", "offset_seconds": 45},
+]
+
 _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
     "purchase_order":         _TRACKING_STEPS,
     "substitution_request":   _SUBSTITUTION_STEPS,
@@ -112,6 +120,7 @@ _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
     "process_revision":       _PROCESS_REVISION_STEPS,
     "po_expedite":            _PO_EXPEDITE_STEPS,
     "po_at_risk":             _PO_CONFIRM_STEPS,
+    "permission_expire":      _PERMISSION_RENEWAL_STEPS,
 }
 
 def _workflow_for(category: str | None) -> list[dict[str, object]]:
@@ -310,6 +319,9 @@ def _ensure_proposal(
     # 保留采购订单逾期风险上下文(PROP-PO-ATRISK 预测卡才有)
     if entry.get("po_at_risk_context"):
         normalized["po_at_risk_context"] = entry["po_at_risk_context"]
+    # 保留 901 厂房权限到期上下文(PROP-901-EXPIRE 才有)
+    if entry.get("permission_expire_context"):
+        normalized["permission_expire_context"] = entry["permission_expire_context"]
     # 保留 agentRole 标记（PROP-PROCESS 显式标 engineer）
     if entry.get("agentRole"):
         normalized["agentRole"] = entry["agentRole"]
@@ -2537,6 +2549,53 @@ def _scan_po_at_risk_proposals() -> int:
                 if p.get("status") == "pending_approval" and str(p.get("category")) == "po_at_risk"])
 
 
+def _scan_permission_expire_proposals() -> int:
+    """秘书巡检:901厂房权限将到期(阈值 7 天) → PROP-901-EXPIRE-{perm_id} 续期提醒 proposal。
+
+    镜像 _scan_po_overdue_proposals 的 dedup/heal/落盘 模式。
+    声明驱动:generate_permission_expire(inspection_rules)产出骨架+context+recommendation。
+    去重:同一权限 id 已 mock_executed/rejected/approved 不重生成。
+    自愈:权限已续期/已删除/已过滤 → auto_dismiss。
+    主责:workshop_supervisor（车间主任视角）。
+    """
+    try:
+        from data_helpers import _load_all_objects, reset_cache
+        reset_cache()
+        all_objects = _load_all_objects()
+    except Exception:
+        return 0
+
+    today = datetime.now(timezone.utc).date()
+    active_perm_ids: set = set()
+
+    from inspection_rules import generate_permission_expire
+    now_zulu = _to_zulu(datetime.now(timezone.utc))
+    generated = generate_permission_expire(all_objects, today, now_zulu)
+    for proposal_id, entry in generated.items():
+        perm_id = proposal_id.replace("PROP-901-EXPIRE-access_permission:", "", 1)
+        active_perm_ids.add(perm_id)
+        existing = _proposal_store.get(proposal_id)
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+            continue
+        _proposal_store[proposal_id] = entry
+
+    # auto_dismiss:已不在活跃集合里的 PROP-901-EXPIRE → 权限已续期/处理/不再满足条件
+    for pid, entry in list(_proposal_store.items()):
+        if not pid.startswith("PROP-901-EXPIRE-"):
+            continue
+        perm_id = pid.replace("PROP-901-EXPIRE-access_permission:", "", 1)
+        if perm_id in active_perm_ids:
+            continue
+        if entry.get("status") == "pending_approval":
+            entry["status"] = "auto_dismissed"
+            entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
+            entry["dismiss_reason"] = "权限已续期或已处理,到期预警自动消除"
+
+    _save_proposals()
+    return len([p for p in _proposal_store.values()
+                if p.get("status") == "pending_approval" and str(p.get("category")) == "permission_expire"])
+
+
 def _scan_no_supplier_substitution_proposals() -> int:
     """秘书巡检:无在册供应商的物料 → 自动生成 substitution_request proposal。
 
@@ -3486,6 +3545,11 @@ async def startup():
     # 预测卡(雷达):未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK-{po_id} 预警 proposal
     try:
         _scan_po_at_risk_proposals()
+    except Exception:
+        pass
+    # 901 厂房权限到期预警 → PROP-901-EXPIRE-{perm_id} proposal
+    try:
+        _scan_permission_expire_proposals()
     except Exception:
         pass
     for proposal_id in list(_proposal_store.keys()):

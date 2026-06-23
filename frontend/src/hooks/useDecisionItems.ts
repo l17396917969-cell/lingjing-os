@@ -93,6 +93,13 @@ export interface DecisionItemVM {
   poRiskScore: number | null;
   poLongLead: boolean | null;
   poLeadTimeDays: number | null;
+  // 901 厂房权限到期专属(EVT-901-EXPIRE,车间主任视角)
+  permissionPersonName: string | null;
+  permissionBuildingCode: string | null;
+  permissionExpireDate: string | null;
+  permissionRemainingDays: number | null;
+  permissionSupervisorName: string | null;
+  permissionAuthType: string | null;
 }
 
 type DecisionItemsState = 'loading' | 'empty' | 'ready' | 'error';
@@ -189,6 +196,12 @@ function adaptDecisionItem(raw: Record<string, unknown>, index: number): Decisio
     poRiskScore: typeof raw.poRiskScore === 'number' ? raw.poRiskScore : null,
     poLongLead: typeof raw.poLongLead === 'boolean' ? raw.poLongLead : null,
     poLeadTimeDays: typeof raw.poLeadTimeDays === 'number' ? raw.poLeadTimeDays : null,
+    permissionPersonName: typeof raw.permissionPersonName === 'string' && raw.permissionPersonName.trim() ? raw.permissionPersonName.trim() : null,
+    permissionBuildingCode: typeof raw.permissionBuildingCode === 'string' && raw.permissionBuildingCode.trim() ? raw.permissionBuildingCode.trim() : null,
+    permissionExpireDate: typeof raw.permissionExpireDate === 'string' && raw.permissionExpireDate.trim() ? raw.permissionExpireDate.trim() : null,
+    permissionRemainingDays: typeof raw.permissionRemainingDays === 'number' ? raw.permissionRemainingDays : null,
+    permissionSupervisorName: typeof raw.permissionSupervisorName === 'string' && raw.permissionSupervisorName.trim() ? raw.permissionSupervisorName.trim() : null,
+    permissionAuthType: typeof raw.permissionAuthType === 'string' && raw.permissionAuthType.trim() ? raw.permissionAuthType.trim() : null,
   };
 }
 

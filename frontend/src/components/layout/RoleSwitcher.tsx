@@ -1,12 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronDown, ShieldCheck, ShoppingBag, Cog } from 'lucide-react';
+import { ChevronDown, ShieldCheck, ShoppingBag, Cog, HardHat } from 'lucide-react';
 import { useRole, ROLE_PROFILES, type UserRole } from '@/context/RoleContext';
 
 const ROLE_ICONS: Record<UserRole, typeof ShieldCheck> = {
   admin: ShieldCheck,
   procurement: ShoppingBag,
   engineer: Cog,
+  workshop_supervisor: HardHat,
 };
 
 export default function RoleSwitcher() {

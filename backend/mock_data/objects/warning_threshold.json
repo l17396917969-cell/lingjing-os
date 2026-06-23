@@ -1,0 +1,10 @@
+[
+  {
+    "id": "warning_threshold:901",
+    "building_code": "901",
+    "threshold_value": 7,
+    "threshold_unit": "days",
+    "description": "901厂房权限到期前预警天数",
+    "domain": "facility"
+  }
+]

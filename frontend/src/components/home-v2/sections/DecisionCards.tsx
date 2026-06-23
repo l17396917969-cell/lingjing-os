@@ -91,6 +91,13 @@ function buildDeepQuery(item: DecisionItemVM): string {
     return `${item.poReference} 还没逾期但有到货风险，${sup}最近的发货和履约情况如何？该料有没有备选或安全库存可缓冲？`;
   }
 
+  // 901 厂房权限到期 → 查该人员的权限明细和续期影响
+  // proposalCategory 取自 recommendation.path = permission_renew
+  if (cat === 'permission_renew' && item.permissionPersonName) {
+    const building = item.permissionBuildingCode || '901';
+    return `${item.permissionPersonName} 进${building}厂房的通行权限即将到期，续期流程怎么走？如果不及时续期会影响哪些在产工单的到岗？`;
+  }
+
   // 通用：拿主物料深问（缺料 / 停产警示 / 完整性等）
   if (item.partName) {
     return `${item.partName} 这件物料的库存水位、供应商履约率和最近事件怎么样？`;
@@ -226,6 +233,10 @@ function DecisionCard({
         // 预测卡(雷达):临近天数 + 长周期料标记(诚实字段,不写延误天数)
         if (typeof item.poDaysUntilDue === 'number' && item.poDaysUntilDue >= 0) metas.push(`还有 ${item.poDaysUntilDue} 天到货`);
         if (item.poLongLead && item.poLeadTimeDays) metas.push(`计划交期 ${item.poLeadTimeDays} 天、缺了补不回来`);
+        // 901 厂房权限到期:剩余天数 + 监督员(车间主任视角)
+        if (typeof item.permissionRemainingDays === 'number' && item.permissionRemainingDays >= 0) metas.push(`权限剩 ${item.permissionRemainingDays} 天到期`);
+        if (item.permissionExpireDate) metas.push(`到期日 ${item.permissionExpireDate}`);
+        if (item.permissionSupervisorName) metas.push(`监督员 ${item.permissionSupervisorName}`);
         return (
           <div className="pj-hv3-card-impact-meta">
             {metas.length > 0 ? metas.map((m, i) => <span key={i}>{m}</span>) : <span className="pj-hv3-card-meta-empty">-</span>}

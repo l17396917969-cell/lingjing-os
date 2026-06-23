@@ -1,0 +1,67 @@
+[
+  {
+    "id": "access_permission:PERM-901-001",
+    "objuid": "access_permission:PERM-901-001",
+    "eid": "EMP-0312",
+    "name": "李明",
+    "end_date": "2026-06-25",
+    "type": "生产区通行",
+    "building_code": "901",
+    "state": "25",
+    "delete_flag": "0",
+    "del_authorize_state": "0",
+    "domain": "facility"
+  },
+  {
+    "id": "access_permission:PERM-901-002",
+    "objuid": "access_permission:PERM-901-002",
+    "eid": "EMP-0478",
+    "name": "陈浩",
+    "end_date": "2026-06-28",
+    "type": "生产区通行",
+    "building_code": "901",
+    "state": "25",
+    "delete_flag": "0",
+    "del_authorize_state": "0",
+    "domain": "facility"
+  },
+  {
+    "id": "access_permission:PERM-901-003",
+    "objuid": "access_permission:PERM-901-003",
+    "eid": "EMP-0551",
+    "name": "王磊",
+    "end_date": "2026-07-20",
+    "type": "生产区通行",
+    "building_code": "901",
+    "state": "25",
+    "delete_flag": "0",
+    "del_authorize_state": "0",
+    "domain": "facility"
+  },
+  {
+    "id": "access_permission:PERM-901-004",
+    "objuid": "access_permission:PERM-901-004",
+    "eid": "EMP-0623",
+    "name": "赵静",
+    "end_date": "2026-06-26",
+    "type": "生产区通行",
+    "building_code": "901",
+    "state": "10",
+    "delete_flag": "0",
+    "del_authorize_state": "0",
+    "domain": "facility"
+  },
+  {
+    "id": "access_permission:PERM-901-005",
+    "objuid": "access_permission:PERM-901-005",
+    "eid": "EMP-0189",
+    "name": "刘涛",
+    "end_date": "2026-06-24",
+    "type": "生产区通行",
+    "building_code": "901",
+    "state": "25",
+    "delete_flag": "0",
+    "del_authorize_state": "1",
+    "domain": "facility"
+  }
+]

@@ -1818,6 +1818,78 @@ def _build_po_at_risk_events(now: str) -> list:
     return events
 
 
+def _build_permission_expire_events(now: str) -> list:
+    """从 orchestrator 拉取活跃的 PROP-901-EXPIRE proposal，派生 EVT-901-EXPIRE 事件。
+
+    主责:workshop_supervisor（车间主任）。
+    通过 _is_decision_item 准入:affectedScope 含"生产"，businessImpactLevel=high，priority=P1。
+    """
+    events = []
+    try:
+        proposals = _get_proposals_cached()
+    except Exception:
+        return events
+
+    for p in proposals:
+        if not isinstance(p, dict):
+            continue
+        if p.get("category") != "permission_expire":
+            continue
+        if p.get("status") != "pending_approval":
+            continue
+        ctx = p.get("permission_expire_context") or {}
+        perm_id = ctx.get("permission_id") or ""
+        if not perm_id:
+            continue
+
+        ev_id = f"EVT-901-EXPIRE-{perm_id}"
+        person = ctx.get("person_name", "")
+        building = ctx.get("building_code", "901")
+        expire_date = ctx.get("expire_date", "")
+        remaining = ctx.get("remaining_days", 0)
+        supervisor = ctx.get("supervisor_name", "")
+        auth_type = ctx.get("auth_type", "生产区通行")
+
+        events.append({
+            "id": ev_id,
+            "eventId": ev_id,
+            "eventCode": ev_id,
+            "appId": "facility-access",
+            "appName": "厂房权限到期",
+            "title": f"{person} 进{building}厂房权限将到期",
+            "subtitle": f"{auth_type}，{expire_date} 到期（剩 {remaining} 天）",
+            "businessSummary": (
+                f"{person} 进{building}厂房{auth_type}将于 {expire_date} 到期（剩 {remaining} 天），"
+                f"需确认是否续期，如需续期请跳转智能园区系统办理"
+            ),
+            "priority": "P1",
+            "status": "pending",
+            "sourceSystem": "SmartPark",
+            "sourceObject": f"AccessPermission#{perm_id}",
+            "ontologyNode": "obj:AccessPermission",
+            "affectedEntity": person,
+            "affectedScope": f"生产区通行权限到期，{person} 将无法正常进入{building}厂房参与生产",
+            "impactSummary": f"{person} 权限剩 {remaining} 天，影响正常到岗",
+            "businessImpactLevel": "critical" if remaining <= 2 else "high",
+            "timestamp": now,
+            "createdAt": now,
+            "updatedAt": now,
+            "data": {
+                "name": person,
+                "permission_id": perm_id,
+                "person_name": person,
+                "building_code": building,
+                "expire_date": expire_date,
+                "remaining_days": remaining,
+                "auth_type": auth_type,
+                "supervisor_name": supervisor,
+                "is_permission_expire": True,
+                "source": "permission_expire_scan",
+            },
+        })
+    return events
+
+
 def _enrich_warn_events_with_proposals(events: list) -> None:
     """P1a:把有 PROP-EARLY-WARN-{partId} proposal 关联的 EVT-WARN-{id} 事件升级。
 
@@ -2211,6 +2283,16 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(po_at_risk_events)
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(po_at_risk_events)
         apps_summary["material-shortage"] = existing
+
+    # 7d. 901 厂房权限到期预警 EVT-901-EXPIRE:对接 orchestrator PROP-901-EXPIRE proposal
+    permission_expire_events = _build_permission_expire_events(now)
+    events.extend(permission_expire_events)
+    if permission_expire_events:
+        existing = apps_summary.get("facility-access", {})
+        existing["eventCount"] = existing.get("eventCount", 0) + len(permission_expire_events)
+        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(permission_expire_events)
+        existing["pendingCount"] = existing.get("pendingCount", 0) + len(permission_expire_events)
+        apps_summary["facility-access"] = existing
 
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
@@ -3513,6 +3595,7 @@ _APP_TO_AGENT: dict[str, tuple[str, str]] = {
     "supplier-mgmt": ("procurement", "采购助手"),
     "material-shortage": ("procurement", "采购助手"),
     "production-orders": ("planner", "排程助手"),
+    "facility-access": ("workshop_supervisor", "车间主任"),  # 901 厂房权限到期(EVT-901-EXPIRE)
     "bom-exception": ("engineer", "工程助手"),
     "process-route": ("engineer", "工程助手"),  # 工艺规程升级类(飞轮第二层 EVT-PROCESS)
 }
@@ -3523,6 +3606,7 @@ _AGENT_ROLES = {
     "engineer": {"agentRole": "engineer", "agentLabel": "工程助手"},
     "quality": {"agentRole": "quality", "agentLabel": "质量助手"},
     "sales": {"agentRole": "sales", "agentLabel": "销售助手"},
+    "workshop_supervisor": {"agentRole": "workshop_supervisor", "agentLabel": "车间主任"},
 }
 
 STATUS_TEXT_TEMPLATES = {
@@ -3990,6 +4074,16 @@ def _build_urgency(evt: dict) -> dict:
         else:
             return {"label": "履约偏弱,持续关注", "level": "medium"}
 
+    # 901 厂房权限到期预警:按剩余天数派生
+    if event_code.startswith("EVT-901-EXPIRE-"):
+        remaining = data.get("remaining_days", 99)
+        if remaining <= 2:
+            return {"label": "权限 2 天内到期,今日办理", "level": "critical"}
+        elif remaining <= 5:
+            return {"label": f"权限剩 {remaining} 天,本周内续期", "level": "high"}
+        else:
+            return {"label": f"权限剩 {remaining} 天,请尽快确认", "level": "medium"}
+
     # 兜底
     if impact == "critical" or priority == "P1":
         return {"label": "高优先级,尽快拍板", "level": "high"}
@@ -4018,6 +4112,8 @@ def _build_primary_action(evt: dict) -> dict:
         if str(evt.get("eventCode", "")).startswith("EVT-PO-ATRISK-"):
             return {"label": "确认发货状态", "type": "confirm"}
         return {"label": "查看详情", "type": "review"}
+    elif app_id == "facility-access":
+        return {"label": "确认续期", "type": "confirm"}
     return {"label": "查看详情", "type": "review"}
 
 
@@ -4087,6 +4183,22 @@ def _should_keep_decision_event(evt: dict, proposal_statuses_by_event: dict[str,
 def _build_decision_items(events: list, role: str = "procurement") -> DecisionItemsResponse:
     proposal_statuses_by_event = _fetch_proposal_statuses_by_event()
     proposal_recs_by_event = _fetch_proposal_recommendations_by_event()
+
+    # 角色归属过滤:每张卡按 appId → agentRole 归到某个角色,只在该角色视角露出。
+    # admin(全局视角)放行所有;其它 role 只看归属自己的卡。
+    # 现状回归保证:engineer 卡走独立 _build_engineer_decision_items(不进这里);
+    # 通用路径此前只有 procurement 系卡,加过滤后 procurement 视角不变,
+    # 新增的 facility-access(车间主任)/未来角色卡只在对应视角露出。
+    def _belongs_to_role(e: dict) -> bool:
+        if role == "admin":
+            return True
+        app_id = e.get("appId", "")
+        card_role = _APP_TO_AGENT.get(app_id, ("", ""))[0]
+        # 无明确归属的卡(兜底 planner 等)对所有非 admin 角色保持原可见性,避免误伤
+        if not card_role:
+            return True
+        return card_role == role
+
     # 严格准入:决策卡 = 系统已经准备好的"拍板入口"
     # 必要条件:有 proposalId(即 orchestrator 已生成 decision_package)
     # 没 proposalId 的事件 = 系统自己都没准备好,凭什么让用户拍板 → 不进决策区
@@ -4095,6 +4207,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         e for e in events
         if _is_decision_item(e)
         and not str(e.get("eventCode", e.get("id", ""))).startswith("EVT-PROCESS-")
+        and _belongs_to_role(e)
         and _should_keep_decision_event(e, proposal_statuses_by_event)
         and (proposal_recs_by_event.get(str(e.get("eventId", e.get("id", "")))) or {}).get("proposalId")
     ]
@@ -4160,6 +4273,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         is_warn_replenish = event_code.startswith("EVT-WARN-") and (data or {}).get("is_warn_replenish")
         is_po_overdue = event_code.startswith("EVT-PO-OVERDUE-")
         is_po_at_risk = event_code.startswith("EVT-PO-ATRISK-")
+        is_permission_expire = event_code.startswith("EVT-901-EXPIRE-")
 
         # 业务化 summary
         if is_early_event:
@@ -4189,6 +4303,11 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             # PO 逾期风险:订单维度,summary 只说"谁·风险"(临近天数归"关键数据"段)
             po_ref = data.get("po_reference", "")
             summary = f"{po_ref} 到货风险"
+        elif is_permission_expire:
+            # 901 厂房权限到期:人员维度,summary 只说"谁·什么"(剩余天数归"关键数据"段)
+            person = data.get("person_name", "")
+            building = data.get("building_code", "901")
+            summary = f"{person} 进{building}厂房权限将到期"
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4203,7 +4322,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # EVT-WARN-PROP 是物料维度逼近(还未真缺料),跳过 stop_warning(还没停工时间)
         # EVT-PO-OVERDUE 是订单维度,聚焦在 PO 履约不在工单停工,跳过避免语义错位
         stop_warning = None
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire:
             try:
                 prediction = _predict_part_delay_impact(part_name, days=7)
                 critical_mos = [
@@ -4237,7 +4356,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
 
         # 拍板必需依据:影响 N 张工单 + 最早交期(EVT-EARLY 走工单维度,不复用)
         impact_meta: dict = {}
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire:
             try:
                 from data_helpers import get_impact_chain
                 chain = get_impact_chain(part_name, max_orders=20)
@@ -4304,6 +4423,16 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             impact_meta["po_long_lead"] = data.get("long_lead", False)
             impact_meta["po_lead_time_days"] = data.get("lead_time_days", 0)
 
+        # EVT-901-EXPIRE 厂房权限到期上下文:人员 + 剩余天数 + 监督员
+        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]]
+        if is_permission_expire:
+            impact_meta["permission_person_name"] = data.get("person_name", "")
+            impact_meta["permission_building_code"] = data.get("building_code", "901")
+            impact_meta["permission_expire_date"] = data.get("expire_date", "")
+            impact_meta["permission_remaining_days"] = data.get("remaining_days", 0)
+            impact_meta["permission_supervisor_name"] = data.get("supervisor_name", "")
+            impact_meta["permission_auth_type"] = data.get("auth_type", "")
+
         item: dict = {
             "id": f"decision-{evt['id']}",
             "agentRole": agent_role,
@@ -4347,6 +4476,13 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             "poRiskScore": impact_meta.get("po_risk_score"),
             "poLongLead": impact_meta.get("po_long_lead"),
             "poLeadTimeDays": impact_meta.get("po_lead_time_days"),
+            # EVT-901-EXPIRE 厂房权限到期专属字段(车间主任视角)
+            "permissionPersonName": impact_meta.get("permission_person_name"),
+            "permissionBuildingCode": impact_meta.get("permission_building_code"),
+            "permissionExpireDate": impact_meta.get("permission_expire_date"),
+            "permissionRemainingDays": impact_meta.get("permission_remaining_days"),
+            "permissionSupervisorName": impact_meta.get("permission_supervisor_name"),
+            "permissionAuthType": impact_meta.get("permission_auth_type"),
         }
         if rec:
             item["recommendation"] = rec
@@ -4718,7 +4854,7 @@ def get_home_agent_summary(role: str = "procurement"):
     if role == "engineer":
         decision_resp = _build_engineer_decision_items()
     else:
-        decision_resp = _build_decision_items(events)
+        decision_resp = _build_decision_items(events, role)
     decision_items = decision_resp.items
     decision_count = len(decision_items)
     critical_count = sum(1 for i in decision_items if (i.get("urgency") or {}).get("level") == "critical")
