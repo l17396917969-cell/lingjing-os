@@ -16,6 +16,7 @@ import DigitalTwinPage from '@/pages/DigitalTwinPage';
 import AppCenterPage from '@/pages/AppCenterPage';
 import MaterialShortageWorkbenchPage from '@/pages/MaterialShortageWorkbenchPage';
 import SubstitutionReviewPage from '@/pages/SubstitutionReviewPage';
+import FacilityAccessWorkbenchPage from '@/pages/FacilityAccessWorkbenchPage';
 import IntentGraphExplorePage from '@/pages/IntentGraphExplorePage';
 import IntentImpactPredictPage from '@/pages/IntentImpactPredictPage';
 import IntentHistoryAttributionPage from '@/pages/IntentHistoryAttributionPage';
@@ -35,6 +36,7 @@ export default function App() {
               <Route path="/" element={<DesktopPage />} />
               <Route path="/workbench/material-shortage" element={<MaterialShortageWorkbenchPage />} />
               <Route path="/workbench/substitution-review" element={<SubstitutionReviewPage />} />
+              <Route path="/workbench/facility-access" element={<FacilityAccessWorkbenchPage />} />
               <Route path="/intent/graph" element={<IntentGraphExplorePage />} />
               <Route path="/intent/impact" element={<IntentImpactPredictPage />} />
               <Route path="/intent/history" element={<IntentHistoryAttributionPage />} />

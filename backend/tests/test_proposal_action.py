@@ -101,17 +101,8 @@ async def test_reject_message_generic():
     assert out["message"] == "已暂缓催单"
 
 
-@pytest.mark.xfail(
-    reason="901 permission_expire 当前掉进 else 分支吐采购文案，"
-           "任务书 P0.5 消费层抽象后应有专属续期文案；重构落地去掉 xfail",
-    strict=True,
-)
 async def test_permission_expire_has_dedicated_message():
-    """permission_expire 批准：应有 901 续期专属文案，而非采购兜底。
-
-    现状（else 分支）：message=='采购草案已确认，采购助手正在跟进补货'。
-    本断言要求专属文案 → 现在必失败（xfail），消费层抽象后转正。
-    """
+    """permission_expire 批准：有专属续期文案 + 安全助手标签（P0.5 消费层抽象后转正）。"""
     _seed("PROP-901", "permission_expire", {
         "agentRole": "workshop_supervisor",
         "permission_expire_context": {
@@ -122,4 +113,5 @@ async def test_permission_expire_has_dedicated_message():
     })
     out = await _act("PROP-901", "approve")
     assert "采购" not in out["message"], "901 不该吐采购文案"
-    assert out["receipt"]["agentLabel"] != "采购助手", "901 不该是采购助手"
+    assert out["receipt"]["agentLabel"] == "安全助手", "901 应是安全助手"
+    assert "李明" in out["message"], "应包含申请人姓名"

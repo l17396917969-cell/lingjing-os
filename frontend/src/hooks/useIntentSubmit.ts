@@ -106,7 +106,7 @@ interface UseIntentSubmitReturn {
   error: string | null;
   clear: () => void;
   // proposal actions
-  approveProposal: (id: string) => Promise<void>;
+  approveProposal: (id: string) => Promise<Record<string, unknown> | null>;
   rejectProposal: (id: string) => Promise<void>;
 }
 
@@ -271,16 +271,18 @@ export function useIntentSubmit(): UseIntentSubmitReturn {
     }));
   }, []);
 
-  const approveProposal = useCallback(async (id: string) => {
+  const approveProposal = useCallback(async (id: string): Promise<Record<string, unknown> | null> => {
     updateProposalStatus(id, 'approved');
     try {
-      await fetch(`${ORCHESTRATOR_URL}/orchestrator/proposals/action`, {
+      const resp = await fetch(`${ORCHESTRATOR_URL}/orchestrator/proposals/action`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ proposal_id: id, action: 'approve' }),
       });
       updateProposalStatus(id, 'mock_executed');
+      return await resp.json().catch(() => null);
     } catch { /* keep approved state */ }
+    return null;
   }, [updateProposalStatus]);
 
   const rejectProposal = useCallback(async (id: string) => {

@@ -1454,21 +1454,22 @@ async def proposal_action(req: ProposalActionRequest):
         })
         new_status = "rejected"
 
-    message = "采购草案已确认，采购助手正在跟进补货" if action == "approve" else "已否决该处理建议"
-    # 按 category 区分时间轴里 agent 的角色（接入真实业务后由 agent 注册表决定）
+    from category_meta import CATEGORY_META
     cat_now = _proposal_store[pid].get("category")
-    is_substitution = (cat_now == "substitution_request")
-    is_po_expedite = (cat_now == "po_expedite")
-    is_po_at_risk = (cat_now == "po_at_risk")
-    if is_substitution:
-        agent_label = "工艺助手"
+    entry_now = _proposal_store[pid]
+
+    # 纯文案类 category 走注册表，新场景线只加 category_meta.py 条目，此处零改动
+    _meta = CATEGORY_META.get(cat_now)
+    if _meta:
+        _ctx = entry_now.get(_meta["ctx_key"]) or {} if _meta["ctx_key"] else {}
+        agent_label = _meta["agent_label"]
         if action == "approve":
-            receipt_action = f"已提交工艺员审批 {_proposal_store[pid].get('partName', '物料')} 替代件申请"
-            message = "替代件申请已提交工艺员审批"
+            message = _meta["approve_message"](_ctx, entry_now)
+            receipt_action = _meta["approve_receipt"](_ctx, entry_now)
         else:
-            receipt_action = "已驳回该替代件申请"
-            message = "已驳回该替代件申请"
-    elif is_po_expedite:
+            message = _meta["reject_message"](_ctx, entry_now)
+            receipt_action = _meta["reject_receipt"](_ctx, entry_now)
+    elif cat_now == "po_expedite":
         agent_label = "采购助手"
         ctx = _proposal_store[pid].get("po_overdue_context") or {}
         po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
@@ -1491,7 +1492,7 @@ async def proposal_action(req: ProposalActionRequest):
         else:
             receipt_action = f"已暂缓催单 {po_ref}"
             message = "已暂缓催单"
-    elif is_po_at_risk:
+    elif cat_now == "po_at_risk":
         agent_label = "采购助手"
         ctx = _proposal_store[pid].get("po_at_risk_context") or {}
         po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
@@ -1500,7 +1501,7 @@ async def proposal_action(req: ProposalActionRequest):
             receipt_action = f"已向 {sup_name} 发确认函,跟进 {po_ref} 发货状态"
             message = f"已向 {sup_name} 确认 {po_ref} 发货状态"
             # 对象态写回:把该 PO 标成已确认,让雷达 scan 下轮 auto_dismiss 不再重复预警。
-            # 走 overlay(不改 mock_data 真相源)。接真 InvenTree 时改为调发货状态查询 API。
+            # 走 overlay(不改 mock_data 真相源)。接真 InvenTrue 时改为调发货状态查询 API。
             po_id = ctx.get("po_id")
             if po_id:
                 try:
@@ -3017,6 +3018,129 @@ def get_proposal(proposal_id: str):
 def list_receipts():
     """最新回执列表，供首页时间轴增量读取。"""
     return {"receipts": list(_approved_receipts[-20:])}
+
+
+# ── 实体生命周期看板（通用形态，901 厂房权限是首个实例）─────────────────────────
+# TODO(P1): 迁出到 backend/facility/board.py，与 proposal_store 一起拆。
+# 形态契约：一组同类实体，每个带生命周期状态 + 指标 + 进度 + 可执行动作。
+# 字段名通用（title/statusLevel/metrics/actions），业务名是"值"不是"字段名"——
+# 前端只遍历 metrics[].label/value、按 actions[].type 调 POST，零 category 判断。
+# N=2 才抽 <StatusBoard>，现在在 facility 页内聚渲染即可。
+_BOARD_STATUS_ORDER = {"urgent": 0, "warning": 1, "expired": 2, "normal": 3, "renewed": 4}
+_BOARD_URGENT_DAYS = 3  # ≤3 天=紧急（红），窗口内非紧急=预警（橙），与交互规范配色一致
+
+
+def _board_parse_date(s) -> "date | None":
+    try:
+        return datetime.strptime(str(s).strip(), "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+
+
+@app.get("/orchestrator/facility/access-board")
+def facility_access_board(building_code: str = "901"):
+    """厂房通行权限生命周期看板。
+
+    状态派生与巡检引擎同源：到期阈值读 warning_threshold.threshold_value（同一对象
+    同一字段），不在此另设 DEFAULT_THRESHOLD。处置态读 _proposal_store
+    （已确认续期 / 已暂缓），与决策卡/时间轴共用一份 proposal 真相。
+    """
+    from data_helpers import _load_all_objects, reset_cache
+    reset_cache()
+    all_objects = _load_all_objects()
+    today = datetime.now(timezone.utc).date()
+
+    # 阈值：与巡检引擎读同一对象同一字段，不另设常量
+    window_days = None
+    for oid, node in all_objects.items():
+        if oid.startswith("warning_threshold:"):
+            data = node.get("data") or {}
+            if str(data.get("building_code")) == building_code:
+                try:
+                    window_days = int(data.get("threshold_value"))
+                except (TypeError, ValueError):
+                    window_days = None
+                break
+
+    entities: list[dict] = []
+    total = urgent = expired = renewed = 0
+
+    for oid, node in all_objects.items():
+        if not oid.startswith("access_permission:"):
+            continue
+        data = node.get("data") or {}
+        if str(data.get("building_code")) != building_code:
+            continue
+        if str(data.get("delete_flag")) == "1":
+            continue
+        total += 1
+
+        proposal_id = f"PROP-{building_code}-EXPIRE-{oid}"
+        prop = _proposal_store.get(proposal_id) or {}
+        prop_status = prop.get("status")
+
+        end = _board_parse_date(data.get("end_date"))
+        start = _board_parse_date(data.get("start_date"))
+        remaining = (end - today).days if end else None
+
+        # statusLevel：处置态优先 → 已过期 → 窗口内紧急/预警 → 正常
+        if prop_status in ("mock_executed", "approved"):
+            level = "renewed"
+            renewed += 1
+        elif str(data.get("del_authorize_state")) == "1" or (remaining is not None and remaining < 0):
+            level = "expired"
+            expired += 1
+        elif window_days is not None and remaining is not None and remaining <= window_days:
+            level = "urgent" if remaining <= _BOARD_URGENT_DAYS else "warning"
+            urgent += 1  # 即将到期 = 窗口内（含紧急 + 预警）
+        else:
+            level = "normal"
+
+        # progress：有效期已用百分比（需 start_date）
+        progress = None
+        if start and end and end > start:
+            progress = max(0, min(100, round((today - start).days / (end - start).days * 100)))
+
+        metrics = [
+            {"label": "授权类型", "value": str(data.get("type") or "—")},
+            {"label": "到期日", "value": str(data.get("end_date") or "—")},
+        ]
+        if remaining is not None:
+            metrics.append({
+                "label": "剩余",
+                "value": f"{remaining} 天" if remaining >= 0 else f"已过期 {-remaining} 天",
+            })
+
+        # actions 声明式：仅"有待处置 proposal"才给动作，前端按 type 调 POST
+        actions: list[dict] = []
+        if prop_status == "pending_approval":
+            actions = [
+                {"type": "approve", "label": "确认续期"},
+                {"type": "reject", "label": "暂不续期"},
+            ]
+
+        entities.append({
+            "id": proposal_id,  # = proposal_id，前端 action POST 直接用
+            "title": str(data.get("name") or oid.replace("access_permission:", "", 1)),
+            "subtitle": " · ".join(p for p in [str(data.get("eid") or ""), f"{building_code} 厂房"] if p.strip()),
+            "statusLevel": level,
+            "metrics": metrics,
+            "progress": progress,
+            "actions": actions,
+        })
+
+    entities.sort(key=lambda e: (_BOARD_STATUS_ORDER.get(e["statusLevel"], 9), e["title"]))
+
+    return {
+        "summary": {
+            "total": total,
+            "urgent": urgent,
+            "expired": expired,
+            "renewed": renewed,
+            "windowDays": window_days,
+        },
+        "entities": entities,
+    }
 
 
 # ── 意图路由映射（LLM route → workbench scene） ───────────────────────────────

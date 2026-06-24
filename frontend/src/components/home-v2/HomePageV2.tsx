@@ -197,31 +197,22 @@ export default function HomePageV2() {
       const pending = sessionStorage.getItem('wb_pending_receipt');
       if (pending) {
         try {
-          const { partName, proposalId, timestamp, category } = JSON.parse(pending);
-          if (Date.now() - timestamp < 60_000) {
-            // 按 proposal category 决定 agent 角色（接入 SSO 后由后端推导）
-            const isSubstitution = category === 'substitution_request';
-            const agentRole = isSubstitution ? 'engineer' : 'procurement';
-            const agentLabel = isSubstitution ? '工艺助手' : '采购助手';
-            const actionText = isSubstitution
-              ? `正在跟进 ${partName} 替代件审批`
-              : `正在跟进 ${partName} 补货`;
-            const triggerText = isSubstitution
-              ? `你提交了 ${partName} 替代件审批申请`
-              : `你确认了 ${partName} 直采订单`;
+          const r = JSON.parse(pending);
+          if (Date.now() - r.timestamp < 60_000) {
+            // 文案来自后端 category_meta 注册表（response.receipt），前端不再本地拼 category→文案
             prepend({
-              id: `wb-approve-${proposalId}`,
-              time: new Date(timestamp).toISOString(),
-              agentRole,
-              agentLabel,
-              action: actionText,
-              trigger: triggerText,
+              id: `wb-approve-${r.proposalId}`,
+              time: new Date(r.timestamp).toISOString(),
+              agentRole: r.agentRole || 'procurement',
+              agentLabel: r.agentLabel || '助手',
+              action: r.action || r.message || '',
+              trigger: r.trigger || '',
               evidenceLabel: null,
               evidenceUrl: null,
               status: 'in_progress',
               source: 'system',
             });
-            setWbReceiptMsg(`${agentLabel}${isSubstitution ? '已收到 ' + partName + ' 替代件审批申请' : '正在跟进 ' + partName + ' 补货'}`);
+            setWbReceiptMsg(r.message || '');
             reloadDecision();
           }
         } catch { /* malformed */ }
@@ -344,38 +335,16 @@ export default function HomePageV2() {
     setWbPlanFilter('all');
   }, []);
 
-  // workbench 态：DraftPOCard 确认后 → receipt 4s → standby
-  const handleWbApproved = useCallback((partName: string, proposalId: string, category: string | null) => {
-    const isSubstitution = category === 'substitution_request';
-    const agentRole = isSubstitution ? 'engineer' : 'procurement';
-    const agentLabel = isSubstitution ? '工艺助手' : '采购助手';
-    const actionText = isSubstitution
-      ? `正在跟进 ${partName} 替代件审批`
-      : `正在跟进 ${partName} 补货`;
-    const triggerText = isSubstitution
-      ? `你提交了 ${partName} 替代件审批申请`
-      : `你确认了 ${partName} 直采订单`;
-    prepend({
-      id: `wb-approve-${proposalId}-${Date.now()}`,
-      time: new Date().toISOString(),
-      agentRole,
-      agentLabel,
-      action: actionText,
-      trigger: triggerText,
-      evidenceLabel: null,
-      evidenceUrl: null,
-      status: 'in_progress',
-      source: 'system',
-    });
-    setWbReceiptMsg(`${agentLabel}${isSubstitution ? '已收到 ' + partName + ' 替代件审批申请' : '正在跟进 ' + partName + ' 补货'}`);
+  // workbench 态：DraftPOCard 确认后只做 UI 状态流转；时间轴卡片由 sessionStorage 消费端
+  // 统一 prepend（读后端 category_meta 文案），避免本地二分文案 + 双重 prepend
+  const handleWbApproved = useCallback((_partName: string, _proposalId: string, _category: string | null) => {
     reloadDecision();
     reloadWorkbench();
-    // 4 秒后回 standby
     window.setTimeout(() => {
       clearIntent();
       setPhase('standby');
     }, 4000);
-  }, [prepend, reloadDecision, reloadWorkbench, clearIntent]);
+  }, [reloadDecision, reloadWorkbench, clearIntent]);
 
   const [submittingId, setSubmittingId] = useState<string | null>(null);
 
@@ -386,26 +355,29 @@ export default function HomePageV2() {
     // 有 proposalId：直接在首页提交 proposal，不跳转
     if (item.proposalId) {
       setSubmittingId(itemId);
-      const isSubstitution = item.proposalCategory === 'substitution_request';
-      const agentLabel = isSubstitution ? '工艺助手' : '采购助手';
       try {
         const ctrl = new AbortController();
         const tid = window.setTimeout(() => ctrl.abort(), 8000);
-        await fetch('/orchestrator/proposals/action', {
+        const resp = await fetch('/orchestrator/proposals/action', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ proposal_id: item.proposalId, action: 'approve' }),
           signal: ctrl.signal,
         });
         window.clearTimeout(tid);
-        const partName = item.partName || item.summary.split(' ')[0] || '该物料';
+        // 文案真相源在后端 category_meta 注册表，前端透传 response，不再本地拼 category→文案
+        const data = await resp.json().catch(() => ({}));
+        const receipt = (data && data.receipt) || {};
         sessionStorage.setItem('wb_pending_receipt', JSON.stringify({
-          partName,
           proposalId: item.proposalId,
           timestamp: Date.now(),
-          category: item.proposalCategory ?? 'purchase_order',
+          message: data.message ?? '',
+          agentLabel: receipt.agentLabel ?? '助手',
+          action: receipt.action ?? '',
+          trigger: receipt.trigger ?? '',
+          agentRole: item.agentRole ?? 'procurement',
         }));
-        setWbReceiptMsg(`${agentLabel}已收到申请，正在跟进${isSubstitution ? '替代件审批' : '补货'}`);
+        setWbReceiptMsg(data.message || '已收到申请，正在跟进');
         reloadDecision();
       } catch {
         setWbReceiptMsg(`提交失败，请重试`);
@@ -523,6 +495,15 @@ export default function HomePageV2() {
     // 工艺员替代审批 → 替代件审查页(targetPath 含 application_id)
     if (item?.targetPath) {
       navigate(item.targetPath);
+      return;
+    }
+    // 901 厂房门禁权限续期 → 门禁权限工作面
+    // proposalCategory 取自 recommendation.path = permission_renew(既定契约,非 category)
+    if (item?.proposalCategory === 'permission_renew') {
+      const params = new URLSearchParams();
+      if (item.proposalId) params.set('proposalId', item.proposalId);
+      if (item.permissionPersonName) params.set('personName', item.permissionPersonName);
+      navigate(`/workbench/facility-access?${params.toString()}`);
       return;
     }
     // 缺料决策卡 → 缺料工作面,自动选中该事件(MaterialShortageWorkbenchPage 已接 eventId 参数)
@@ -769,33 +750,24 @@ export default function HomePageV2() {
               onFollowUp={handleFollowUp}
               onClose={handleClose}
               onEnterWorkbench={handleEnterWorkbench}
-              onApprove={(id) => {
-                const proposal = result.actionProposals.find(p => p.id === id);
-                approveProposal(id);
-                const partName = proposal?.part_name || '该物料';
-                // 按 proposal category 决定 agent 角色（接入 SSO 后由后端推导）
-                const isSubstitution = proposal?.type === 'request_alternative_part';
-                const agentRole = isSubstitution ? 'engineer' : 'procurement';
-                const agentLabel = isSubstitution ? '工艺助手' : '采购助手';
-                const actionText = isSubstitution
-                  ? `正在跟进 ${partName} 替代件审批`
-                  : `正在跟进 ${partName} 补货`;
-                const triggerText = isSubstitution
-                  ? `你在结论卡提交了 ${partName} 替代件审批申请`
-                  : `你在结论卡确认了 ${partName} 直采订单`;
+              onApprove={async (id) => {
+                // 文案真相源在后端 category_meta 注册表，透传 response，不再本地拼 category→文案
+                const data = await approveProposal(id);
+                const receipt = (data?.receipt as Record<string, string>) || {};
+                const agentLabel = receipt.agentLabel || '采购助手';
                 prepend({
                   id: `cc-approve-${id}-${Date.now()}`,
                   time: new Date().toISOString(),
-                  agentRole,
+                  agentRole: agentLabel === '工艺助手' ? 'engineer' : 'procurement',
                   agentLabel,
-                  action: actionText,
-                  trigger: triggerText,
+                  action: receipt.action || (data?.message as string) || '',
+                  trigger: receipt.trigger || '',
                   evidenceLabel: null,
                   evidenceUrl: null,
                   status: 'in_progress',
                   source: 'system',
                 });
-                setWbReceiptMsg(`${agentLabel}${isSubstitution ? '已收到 ' + partName + ' 替代件审批申请' : '正在跟进 ' + partName + ' 补货'}`);
+                setWbReceiptMsg((data?.message as string) || '');
                 reloadDecision();
                 reloadWorkbench();
               }}

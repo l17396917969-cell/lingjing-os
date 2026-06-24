@@ -4912,11 +4912,14 @@ def _merge_orchestrator_receipts(items: list) -> list:
         category = str(receipt.get("category", "purchase_order")).strip() or "purchase_order"
         part_name = str(receipt.get("part_name", "该物料")).strip() or "该物料"
         tracking_step = str(receipt.get("tracking_step", "")).strip()
+        tracking_label = str(receipt.get("tracking_label", "")).strip()
         timestamp = str(receipt.get("timestamp", "")).strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         is_substitution = (category == "substitution_request")
-        agent_role = "engineer" if is_substitution else "procurement"
-        agent_label = "工艺助手" if is_substitution else "采购助手"
+        # agent 角色取自 category_meta 注册表（唯一真相源），未注册 category 回落采购助手
+        from category_meta import agent_role_for, agent_label_for
+        agent_role = agent_role_for(category)
+        agent_label = agent_label_for(category)
 
         action = None
         if is_substitution:
@@ -4937,6 +4940,14 @@ def _merge_orchestrator_receipts(items: list) -> list:
                     action = f"工艺助手：已驳回 {part_name} 替代件申请（{rejection_reason}）"
                 else:
                     action = f"工艺助手：已驳回 {part_name} 替代件申请"
+        elif category == "permission_expire":
+            # 901 厂房权限续期：文案用 receipt.tracking_label（来自 _PERMISSION_RENEWAL_STEPS，已自含完整语义）
+            if status == "mock_executed":
+                action = f"{agent_label}：{tracking_label or '权限续期提醒已发送'}"
+            elif status == "tracking_progress" and tracking_label:
+                action = f"{agent_label}：{tracking_label}"
+            elif status == "rejected":
+                action = f"{agent_label}：已暂缓该权限续期"
         elif status == "needs_redecision":
             # 驳回闭环：系统生成了一张重新决策卡推给采购员
             rejection_reason = receipt.get("rejection_reason") or ""
@@ -4965,12 +4976,21 @@ def _merge_orchestrator_receipts(items: list) -> list:
         # trigger 文案：去除内部 proposal_id，改为用户视角的业务表述
         if is_substitution:
             trigger_text = f"{part_name} 替代件审批进度"
+        elif category == "permission_expire":
+            trigger_text = "901 厂房权限续期进度"
         else:
             trigger_text = f"{part_name} 直采订单进度"
 
         # 阶段标签：用于前端按 event 分组时显示阶段链
         stage_label = None
-        if status == "mock_executed":
+        if category == "permission_expire":
+            stage_label = {
+                "mock_executed": "续期提醒",
+                "supervisor_acknowledged": "监督员确认",
+                "in_transit": "园区续期中",
+                "delivered": "续期闭环",
+            }.get(tracking_step) or ("续期提醒" if status == "mock_executed" else (tracking_step or "进行中"))
+        elif status == "mock_executed":
             stage_label = "申请提交" if is_substitution else "下单"
         elif status == "tracking_progress":
             stage_label = {
@@ -4994,10 +5014,14 @@ def _merge_orchestrator_receipts(items: list) -> list:
             "agentLabel": agent_label,
             "action": action,
             "trigger": trigger_text,
-            "evidenceLabel": "查看采购单" if not is_substitution else "查看替代件申请",
+            "evidenceLabel": (
+                "查看替代件申请" if is_substitution
+                else ("查看权限详情" if category == "permission_expire" else "查看采购单")
+            ),
             "evidenceUrl": (
                 f"/workbench/substitution-review?id={proposal_id}" if is_substitution
-                else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage")
+                else ("/workbench/facility-access" if category == "permission_expire"
+                      else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage"))
             ),
             "status": "done",
             "eventId": event_id or None,

@@ -207,7 +207,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
         body: JSON.stringify({ proposal_id: pid, action }),
       });
       if (resp.ok) {
-        const body = await resp.json() as { status?: string };
+        const body = await resp.json() as { status?: string; message?: string; receipt?: Record<string, string> };
         const newStatus: POStatus = normalizeStatus(body.status) !== 'pending_approval'
           ? normalizeStatus(body.status)
           : (action === 'approve' ? 'mock_executed' : 'rejected');
@@ -218,12 +218,16 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
         });
         await fetchProposalState(pid).catch(() => { /* fallback to optimistic status */ });
         if (action === 'approve') {
+          // 文案真相源在后端 category_meta 注册表，透传 response，不再本地拼 category→文案
+          const receipt = body.receipt || {};
           sessionStorage.setItem('wb_pending_receipt', JSON.stringify({
-            partName: po.part_name,
             proposalId: pid,
             timestamp: Date.now(),
-            // category 通过 sessionStorage 传给首页时间轴，让其按 agent 角色正确渲染
-            category: po.category ?? null,
+            message: body.message ?? '',
+            agentLabel: receipt.agentLabel ?? '采购助手',
+            action: receipt.action ?? '',
+            trigger: receipt.trigger ?? '',
+            agentRole: receipt.agentLabel === '工艺助手' ? 'engineer' : 'procurement',
           }));
           onApproved?.(po.part_name, pid, po.category ?? null);
         }
