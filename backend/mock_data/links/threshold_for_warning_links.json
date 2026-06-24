@@ -1,0 +1,4 @@
+[
+  {"source": "warning_threshold:901", "target": "warning_detail:WD-901-001", "link_type": "threshold_for_warning"},
+  {"source": "warning_threshold:901", "target": "warning_detail:WD-901-002", "link_type": "threshold_for_warning"}
+]

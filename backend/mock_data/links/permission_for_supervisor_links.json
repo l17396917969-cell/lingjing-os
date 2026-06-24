@@ -1,0 +1,7 @@
+[
+  {"source": "access_permission:PERM-901-001", "target": "workshop_supervisor:901", "link_type": "permission_for_supervisor"},
+  {"source": "access_permission:PERM-901-002", "target": "workshop_supervisor:901", "link_type": "permission_for_supervisor"},
+  {"source": "access_permission:PERM-901-003", "target": "workshop_supervisor:901", "link_type": "permission_for_supervisor"},
+  {"source": "access_permission:PERM-901-004", "target": "workshop_supervisor:901", "link_type": "permission_for_supervisor"},
+  {"source": "access_permission:PERM-901-005", "target": "workshop_supervisor:901", "link_type": "permission_for_supervisor"}
+]

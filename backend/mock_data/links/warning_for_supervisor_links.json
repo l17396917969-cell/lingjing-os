@@ -1,0 +1,4 @@
+[
+  {"source": "warning_detail:WD-901-001", "target": "workshop_supervisor:901", "link_type": "warning_for_supervisor"},
+  {"source": "warning_detail:WD-901-002", "target": "workshop_supervisor:901", "link_type": "warning_for_supervisor"}
+]

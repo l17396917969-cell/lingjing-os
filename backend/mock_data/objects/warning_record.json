@@ -1,0 +1,17 @@
+[
+  {
+    "id": "warning_record:WR-901-20260623",
+    "warning_id": "warning_record:WR-901-20260623",
+    "warning_type": "PERMISSION_EXPIRE",
+    "building_code": "901",
+    "trigger_time": "2026-06-23T00:00:00Z",
+    "expire_date_range": "2026-06-24 ~ 2026-06-28",
+    "affected_count": 2,
+    "notify_status": "sent",
+    "notify_time": "2026-06-23T00:05:00Z",
+    "process_status": "open",
+    "created_at": "2026-06-23T00:00:00Z",
+    "updated_at": "2026-06-23T00:05:00Z",
+    "domain": "facility"
+  }
+]

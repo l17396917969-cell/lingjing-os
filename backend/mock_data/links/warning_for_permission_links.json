@@ -1,0 +1,4 @@
+[
+  {"source": "warning_detail:WD-901-001", "target": "access_permission:PERM-901-001", "link_type": "warning_for_permission"},
+  {"source": "warning_detail:WD-901-002", "target": "access_permission:PERM-901-002", "link_type": "warning_for_permission"}
+]

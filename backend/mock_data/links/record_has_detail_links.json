@@ -1,0 +1,4 @@
+[
+  {"source": "warning_record:WR-901-20260623", "target": "warning_detail:WD-901-001", "link_type": "record_has_detail"},
+  {"source": "warning_record:WR-901-20260623", "target": "warning_detail:WD-901-002", "link_type": "record_has_detail"}
+]

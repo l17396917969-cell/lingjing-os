@@ -1,7 +1,8 @@
 {
-  "_schema_version": "1.4",
+  "_schema_version": "1.5",
   "_design_principle": "Palantir Foundry Ontology compatible. 13-concept coverage: ObjectType / InterfaceType / PropertyType / SharedPropertyType / Derived / LinkType / Link / Object / ObjectSet / OntologyQuery / ActionType / Function / Permission. Single Source of Truth for all views (graph, cards, timeline, decision_chain).",
   "_changelog": [
+    "v1.5 (2026-06-23): 补 901 事件3 本体契约 — +5 ObjectType（access_permission/warning_record/warning_detail/workshop_supervisor/warning_threshold）+5 LinkType；字段按真实 api_name 命名，field_meta 带 physical_column 锚定 MySQL 列名（接 Neo4j/MySQL 零翻译）；warning_detail 为图谱枢纽，修复 901 节点孤岛。现有实例 key 不改名（option A 纯增量，不碰决策卡链路）",
     "v1.4 (2026-06-12): 新增 PurchaseOrder ObjectType + ORDERED/PLACED_WITH LinkType；为决策卡 EVT-PO-OVERDUE 与缺料工作面在途 PO 状态段提供真相源",
     "v1.3 (2026-06-09): 对齐 Palantir kinetic 层 — 新增 _action_types（4 个核心 ActionType + mcp_tool_name 真实工具名 + preconditions + permission_scope 预留）；为 /cosmos 节点详情抽屉提供 available_actions 数据源",
     "v1.2 (2026-06-09): 新增 Equipment ObjectType / IAsset InterfaceType / risk_tier+lifecycle_status SPT / OPERATED_ON LinkType；现有 7 条 LinkType 全部补 cardinality；为本体图谱页（/cosmos）做底座扩充",
@@ -521,6 +522,537 @@
       "optional_fields": [],
       "field_meta": {},
       "domain": "default"
+    },
+    "access_permission": {
+      "id_prefix": "access_permission:",
+      "primary_key": "permission_id",
+      "display_name": "厂房权限记录",
+      "description": "申请进入901厂房的人员权限记录，数据中心同步只读，权限到期触发预警",
+      "implements": [],
+      "_rid": "ri.obj.access_permission",
+      "source_system": "default_db/IEEM_CONTR_AUTHORITY_APPLY901",
+      "required_fields": [
+        "permission_id",
+        "personnel_name",
+        "personnel_eid",
+        "expire_date",
+        "apply_state"
+      ],
+      "optional_fields": [
+        "permission_type",
+        "delete_flag",
+        "del_authorize_state",
+        "del_authorize_date",
+        "manager_dept_uid",
+        "secret_dept_uid",
+        "id_number",
+        "logistics_gate",
+        "note",
+        "create_user",
+        "create_date"
+      ],
+      "field_meta": {
+        "permission_id": {
+          "display_name": "权限ID",
+          "data_type": "DT_STRING",
+          "description": "唯一标识（主键），对应源头表 objuid 字段",
+          "physical_column": "objuid"
+        },
+        "personnel_name": {
+          "display_name": "申请权限人姓名",
+          "data_type": "DT_STRING",
+          "description": "申请进入901厂房的人员姓名（敏感 SHOW_LAST_4）",
+          "physical_column": "name"
+        },
+        "personnel_eid": {
+          "display_name": "申请权限人胸卡号",
+          "data_type": "DT_STRING",
+          "description": "申请权限人的员工胸卡号/工号",
+          "physical_column": "eid"
+        },
+        "expire_date": {
+          "display_name": "权限到期日期",
+          "data_type": "DT_DATETIME",
+          "description": "权限的有效截止日期",
+          "physical_column": "end_date"
+        },
+        "apply_state": {
+          "display_name": "审批状态",
+          "data_type": "DT_STRING",
+          "description": "0待提交/5单位/10涉足/13项目办/15保密办/20保卫室备案/25完成",
+          "physical_column": "state"
+        },
+        "permission_type": {
+          "display_name": "申请类型",
+          "data_type": "DT_STRING",
+          "description": "申请类型",
+          "physical_column": "type"
+        },
+        "delete_flag": {
+          "display_name": "删除状态",
+          "data_type": "DT_STRING",
+          "description": "删除状态",
+          "physical_column": "delete_flag"
+        },
+        "del_authorize_state": {
+          "display_name": "到期删除状态",
+          "data_type": "DT_STRING",
+          "description": "权限到期后是否已自动删除",
+          "physical_column": "del_authorize_state"
+        },
+        "del_authorize_date": {
+          "display_name": "到期删除时间",
+          "data_type": "DT_DATETIME",
+          "description": "权限到期后自动删除的时间",
+          "physical_column": "del_authorize_date"
+        },
+        "manager_dept_uid": {
+          "display_name": "责任部门",
+          "data_type": "DT_STRING",
+          "description": "责任部门标识（关联车间主管的 key，permission_for_supervisor 边靠它匹配）",
+          "physical_column": "manager_dept_uid"
+        },
+        "secret_dept_uid": {
+          "display_name": "涉足审批部门",
+          "data_type": "DT_STRING",
+          "description": "涉足审批部门标识",
+          "physical_column": "secret_dept_uid"
+        },
+        "id_number": {
+          "display_name": "身份证号",
+          "data_type": "DT_STRING",
+          "description": "申请权限人身份证号（RESTRICTED 脱敏）",
+          "physical_column": "id_number"
+        },
+        "logistics_gate": {
+          "display_name": "是否含物流门权限",
+          "data_type": "DT_BOOLEAN",
+          "description": "该权限是否同时包含物流门通行权限",
+          "physical_column": "wuliu"
+        },
+        "note": {
+          "display_name": "必要说明",
+          "data_type": "DT_STRING",
+          "description": "权限申请的必要说明/备注",
+          "physical_column": "note"
+        },
+        "create_user": {
+          "display_name": "创建人",
+          "data_type": "DT_STRING",
+          "description": "创建人",
+          "physical_column": "create_user"
+        },
+        "create_date": {
+          "display_name": "创建时间",
+          "data_type": "DT_DATETIME",
+          "description": "创建时间",
+          "physical_column": "create_date"
+        }
+      },
+      "domain": "facility",
+      "fill_color": "#7c3aed",
+      "file": "objects/access_permission.json"
+    },
+    "warning_record": {
+      "id_prefix": "warning_record:",
+      "primary_key": "warning_id",
+      "display_name": "预警记录",
+      "description": "901厂房权限到期预警的批次主记录，一次预警涵盖多条到期明细",
+      "implements": [],
+      "_rid": "ri.obj.warning_record",
+      "source_system": "default_db/evt_warning_record",
+      "required_fields": [
+        "warning_id",
+        "warning_type",
+        "building_code",
+        "trigger_time",
+        "created_at"
+      ],
+      "optional_fields": [
+        "expire_date_range",
+        "affected_count",
+        "notify_status",
+        "notify_time",
+        "process_status",
+        "updated_at"
+      ],
+      "field_meta": {
+        "warning_id": {
+          "display_name": "预警记录ID",
+          "data_type": "DT_STRING",
+          "description": "预警记录的唯一标识（主键）",
+          "physical_column": "warning_id"
+        },
+        "warning_type": {
+          "display_name": "预警类型",
+          "data_type": "DT_STRING",
+          "description": "预警类型标识",
+          "physical_column": "warning_type"
+        },
+        "building_code": {
+          "display_name": "厂房编号",
+          "data_type": "DT_STRING",
+          "description": "预警关联的厂房编号",
+          "physical_column": "building_code"
+        },
+        "trigger_time": {
+          "display_name": "触发时间",
+          "data_type": "DT_DATETIME",
+          "description": "预警触发时间",
+          "physical_column": "trigger_time"
+        },
+        "expire_date_range": {
+          "display_name": "到期日期范围",
+          "data_type": "DT_STRING",
+          "description": "本次预警覆盖的到期日期范围",
+          "physical_column": "expire_date_range"
+        },
+        "affected_count": {
+          "display_name": "涉及人员数量",
+          "data_type": "DT_INTEGER",
+          "description": "本次预警涉及的人员数量",
+          "physical_column": "affected_count"
+        },
+        "notify_status": {
+          "display_name": "通知状态",
+          "data_type": "DT_STRING",
+          "description": "通知发送状态：pending/sent/failed",
+          "physical_column": "notify_status"
+        },
+        "notify_time": {
+          "display_name": "通知时间",
+          "data_type": "DT_DATETIME",
+          "description": "通知发送时间",
+          "physical_column": "notify_time"
+        },
+        "process_status": {
+          "display_name": "处理状态",
+          "data_type": "DT_STRING",
+          "description": "预警整体处理状态：open/closed",
+          "physical_column": "process_status"
+        },
+        "created_at": {
+          "display_name": "创建时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录创建时间",
+          "physical_column": "created_at"
+        },
+        "updated_at": {
+          "display_name": "更新时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录更新时间",
+          "physical_column": "updated_at"
+        }
+      },
+      "domain": "facility",
+      "fill_color": "#a855f7",
+      "file": "objects/warning_record.json"
+    },
+    "warning_detail": {
+      "id_prefix": "warning_detail:",
+      "primary_key": "detail_id",
+      "display_name": "预警明细",
+      "description": "单条到期权限的预警明细，图谱枢纽（5 条关系中 4 条连它），承载主管续期判断闭环",
+      "implements": [],
+      "_rid": "ri.obj.warning_detail",
+      "source_system": "default_db/evt_warning_record_detail",
+      "required_fields": [
+        "detail_id",
+        "warning_id",
+        "permission_id",
+        "threshold_id",
+        "eid",
+        "person_name",
+        "auth_expire_date"
+      ],
+      "optional_fields": [
+        "auth_objuid",
+        "dept_name",
+        "auth_type",
+        "remaining_days",
+        "renewal_needed",
+        "renewal_status",
+        "handler",
+        "handler_comment",
+        "handled_at",
+        "created_at"
+      ],
+      "field_meta": {
+        "detail_id": {
+          "display_name": "明细记录ID",
+          "data_type": "DT_STRING",
+          "description": "预警明细的唯一标识（主键）",
+          "physical_column": "detail_id"
+        },
+        "warning_id": {
+          "display_name": "关联预警记录ID",
+          "data_type": "DT_STRING",
+          "description": "关联预警主记录ID（FK → warning_record）",
+          "physical_column": "warning_id"
+        },
+        "permission_id": {
+          "display_name": "关联权限记录ID",
+          "data_type": "DT_STRING",
+          "description": "关联的厂房权限记录ID（FK → access_permission）",
+          "physical_column": "auth_objuid"
+        },
+        "threshold_id": {
+          "display_name": "关联阈值ID",
+          "data_type": "DT_STRING",
+          "description": "关联的预警阈值ID（FK → warning_threshold）",
+          "physical_column": "threshold_id"
+        },
+        "auth_objuid": {
+          "display_name": "源权限记录标识",
+          "data_type": "DT_STRING",
+          "description": "源权限记录唯一标识（对应源头 objuid）",
+          "physical_column": "auth_objuid"
+        },
+        "eid": {
+          "display_name": "人员胸卡号",
+          "data_type": "DT_STRING",
+          "description": "到期人员工号/胸卡号（冗余）",
+          "physical_column": "eid"
+        },
+        "person_name": {
+          "display_name": "人员姓名",
+          "data_type": "DT_STRING",
+          "description": "到期人员姓名（冗余）",
+          "physical_column": "person_name"
+        },
+        "dept_name": {
+          "display_name": "部门名称",
+          "data_type": "DT_STRING",
+          "description": "到期人员所属部门（冗余）",
+          "physical_column": "dept_name"
+        },
+        "auth_expire_date": {
+          "display_name": "权限到期日期",
+          "data_type": "DT_DATETIME",
+          "description": "权限到期日期（冗余）",
+          "physical_column": "auth_expire_date"
+        },
+        "auth_type": {
+          "display_name": "权限类型",
+          "data_type": "DT_STRING",
+          "description": "权限类型：新增/续期（冗余）",
+          "physical_column": "auth_type"
+        },
+        "remaining_days": {
+          "display_name": "剩余天数",
+          "data_type": "DT_INTEGER",
+          "description": "权限到期剩余天数",
+          "physical_column": "remaining_days"
+        },
+        "renewal_needed": {
+          "display_name": "是否需要续期",
+          "data_type": "DT_BOOLEAN",
+          "description": "车间主管判断：1需要/0不需要/null未判断（闭环关键）",
+          "physical_column": "renewal_needed"
+        },
+        "renewal_status": {
+          "display_name": "续期状态",
+          "data_type": "DT_STRING",
+          "description": "续期执行状态：pending/renewed/null未办理（闭环关键）",
+          "physical_column": "renewal_status"
+        },
+        "handler": {
+          "display_name": "处理人",
+          "data_type": "DT_STRING",
+          "description": "处理人（车间主管姓名）",
+          "physical_column": "handler"
+        },
+        "handler_comment": {
+          "display_name": "处理备注",
+          "data_type": "DT_STRING",
+          "description": "处理意见/备注",
+          "physical_column": "handler_comment"
+        },
+        "handled_at": {
+          "display_name": "处理时间",
+          "data_type": "DT_DATETIME",
+          "description": "主管处理时间",
+          "physical_column": "handled_at"
+        },
+        "created_at": {
+          "display_name": "创建时间",
+          "data_type": "DT_DATETIME",
+          "description": "明细记录创建时间",
+          "physical_column": "created_at"
+        }
+      },
+      "domain": "facility",
+      "fill_color": "#c026d3",
+      "file": "objects/warning_detail.json"
+    },
+    "workshop_supervisor": {
+      "id_prefix": "workshop_supervisor:",
+      "primary_key": "ws_id",
+      "display_name": "车间主管",
+      "description": "车间与车间主管对应关系，预警通知与续期处置的责任人来源",
+      "implements": [],
+      "_rid": "ri.obj.workshop_supervisor",
+      "source_system": "default_db/evt_workshop_supervisor",
+      "required_fields": [
+        "ws_id",
+        "building_code",
+        "workshop_code",
+        "workshop_name",
+        "supervisor_eid"
+      ],
+      "optional_fields": [
+        "role_type",
+        "supervisor_name",
+        "supervisor_phone",
+        "ws_is_active",
+        "remark",
+        "created_at",
+        "updated_at"
+      ],
+      "field_meta": {
+        "ws_id": {
+          "display_name": "记录ID",
+          "data_type": "DT_STRING",
+          "description": "记录的唯一标识（主键）",
+          "physical_column": "id"
+        },
+        "building_code": {
+          "display_name": "厂房编号",
+          "data_type": "DT_STRING",
+          "description": "厂房编号（如901）",
+          "physical_column": "building_code"
+        },
+        "workshop_code": {
+          "display_name": "车间编码",
+          "data_type": "DT_STRING",
+          "description": "车间唯一编码标识",
+          "physical_column": "workshop_code"
+        },
+        "workshop_name": {
+          "display_name": "车间名称",
+          "data_type": "DT_STRING",
+          "description": "车间中文名称（如装配车间）",
+          "physical_column": "workshop_name"
+        },
+        "role_type": {
+          "display_name": "通知角色",
+          "data_type": "DT_STRING",
+          "description": "通知角色类型（固定值车间主管）",
+          "physical_column": "role_type"
+        },
+        "supervisor_eid": {
+          "display_name": "主管工号",
+          "data_type": "DT_STRING",
+          "description": "车间主管的员工工号/胸卡号",
+          "physical_column": "supervisor_eid"
+        },
+        "supervisor_name": {
+          "display_name": "主管姓名",
+          "data_type": "DT_STRING",
+          "description": "车间主管的中文姓名（人工补录，SHOW_LAST_4）",
+          "physical_column": "supervisor_name"
+        },
+        "supervisor_phone": {
+          "display_name": "主管手机号",
+          "data_type": "DT_STRING",
+          "description": "车间主管的手机号码（人工补录，MASK_PHONE）",
+          "physical_column": "supervisor_phone"
+        },
+        "ws_is_active": {
+          "display_name": "是否启用",
+          "data_type": "DT_BOOLEAN",
+          "description": "该对应关系是否启用",
+          "physical_column": "is_active"
+        },
+        "remark": {
+          "display_name": "备注",
+          "data_type": "DT_STRING",
+          "description": "备注信息",
+          "physical_column": "remark"
+        },
+        "created_at": {
+          "display_name": "创建时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录创建时间",
+          "physical_column": "created_at"
+        },
+        "updated_at": {
+          "display_name": "更新时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录更新时间",
+          "physical_column": "updated_at"
+        }
+      },
+      "domain": "facility",
+      "fill_color": "#9333ea",
+      "file": "objects/workshop_supervisor.json"
+    },
+    "warning_threshold": {
+      "id_prefix": "warning_threshold:",
+      "primary_key": "threshold_id",
+      "display_name": "预警阈值",
+      "description": "901厂房权限到期预警的阈值配置（如提前7天预警）",
+      "implements": [],
+      "_rid": "ri.obj.warning_threshold",
+      "source_system": "default_db/evt_warning_threshold",
+      "required_fields": [
+        "threshold_id",
+        "threshold_name"
+      ],
+      "optional_fields": [
+        "threshold_type",
+        "threshold_value",
+        "wt_is_enabled",
+        "wt_created_at",
+        "wt_updated_at"
+      ],
+      "field_meta": {
+        "threshold_id": {
+          "display_name": "阈值ID",
+          "data_type": "DT_STRING",
+          "description": "阈值配置的唯一标识（主键）",
+          "physical_column": "threshold_id"
+        },
+        "threshold_name": {
+          "display_name": "阈值名称",
+          "data_type": "DT_STRING",
+          "description": "阈值配置的名称",
+          "physical_column": "threshold_name"
+        },
+        "threshold_type": {
+          "display_name": "阈值类型",
+          "data_type": "DT_STRING",
+          "description": "阈值类型（如 PERMISSION_DAYS = 预警提前天数）",
+          "physical_column": "threshold_type"
+        },
+        "threshold_value": {
+          "display_name": "阈值数值",
+          "data_type": "DT_INTEGER",
+          "description": "阈值数值（如7表示提前7天预警）",
+          "physical_column": "threshold_value"
+        },
+        "wt_is_enabled": {
+          "display_name": "是否启用",
+          "data_type": "DT_BOOLEAN",
+          "description": "该阈值配置是否启用",
+          "physical_column": "is_enabled"
+        },
+        "wt_created_at": {
+          "display_name": "创建时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录创建时间",
+          "physical_column": "created_at"
+        },
+        "wt_updated_at": {
+          "display_name": "更新时间",
+          "data_type": "DT_DATETIME",
+          "description": "记录更新时间",
+          "physical_column": "updated_at"
+        }
+      },
+      "domain": "facility",
+      "fill_color": "#d946ef",
+      "file": "objects/warning_threshold.json"
     }
   },
   "_interface_types": {
@@ -700,6 +1232,61 @@
         "qty_received"
       ],
       "file": "links/po_part_links.json"
+    },
+    "warning_for_permission": {
+      "source_type": "warning_detail",
+      "target_type": "access_permission",
+      "display_name": "预警关联权限",
+      "cardinality": "one_to_many",
+      "directionality": "directed",
+      "semantic": "预警明细关联到对应的厂房权限记录",
+      "_rid": "ri.link.warning_for_permission",
+      "read_asset_path": "default_db/rel_warning_for_permission",
+      "file": "links/warning_for_permission_links.json"
+    },
+    "warning_for_supervisor": {
+      "source_type": "warning_detail",
+      "target_type": "workshop_supervisor",
+      "display_name": "预警通知主管",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "预警明细通知到对应车间主管",
+      "_rid": "ri.link.warning_for_supervisor",
+      "read_asset_path": "default_db/rel_warning_for_supervisor",
+      "file": "links/warning_for_supervisor_links.json"
+    },
+    "permission_for_supervisor": {
+      "source_type": "access_permission",
+      "target_type": "workshop_supervisor",
+      "display_name": "权限归属主管",
+      "cardinality": "many_to_many",
+      "directionality": "directed",
+      "semantic": "厂房权限记录归属对应车间主管管辖（按 manager_dept_uid 匹配）",
+      "_rid": "ri.link.permission_for_supervisor",
+      "read_asset_path": "default_db/rel_permission_for_supervisor",
+      "file": "links/permission_for_supervisor_links.json"
+    },
+    "threshold_for_warning": {
+      "source_type": "warning_threshold",
+      "target_type": "warning_detail",
+      "display_name": "阈值触发预警",
+      "cardinality": "one_to_many",
+      "directionality": "directed",
+      "semantic": "预警阈值触发对应的预警明细",
+      "_rid": "ri.link.threshold_for_warning",
+      "read_asset_path": "default_db/rel_threshold_for_warning",
+      "file": "links/threshold_for_warning_links.json"
+    },
+    "record_has_detail": {
+      "source_type": "warning_record",
+      "target_type": "warning_detail",
+      "display_name": "预警含明细",
+      "cardinality": "one_to_many",
+      "directionality": "directed",
+      "semantic": "预警记录批次包含多条预警明细",
+      "_rid": "ri.link.record_has_detail",
+      "read_asset_path": "default_db/rel_record_has_detail",
+      "file": "links/record_has_detail_links.json"
     }
   },
   "_data_targets": {
