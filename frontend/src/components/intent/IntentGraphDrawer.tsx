@@ -62,12 +62,16 @@ export default function IntentGraphDrawer({ highlightedNodeIds }: IntentGraphDra
         aria-expanded={open}
         title={open ? '收起图谱' : '展开图谱'}
       >
-        {open ? <ChevronRight size={14} /> : <ChevronLeft size={14} />}
-        <Network size={14} />
-        {!open ? <span className="pj-iansr-graph-handle-label">图谱</span> : null}
-        {!open && matchedHighlights.length > 0 ? (
-          <span className="pj-iansr-graph-handle-badge">{matchedHighlights.length}</span>
-        ) : null}
+        {open ? (
+          <ChevronRight size={14} />
+        ) : (
+          <>
+            <ChevronLeft size={14} className="pj-iansr-graph-handle-chevron" />
+            <span className="pj-iansr-graph-handle-label">
+              图谱{matchedHighlights.length > 0 ? ` · ${matchedHighlights.length}` : ''}
+            </span>
+          </>
+        )}
       </button>
 
       {open ? (
