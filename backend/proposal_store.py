@@ -18,6 +18,7 @@ Does NOT own:
 import asyncio
 import json
 import os
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from fastapi import APIRouter, HTTPException
@@ -219,6 +220,16 @@ def _rebuild_receipts_from_proposals():
                     "part_name": entry.get("partName", "该物料"),
                     "timestamp": completed_at,
                 })
+
+
+# ── Time helpers ──────────────────────────────────────────────────────────────
+
+def _to_zulu(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 # ── Read-only routes ───────────────────────────────────────────────────────────

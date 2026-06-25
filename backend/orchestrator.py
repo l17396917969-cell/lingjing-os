@@ -63,6 +63,12 @@ from proposal_store import (  # noqa: E402
     router as _ps_router,
 )
 
+from proposal_action import (  # noqa: E402
+    router as _pa_router,
+    ProposalActionRequest,
+    proposal_action,
+)
+
 ark = OpenAI(api_key=ARK_API_KEY, base_url=ARK_BASE_URL)
 
 
@@ -102,6 +108,7 @@ def health():
     return {"status": "ok", "service": "orchestrator"}
 
 app.include_router(_ps_router)
+app.include_router(_pa_router)
 
 # ── SSE subscriber registry ────────────────────────────────────────────────────
 
@@ -1234,140 +1241,14 @@ async def chat(req: ChatRequest):
     }
 
 
-# ── proposal 确认 / 否决接口 ─────────────────────────────────────────────────
-
-from pydantic import BaseModel as _BaseModel
-
-class ProposalActionRequest(_BaseModel):
-    proposal_id: str
-    action: str  # "approve" | "reject"
-
-
-@app.post("/orchestrator/proposals/action")
-async def proposal_action(req: ProposalActionRequest):
-    pid = req.proposal_id
-    action = req.action.lower()
-    if action not in ("approve", "reject"):
-        raise HTTPException(400, "action must be approve or reject")
-
-    # proposal 不在 store 时自动注册（工作台直接下达，可能未经首页分析）
-    entry = _ensure_proposal(pid)
-
-    if action == "approve":
-        approved_at = entry.get("approved_at") or _to_zulu(datetime.now(timezone.utc))
-        entry["status"] = "mock_executed"
-        entry["approved_at"] = approved_at
-        category = entry.get("category")
-        entry["tracking"] = _normalize_tracking(entry.get("tracking"), approved_at, category) or _make_tracking(approved_at, category)
-        _complete_tracking_step(pid, "mock_executed", approved_at)
-        _schedule_proposal_tracking(pid)
-        _save_proposals()
-        new_status = "mock_executed"
-    else:
-        task = _proposal_tracking_tasks.get(pid)
-        if task and not task.done():
-            task.cancel()
-        entry["status"] = "rejected"
-        entry["approved_at"] = None
-        entry["tracking"] = None
-        _save_proposals()
-        _append_receipt({
-            "proposal_id": pid,
-            "event_id": entry.get("eventId", ""),
-            "category": entry.get("category", "purchase_order"),
-            "status": "rejected",
-            "part_name": entry.get("partName", "该物料"),
-            "timestamp": _to_zulu(datetime.now(timezone.utc)),
-        })
-        new_status = "rejected"
-
-    from category_meta import CATEGORY_META
-    cat_now = _proposal_store[pid].get("category")
-    entry_now = _proposal_store[pid]
-
-    # 纯文案类 category 走注册表，新场景线只加 category_meta.py 条目，此处零改动
-    _meta = CATEGORY_META.get(cat_now)
-    if _meta:
-        _ctx = entry_now.get(_meta["ctx_key"]) or {} if _meta["ctx_key"] else {}
-        agent_label = _meta["agent_label"]
-        if action == "approve":
-            message = _meta["approve_message"](_ctx, entry_now)
-            receipt_action = _meta["approve_receipt"](_ctx, entry_now)
-        else:
-            message = _meta["reject_message"](_ctx, entry_now)
-            receipt_action = _meta["reject_receipt"](_ctx, entry_now)
-    elif cat_now == "po_expedite":
-        agent_label = "采购助手"
-        ctx = _proposal_store[pid].get("po_overdue_context") or {}
-        po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
-        sup_name = ctx.get("supplier_name", "供应商")
-        if action == "approve":
-            receipt_action = f"已发催单函给 {sup_name},跟进 {po_ref} 加急到货"
-            message = f"催单函已发出,{sup_name} 已收到加急要求"
-            # 对象态写回：把该 PO 标成加急中，让 cosmos/工作面跨视图显示已处理态。
-            # 走 overlay（不改 mock_data 真相源）。接真 InvenTree 时改为调催单 API。
-            po_id = ctx.get("po_id")
-            if po_id:
-                try:
-                    import data_helpers
-                    data_helpers.set_object_overlay(f"po:{po_id}", {
-                        "expedite_status": "expedited",
-                        "expedited_at": approved_at,
-                    })
-                except Exception:
-                    pass
-        else:
-            receipt_action = f"已暂缓催单 {po_ref}"
-            message = "已暂缓催单"
-    elif cat_now == "po_at_risk":
-        agent_label = "采购助手"
-        ctx = _proposal_store[pid].get("po_at_risk_context") or {}
-        po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
-        sup_name = ctx.get("supplier_name", "供应商")
-        if action == "approve":
-            receipt_action = f"已向 {sup_name} 发确认函,跟进 {po_ref} 发货状态"
-            message = f"已向 {sup_name} 确认 {po_ref} 发货状态"
-            # 对象态写回:把该 PO 标成已确认,让雷达 scan 下轮 auto_dismiss 不再重复预警。
-            # 走 overlay(不改 mock_data 真相源)。接真 InvenTrue 时改为调发货状态查询 API。
-            po_id = ctx.get("po_id")
-            if po_id:
-                try:
-                    import data_helpers
-                    data_helpers.set_object_overlay(f"po:{po_id}", {
-                        "expedite_status": "expedited",
-                        "expedited_at": approved_at,
-                    })
-                except Exception:
-                    pass
-        else:
-            receipt_action = f"已暂缓确认 {po_ref}"
-            message = "已暂缓确认"
-    else:
-        agent_label = "采购助手"
-        if action == "approve":
-            receipt_action = f"正在跟进 {_proposal_store[pid].get('partName', '物料')} 补货"
-        else:
-            receipt_action = "方案已否决"
-
-    return {
-        "proposal_id": pid,
-        "status": new_status,
-        "message": message,
-        "receipt": {
-            "agentLabel": agent_label,
-            "action": receipt_action,
-            "trigger": f"你确认了处理建议 {pid}" if action == "approve" else f"你否决了处理建议 {pid}",
-            "timestamp": _now(),
-        },
-    }
-
-
 # ── 替代件审批接入口 ─────────────────────────────────────────────────────────
 # 这组端点按真实 PLM/工艺管理系统对接设计：
 #   - 申请创建：来自缺料事件的自动产出（采购助手判定无供应商时）
 #   - 兼容性分析：接入后由 EDA/CAD/工艺规程库提供（当前 mock）
 #   - 工艺员决策：接入 SSO 后由 user/role 上下文记录（当前 mock decided_by）
 #   - WMS 激活：调 InvenTree alternate parts 接口（当前 mock）
+
+_BaseModel = BaseModel
 
 class SubstitutionDecisionRequest(_BaseModel):
     decision: str  # "approve" | "reject"
