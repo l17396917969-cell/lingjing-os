@@ -2632,6 +2632,21 @@ def _build_event_graph(evt: dict) -> dict:
             wo_node_id = f"wo-{ev_id}"
             nodes.append({"id": wo_node_id, "name": f"工单 {ref}", "type": "work_order"})
             edges.append({"source": ev_id, "target": wo_node_id, "relation": "tracks", "label": "追踪"})
+    elif app_id == "facility-access":
+        remaining_days = raw.get("remaining_days")
+        expire_date = raw.get("expire_date")
+        building_code = raw.get("building_code")
+        if expire_date:
+            exp_node_id = f"exp-{ev_id}"
+            label = f"到期日 {expire_date}"
+            if remaining_days is not None:
+                label += f"（剩 {remaining_days} 天）"
+            nodes.append({"id": exp_node_id, "name": label, "type": "deadline"})
+            edges.append({"source": ev_id, "target": exp_node_id, "relation": "expires_on", "label": "到期"})
+        if building_code:
+            bld_node_id = f"bld-{building_code}"
+            nodes.append({"id": bld_node_id, "name": f"{building_code} 厂房", "type": "facility"})
+            edges.append({"source": ev_id, "target": bld_node_id, "relation": "located_in", "label": "所在厂房"})
 
     summary_parts = [f"事件 {ev_id} 来自 {source_sys or '?'}"]
     if affected:
@@ -6833,31 +6848,53 @@ def _intent_tool_get_permission_status(person_name: str) -> dict:
     else:
         status = "normal"
 
-    # 从 proposals 取巡检引擎建议
+    # 从 proposals 取巡检引擎建议（通过 orchestrator HTTP 接口，避免跨模块直接引用）
     advisor_reason = None
     proposal_key = f"PROP-{building_code}-EXPIRE-access_permission:{perm_id}"
-    proposal = _proposal_store.get(proposal_key) or {}
+    try:
+        _resp = httpx.get(
+            f"http://127.0.0.1:8083/orchestrator/proposals/{proposal_key}",
+            timeout=2.0,
+            trust_env=False,
+        )
+        proposal = _resp.json() if _resp.status_code == 200 else {}
+    except Exception:
+        proposal = {}
     rec = proposal.get("recommendation") or {}
     if rec.get("reason"):
         advisor_reason = str(rec["reason"])
 
     # 构造轻量 evt_dict 供 _build_event_graph 使用
+    # eventId 必须与 _build_permission_expire_events 派生的格式一致：access_permission:{perm_id}
+    _full_perm_key = f"access_permission:{perm_id}"
     evt_dict = {
-        "eventId": f"EVT-901-EXPIRE-{perm_id}",
-        "id": f"EVT-901-EXPIRE-{perm_id}",
+        "eventId": f"EVT-901-EXPIRE-{_full_perm_key}",
+        "id": f"EVT-901-EXPIRE-{_full_perm_key}",
         "title": f"{wd_match.get('person_name', name)} 进 {building_code} 厂房权限到期",
         "affectedEntity": wd_match.get("person_name", name),
-        "ontologyNode": "obj:Employee",
+        "ontologyNode": "obj:AccessPermission",
         "appName": "智能园区权限系统",
-        "appId": "permission-mgmt",
+        "appId": "facility-access",
+        "sourceSystem": "SmartPark",
         "status": status,
         "priority": "P1" if status in ("urgent", "expired") else "P2",
+        "data": {
+            "remaining_days": remaining,
+            "expire_date": expire_date,
+            "dept": dept,
+            "auth_type": auth_type,
+            "building_code": building_code,
+        },
     }
     graph = _build_event_graph(evt_dict)
 
     return {
         "found": True,
-        "id": f"event:EVT-901-EXPIRE-{perm_id}",   # sources 收集用
+        "id": f"event:EVT-901-EXPIRE-{_full_perm_key}",   # sources 收集用（事件节点）
+        "ontology_node": {
+            "id": _full_perm_key,                          # access_permission:PERM-901-xxx — cosmos 图谱真实节点
+            "name": wd_match.get("person_name", name),
+        },
         "person_name": wd_match.get("person_name", name),
         "remaining_days": remaining,
         "expire_date": expire_date,
@@ -7377,7 +7414,7 @@ def _collect_sources_from_result(result, sources_set: dict) -> None:
     rid = result.get("id")
     if isinstance(rid, str) and ":" in rid:
         prefix = rid.split(":", 1)[0]
-        if prefix in ("part", "supplier", "mo", "event", "so", "equipment", "route", "workstep"):
+        if prefix in ("part", "supplier", "mo", "event", "so", "equipment", "route", "workstep", "access_permission"):
             if rid not in sources_set:
                 sources_set[rid] = {
                     "type": prefix,
