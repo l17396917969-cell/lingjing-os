@@ -2573,7 +2573,7 @@ def _scan_permission_expire_proposals() -> int:
     now_zulu = _to_zulu(datetime.now(timezone.utc))
     generated = generate_permission_expire(all_objects, today, now_zulu)
     for proposal_id, entry in generated.items():
-        perm_id = proposal_id.replace("PROP-901-EXPIRE-access_permission:", "", 1)
+        perm_id = proposal_id.split("access_permission:", 1)[-1]
         active_perm_ids.add(perm_id)
         existing = _proposal_store.get(proposal_id)
         if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
@@ -2584,7 +2584,7 @@ def _scan_permission_expire_proposals() -> int:
     for pid, entry in list(_proposal_store.items()):
         if not pid.startswith("PROP-901-EXPIRE-"):
             continue
-        perm_id = pid.replace("PROP-901-EXPIRE-access_permission:", "", 1)
+        perm_id = pid.split("access_permission:", 1)[-1]
         if perm_id in active_perm_ids:
             continue
         if entry.get("status") == "pending_approval":
@@ -3046,9 +3046,22 @@ def facility_access_board(building_code: str = "901"):
     （已确认续期 / 已暂缓），与决策卡/时间轴共用一份 proposal 真相。
     """
     from data_helpers import _load_all_objects, reset_cache
+    from inspection_rules import _permission_expire_recommend
     reset_cache()
     all_objects = _load_all_objects()
     today = datetime.now(timezone.utc).date()
+
+    # warning_detail 按 permission_id 索引（叙事 cause 数据源）
+    detail_by_perm: dict[str, dict] = {}
+    warning_rec: dict = {}
+    for oid, node in all_objects.items():
+        data = node.get("data") or {}
+        if oid.startswith("warning_detail:"):
+            pid = data.get("permission_id")
+            if pid:
+                detail_by_perm[pid] = data
+        elif oid.startswith("warning_record:") and str(data.get("building_code") or "901") == building_code:
+            warning_rec = data
 
     # 阈值：与巡检引擎读同一对象同一字段，不另设常量
     window_days = None
@@ -3119,19 +3132,73 @@ def facility_access_board(building_code: str = "901"):
                 {"type": "reject", "label": "暂不续期"},
             ]
 
+        # ── detail：叙事区块 sections[] + timeline（数据契约通用，业务名是值）──
+        wd = detail_by_perm.get(oid, {})
+        person = str(data.get("name") or oid.replace("access_permission:", "", 1))
+
+        # cause：前因（部门/到期日/剩余/授权类型，取自 warning_detail）
+        cause_fields = [
+            {"label": "部门", "value": str(wd.get("dept_name") or "—")},
+            {"label": "到期日", "value": str(wd.get("auth_expire_date") or data.get("end_date") or "—")},
+            {"label": "授权类型", "value": str(wd.get("auth_type") or data.get("type") or "—")},
+        ]
+        if remaining is not None:
+            cause_fields.append({
+                "label": "剩余",
+                "value": f"{remaining} 天" if remaining >= 0 else f"已过期 {-remaining} 天",
+            })
+
+        # impact：影响（忠实本体——事件3 无工单实体，workOrderLink 标缺不编造）
+        impact_body = {
+            "text": f"权限到期后，{person}将无法进入 {building_code} 厂房。",
+            "workOrderLink": None,
+        }
+
+        # advice：系统建议（复用巡检引擎 reason，文案用「系统」不写「AI」）
+        advice_body: dict = {}
+        if remaining is not None and level in ("urgent", "warning", "expired"):
+            rec = _permission_expire_recommend(
+                node,
+                {"person_name": person, "remaining_days": remaining,
+                 "expire_date": str(data.get("end_date") or "—"), "building_code": building_code},
+                all_objects,
+            )
+            advice_body = {"text": rec.get("reason", ""), "confidence": rec.get("confidence", "")}
+        else:
+            advice_body = {"text": "暂无需处置。", "confidence": ""}
+
+        sections = [
+            {"kind": "cause", "title": "前因", "body": {"fields": cause_fields}},
+            {"kind": "impact", "title": "影响", "body": impact_body},
+            {"kind": "advice", "title": "系统建议", "body": advice_body},
+        ]
+
+        # timeline：触发←warning_record / 通知←warning_record / 处置←proposal 处置态
+        timeline: list[dict] = []
+        if warning_rec.get("trigger_time"):
+            timeline.append({"step": "触发", "action": "系统巡检触发到期预警", "at": warning_rec["trigger_time"]})
+        if warning_rec.get("notify_status") == "sent" and warning_rec.get("notify_time"):
+            timeline.append({"step": "通知", "action": "已通知车间主管", "at": warning_rec["notify_time"]})
+        if prop_status in ("approved", "mock_executed"):
+            timeline.append({"step": "处置", "action": "已确认续期", "at": prop.get("approved_at") or ""})
+
         entities.append({
             "id": proposal_id,  # = proposal_id，前端 action POST 直接用
-            "title": str(data.get("name") or oid.replace("access_permission:", "", 1)),
+            "title": person,
             "subtitle": " · ".join(p for p in [str(data.get("eid") or ""), f"{building_code} 厂房"] if p.strip()),
             "statusLevel": level,
             "metrics": metrics,
             "progress": progress,
             "actions": actions,
+            "detail": {"sections": sections, "timeline": timeline},
         })
 
     entities.sort(key=lambda e: (_BOARD_STATUS_ORDER.get(e["statusLevel"], 9), e["title"]))
 
     return {
+        "layout": {"mode": "list-detail"},
+        "buildingCode": building_code,
+        "buildingName": f"{building_code} 厂房",
         "summary": {
             "total": total,
             "urgent": urgent,
@@ -3697,3 +3764,4 @@ if __name__ == "__main__":
     except Exception:
         pass
     uvicorn.run(app, host="0.0.0.0", port=8083)
+
