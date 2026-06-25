@@ -6623,6 +6623,34 @@ INTENT_TOOLS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_permission_status",
+            "description": "查询员工的厂房通行权限状态：剩余天数/到期日/部门/授权类型/续期建议。用户问'权限还有多久'/'续期流程怎么走'/'能不能进厂'时用此工具。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "person_name": {"type": "string", "description": "员工姓名（如 李明）"}
+                },
+                "required": ["person_name"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_event_graph",
+            "description": "查询某事件的关联图谱：事件中心节点 + 受影响实体 + 所属系统，返回 nodes/edges。用户问'这个事件影响了什么'/'关联了哪些实体'/'能不能看图'时用此工具。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "event_id": {"type": "string", "description": "事件 ID（如 EVT-901-EXPIRE-PERM-001）"}
+                },
+                "required": ["event_id"]
+            }
+        }
+    },
 ]
 
 
@@ -6765,12 +6793,121 @@ def _intent_tool_find_part_events(part: str) -> dict:
     return {"found": True, "part": canonical, "events": out, "count": len(out)}
 
 
+def _intent_tool_get_permission_status(person_name: str) -> dict:
+    """查询员工厂房通行权限状态。从 warning_detail mock 取字段，从 proposals 取续期建议。
+    返回含 id="event:EVT-901-EXPIRE-*" 供 _collect_sources_from_result 自动提取进 sources_set。
+    """
+    name = person_name.strip()
+    if not name:
+        return {"found": False, "person_name": name, "reason": "未提供人名"}
+
+    all_objects = data_helpers._load_all_objects()
+
+    # 从 warning_detail 模糊匹配人名
+    wd_match = None
+    for obj_id, obj in all_objects.items():
+        if not obj_id.startswith("warning_detail:"):
+            continue
+        wd = obj.get("data") or {}
+        if name in str(wd.get("person_name") or ""):
+            wd_match = wd
+            break
+
+    if not wd_match:
+        return {"found": False, "person_name": name, "reason": f"未找到 {name} 的权限记录"}
+
+    perm_id = str(wd_match.get("permission_id") or "").replace("access_permission:", "")
+    remaining = int(wd_match.get("remaining_days") or 0)
+    expire_date = str(wd_match.get("auth_expire_date") or "—")
+    dept = str(wd_match.get("dept_name") or "—")
+    auth_type = str(wd_match.get("auth_type") or "—")
+    building_code = str(wd_match.get("building_code") or "901")
+
+    # 派生状态
+    if remaining < 0:
+        status = "expired"
+    elif remaining <= 3:
+        status = "urgent"
+    elif remaining <= 7:
+        status = "warning"
+    else:
+        status = "normal"
+
+    # 从 proposals 取巡检引擎建议
+    advisor_reason = None
+    proposal_key = f"PROP-{building_code}-EXPIRE-access_permission:{perm_id}"
+    proposal = _proposal_store.get(proposal_key) or {}
+    rec = proposal.get("recommendation") or {}
+    if rec.get("reason"):
+        advisor_reason = str(rec["reason"])
+
+    # 构造轻量 evt_dict 供 _build_event_graph 使用
+    evt_dict = {
+        "eventId": f"EVT-901-EXPIRE-{perm_id}",
+        "id": f"EVT-901-EXPIRE-{perm_id}",
+        "title": f"{wd_match.get('person_name', name)} 进 {building_code} 厂房权限到期",
+        "affectedEntity": wd_match.get("person_name", name),
+        "ontologyNode": "obj:Employee",
+        "appName": "智能园区权限系统",
+        "appId": "permission-mgmt",
+        "status": status,
+        "priority": "P1" if status in ("urgent", "expired") else "P2",
+    }
+    graph = _build_event_graph(evt_dict)
+
+    return {
+        "found": True,
+        "id": f"event:EVT-901-EXPIRE-{perm_id}",   # sources 收集用
+        "person_name": wd_match.get("person_name", name),
+        "remaining_days": remaining,
+        "expire_date": expire_date,
+        "dept": dept,
+        "auth_type": auth_type,
+        "building_code": building_code,
+        "status": status,
+        "advisor_reason": advisor_reason or f"请联系园区系统为 {name} 办理权限续期",
+        "graph": graph,
+    }
+
+
+def _intent_tool_get_event_graph(event_id: str) -> dict:
+    """查询单个事件的关联图谱（nodes/edges）。通用工具，不绑定场景。
+    复用已有 _build_event_graph，从全量事件中按 eventId 匹配。
+    """
+    eid = event_id.strip()
+    if not eid:
+        return {"found": False, "event_id": eid, "reason": "未提供事件 ID"}
+
+    try:
+        src = _fetch_source_data_cached()
+        events_all, _ = _build_events_and_summary(src)
+    except Exception as e:
+        logger.warning("get_event_graph: events lookup failed: %s", e)
+        return {"found": False, "event_id": eid, "reason": "事件源暂不可用"}
+
+    evt = next((e for e in events_all if e.get("eventId") == eid or e.get("id") == eid), None)
+    if evt is None:
+        return {"found": False, "event_id": eid, "reason": f"未找到事件 {eid}"}
+
+    graph = _build_event_graph(evt)
+    return {
+        "found": True,
+        "id": f"event:{eid}",   # sources 收集用
+        "event_id": eid,
+        "title": evt.get("title", eid),
+        "nodes": graph.get("nodes", []),
+        "edges": graph.get("edges", []),
+    }
+
+
 _INTENT_TOOL_DISPATCH = {
     "get_part_snapshot": lambda args: _intent_tool_get_part_snapshot(args.get("name", "")),
     "find_suppliers_for_part": lambda args: _intent_tool_find_suppliers_for_part(args.get("part", "")),
     "get_supplier_info": lambda args: _intent_tool_get_supplier_info(args.get("name_or_id", "")),
     "find_active_mos_for_part": lambda args: _intent_tool_find_active_mos_for_part(args.get("part", "")),
     "find_part_events": lambda args: _intent_tool_find_part_events(args.get("part", "")),
+    "get_permission_status": lambda args: _intent_tool_get_permission_status(args.get("person_name", "")),
+    "get_event_graph": lambda args: _intent_tool_get_event_graph(args.get("event_id", "")),
 }
 
 
@@ -6782,6 +6919,8 @@ _INTENT_TOOL_LABEL = {
     "get_supplier_info": "调取供应商画像",
     "find_active_mos_for_part": "查询消耗该物料的活跃工单",
     "find_part_events": "调取物料相关事件",
+    "get_permission_status": "查询厂房通行权限状态",
+    "get_event_graph": "查询事件关联图谱",
 }
 
 
@@ -6934,6 +7073,62 @@ def _build_rich_blocks_for_intent(tool_raw_results: list[dict]) -> list[dict]:
                     ],
                 })
 
+        elif tool_name == "get_permission_status":
+            if data.get("found"):
+                remaining = data.get("remaining_days", 0)
+                status_map = {"urgent": "紧急", "warning": "预警", "expired": "已过期", "normal": "正常"}
+                status_label = status_map.get(data.get("status", ""), "—")
+                status_color = "red" if data.get("status") in ("urgent", "expired") else (
+                    "amber" if data.get("status") == "warning" else "green"
+                )
+                blocks.append({
+                    "type": "cards",
+                    "title": "权限状态",
+                    "items": [{
+                        "id": str(data.get("id") or ""),
+                        "title": str(data.get("person_name") or ""),
+                        "subtitle": f"{data.get('building_code', '901')} 厂房 · {data.get('auth_type', '—')}",
+                        "status": status_label,
+                        "statusColor": status_color,
+                        "fields": {
+                            "剩余天数": f"{remaining} 天" if remaining >= 0 else f"已过期 {-remaining} 天",
+                            "到期日": str(data.get("expire_date") or "—"),
+                            "部门": str(data.get("dept") or "—"),
+                            "续期建议": str(data.get("advisor_reason") or "请联系园区系统办理续期"),
+                        },
+                    }],
+                })
+
+        elif tool_name == "get_event_graph":
+            if data.get("found"):
+                nodes = data.get("nodes") or []
+                edges = data.get("edges") or []
+                blocks.append({
+                    "type": "cards",
+                    "title": "事件关联图谱",
+                    "items": [
+                        {
+                            "id": n.get("id", ""),
+                            "title": n.get("name", n.get("id", "")),
+                            "subtitle": n.get("type", ""),
+                            "status": n.get("priority") or n.get("status") or "—",
+                            "statusColor": "red" if n.get("priority") == "P1" else "amber",
+                            "fields": {},
+                        }
+                        for n in nodes
+                    ],
+                })
+                if edges:
+                    blocks.append({
+                        "type": "table",
+                        "title": "关联关系",
+                        "columns": ["来源", "关系", "目标"],
+                        "rows": [
+                            [e.get("source", ""), e.get("label", e.get("relation", "")), e.get("target", "")]
+                            for e in edges
+                        ],
+                    })
+
     return blocks
 
 
@@ -6954,6 +7149,8 @@ _INTENT_ANSWER_SYSTEM = """你是工业智能助手"灵云智"，帮助采购员
 - 用户问"X 供应商靠不靠谱" → get_supplier_info
 - 用户问"影响哪些工单/谁在等这件料" → find_active_mos_for_part
 - 用户问"已经处理了吗/有事件没" → find_part_events
+- 用户问"权限还有多久/续期怎么走/能不能进厂" → get_permission_status
+- 用户问"这个事件影响了什么/关联了哪些实体/能不能看图" → get_event_graph
 - 复合问题（如"靠谱吗 + 影响哪些"）→ 多个工具组合调用
 
 最多 5 轮工具调用，调完后请直接给出答案。"""

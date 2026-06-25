@@ -95,7 +95,7 @@ function buildDeepQuery(item: DecisionItemVM): string {
   // proposalCategory 取自 recommendation.path = permission_renew
   if (cat === 'permission_renew' && item.permissionPersonName) {
     const building = item.permissionBuildingCode || '901';
-    return `${item.permissionPersonName} 进${building}厂房的通行权限即将到期，续期流程怎么走？如果不及时续期会影响哪些在产工单的到岗？`;
+    return `${item.permissionPersonName} 在 ${building} 厂房的通行权限状态怎么样？还剩多少天，续期流程是什么，不续期会有什么影响？`;
   }
 
   // 通用：拿主物料深问（缺料 / 停产警示 / 完整性等）
