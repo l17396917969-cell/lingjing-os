@@ -1,0 +1,244 @@
+"""
+proposal_store — Proposal state, step lists, and read routes.
+
+Owns:
+  - Global in-memory stores (_proposal_store, _proposal_tracking_tasks, _approved_receipts)
+  - Workflow step lists and registry
+  - Persistence helpers (_load_json_dict, _save_proposals)
+  - Tracking structure helpers (_make_tracking, _normalize_tracking)
+  - Receipt helpers (_append_receipt, _rebuild_receipts_from_proposals)
+  - Read-only routes: GET /orchestrator/proposals, /orchestrator/proposals/{id}, /orchestrator/receipts
+
+Does NOT own:
+  - _ensure_proposal (calls _recommend_resolution — stays in orchestrator)
+  - _complete_tracking_step / _sync_proposal_tracking / _run_proposal_tracking (call _emit_scenario_knowledge)
+  - _schedule_proposal_tracking (calls asyncio.create_task over _run_proposal_tracking)
+"""
+
+import asyncio
+import json
+import os
+from typing import TYPE_CHECKING
+
+from fastapi import APIRouter, HTTPException
+
+if TYPE_CHECKING:
+    pass
+
+# ── File paths ─────────────────────────────────────────────────────────────────
+
+PROPOSALS_FILE = os.path.join(os.path.dirname(__file__), "proposals.json")
+
+# ── In-memory stores ───────────────────────────────────────────────────────────
+
+_proposal_store: dict[str, dict] = {}
+_proposal_tracking_tasks: dict[str, asyncio.Task] = {}
+_approved_receipts: list[dict] = []
+
+# ── Workflow step lists ────────────────────────────────────────────────────────
+
+_TRACKING_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",      "label": "已下单",       "offset_seconds": 0},
+    {"key": "supplier_confirmed", "label": "供应商确认",   "offset_seconds": 8},
+    {"key": "in_transit",         "label": "在途",          "offset_seconds": 23},
+    {"key": "delivered",          "label": "到货",          "offset_seconds": 45},
+]
+
+_SUBSTITUTION_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",           "label": "申请已提交工艺员",          "offset_seconds": 0},
+    {"key": "compatibility_check",     "label": "兼容性分析完成",            "offset_seconds": 6},
+    {"key": "engineering_approved",    "label": "工艺员批准",                "offset_seconds": 18},
+    {"key": "wms_substitution_active", "label": "WMS 替代件已启用",          "offset_seconds": 30},
+    {"key": "event_resolved",          "label": "缺口已通过替代件解决",      "offset_seconds": 40},
+]
+
+_EARLY_PURCHASE_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",      "label": "提前采购单已发",              "offset_seconds": 0},
+    {"key": "supplier_confirmed", "label": "供应商加急确认",              "offset_seconds": 6},
+    {"key": "in_transit",         "label": "在途",                        "offset_seconds": 18},
+    {"key": "delivered",          "label": "到货,工单齐套率已恢复",       "offset_seconds": 36},
+]
+
+_PROCESS_REVISION_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",        "label": "工艺员已批准,经验进入规程审定流程"},
+    {"key": "route_v2_published",   "label": "工艺规程 v2 已发布(APS 写回)"},
+    {"key": "recommend_updated",    "label": "系统推荐已基于新规程更新"},
+]
+
+_PO_EXPEDITE_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",          "label": "已发催单函给供应商",     "offset_seconds": 0},
+    {"key": "supplier_acknowledged",  "label": "供应商已确认加急",       "offset_seconds": 10},
+    {"key": "in_transit",             "label": "在途加急运输",            "offset_seconds": 25},
+    {"key": "delivered",              "label": "到货,逾期已闭环",        "offset_seconds": 45},
+]
+
+_PO_CONFIRM_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",          "label": "已向供应商发确认函",           "offset_seconds": 0},
+    {"key": "supplier_acknowledged",  "label": "供应商已回复发货状态",         "offset_seconds": 10},
+    {"key": "in_transit",             "label": "确认在途、按期推进",           "offset_seconds": 25},
+    {"key": "delivered",              "label": "到货,风险已排除",             "offset_seconds": 45},
+]
+
+_PERMISSION_RENEWAL_STEPS: list[dict[str, object]] = [
+    {"key": "mock_executed",           "label": "权限续期提醒已发送",    "offset_seconds": 0},
+    {"key": "supervisor_acknowledged", "label": "监督员已确认续期需求",  "offset_seconds": 10},
+    {"key": "in_transit",              "label": "园区系统续期中",         "offset_seconds": 25},
+    {"key": "delivered",               "label": "权限已续期,提醒已闭环", "offset_seconds": 45},
+]
+
+_WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
+    "purchase_order":       _TRACKING_STEPS,
+    "substitution_request": _SUBSTITUTION_STEPS,
+    "early_purchase":       _EARLY_PURCHASE_STEPS,
+    "process_revision":     _PROCESS_REVISION_STEPS,
+    "po_expedite":          _PO_EXPEDITE_STEPS,
+    "po_at_risk":           _PO_CONFIRM_STEPS,
+    "permission_expire":    _PERMISSION_RENEWAL_STEPS,
+}
+
+
+def _workflow_for(category: str | None) -> list[dict[str, object]]:
+    return _WORKFLOW_REGISTRY.get(category or "", _TRACKING_STEPS)
+
+
+# ── Persistence ────────────────────────────────────────────────────────────────
+
+def _load_json_dict(path: str) -> dict:
+    if os.path.exists(path):
+        try:
+            with open(path, encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            pass
+    return {}
+
+
+def _save_proposals():
+    with open(PROPOSALS_FILE, "w", encoding="utf-8") as f:
+        json.dump(_proposal_store, f, indent=2, ensure_ascii=False)
+
+
+# ── Tracking structure helpers ─────────────────────────────────────────────────
+
+def _make_tracking(approved_at: str, category: str | None = None) -> dict:
+    workflow = _workflow_for(category)
+    steps = [
+        {
+            "key": str(step["key"]),
+            "label": str(step["label"]),
+            "completed_at": approved_at if step["key"] == "mock_executed" else None,
+        }
+        for step in workflow
+    ]
+    return {
+        "current_step": "mock_executed",
+        "steps": steps,
+    }
+
+
+def _normalize_tracking(tracking: dict | None, approved_at: str | None, category: str | None = None) -> dict | None:
+    if not approved_at:
+        return None
+    workflow = _workflow_for(category)
+    base = tracking if isinstance(tracking, dict) else {}
+    existing_steps = {
+        str(step.get("key")): step
+        for step in base.get("steps", [])
+        if isinstance(step, dict) and step.get("key")
+    }
+    steps = []
+    for step in workflow:
+        key = str(step["key"])
+        prev = existing_steps.get(key, {})
+        completed_at = prev.get("completed_at")
+        if key == "mock_executed" and not completed_at:
+            completed_at = approved_at
+        steps.append({
+            "key": key,
+            "label": str(step["label"]),
+            "completed_at": completed_at,
+        })
+
+    current_step = str(base.get("current_step") or "mock_executed")
+    if current_step not in {str(step["key"]) for step in workflow}:
+        current_step = "mock_executed"
+
+    return {
+        "current_step": current_step,
+        "steps": steps,
+    }
+
+
+# ── Receipt helpers ────────────────────────────────────────────────────────────
+
+def _append_receipt(receipt: dict):
+    for existing in _approved_receipts:
+        if (
+            existing.get("proposal_id") == receipt.get("proposal_id")
+            and existing.get("status") == receipt.get("status")
+            and existing.get("tracking_step") == receipt.get("tracking_step")
+        ):
+            return
+    _approved_receipts.append(receipt)
+    _approved_receipts.sort(key=lambda x: str(x.get("timestamp", "")))
+    if len(_approved_receipts) > 100:
+        del _approved_receipts[:-100]
+
+
+def _rebuild_receipts_from_proposals():
+    _approved_receipts.clear()
+    for proposal_id, entry in _proposal_store.items():
+        if entry.get("status") == "rejected":
+            continue
+        tracking = entry.get("tracking")
+        if not isinstance(tracking, dict):
+            continue
+        for step in tracking.get("steps", []):
+            completed_at = step.get("completed_at")
+            if not completed_at:
+                continue
+            if step.get("key") == "mock_executed":
+                _append_receipt({
+                    "proposal_id": proposal_id,
+                    "event_id": entry.get("eventId", ""),
+                    "category": entry.get("category", "purchase_order"),
+                    "status": "mock_executed",
+                    "part_name": entry.get("partName", "该物料"),
+                    "timestamp": completed_at,
+                })
+            else:
+                _append_receipt({
+                    "proposal_id": proposal_id,
+                    "event_id": entry.get("eventId", ""),
+                    "category": entry.get("category", "purchase_order"),
+                    "status": "tracking_progress",
+                    "tracking_step": step.get("key"),
+                    "tracking_label": step.get("label"),
+                    "part_name": entry.get("partName", "该物料"),
+                    "timestamp": completed_at,
+                })
+
+
+# ── Read-only routes ───────────────────────────────────────────────────────────
+
+router = APIRouter()
+
+
+@router.get("/orchestrator/proposals")
+def list_proposals():
+    return {"proposals": [{"id": k, **v} for k, v in _proposal_store.items()]}
+
+
+@router.get("/orchestrator/proposals/{proposal_id}")
+def get_proposal(proposal_id: str):
+    if proposal_id not in _proposal_store:
+        raise HTTPException(404, f"Proposal {proposal_id} not found")
+    return {"id": proposal_id, **_proposal_store[proposal_id]}
+
+
+@router.get("/orchestrator/receipts")
+def list_receipts():
+    """最新回执列表，供首页时间轴增量读取。"""
+    return {"receipts": list(_approved_receipts[-20:])}
