@@ -7418,10 +7418,10 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 10%, transparent);
 }
 .pj-iansr-footer-input::placeholder {
-  color: var(--theme-text-tertiary);
+  color: color-mix(in srgb, var(--theme-text-tertiary) 45%, transparent);
 }
 .pj-iansr-footer-input:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 .pj-iansr-footer-go {
@@ -7838,8 +7838,8 @@
 .pj-iansr-graph-drawer.is-open {
   width: min(620px, 50vw);
   min-width: 480px;
-  border-left: 1px solid var(--border-primary);
-  background: var(--bg-card-heavy);
+  border-left: 1px solid color-mix(in srgb, var(--theme-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--theme-bg-base) 97%, var(--theme-primary));
 }
 
 /* 折叠把手 — 横向一行：箭头 + 标签，融入页面不喧宾夺主 */
@@ -7854,7 +7854,7 @@
   gap: 5px;
   height: 32px;
   padding: 0 10px 0 7px;
-  background: var(--bg-card);
+  background: color-mix(in srgb, var(--theme-bg-base) 97%, var(--theme-primary));
   border: 1px solid var(--theme-border-light);
   border-right: none;               /* 贴在抽屉左边，右侧无缝 */
   border-radius: 8px 0 0 8px;
@@ -7866,7 +7866,7 @@
   white-space: nowrap;
 }
 .pj-iansr-graph-handle:hover {
-  background: var(--bg-card-heavy);
+  background: color-mix(in srgb, var(--theme-bg-base) 95%, var(--theme-primary));
   color: var(--theme-text-primary);
 }
 .pj-iansr-graph-handle:hover .pj-iansr-graph-handle-chevron {
@@ -7899,14 +7899,16 @@
   height: 100%;
   overflow: hidden;
 }
-/* 顶部栏高度对齐对话区 msw-header (padding: 12px 24px) */
+/* 顶部栏 — 比抽屉底浅一档，比对话区深一档，毛玻璃半透 */
 .pj-iansr-graph-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-primary);
-  background: color-mix(in srgb, var(--bg-card) 65%, transparent);
+  min-height: 54px;
+  padding: 0 24px;
+  box-sizing: border-box;
+  border-bottom: 1px solid color-mix(in srgb, var(--theme-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--theme-bg-base) 98%, var(--theme-primary));
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   flex-shrink: 0;
@@ -7943,13 +7945,13 @@
 .pj-iansr-graph-jump:hover {
   background: var(--bg-card-light);
 }
-/* 图谱画布区比对话区背景深一档 */
+/* 图谱画布 — 最深层：深底让 3D 节点发光更突出，视觉上后撤不抢对话区 */
 .pj-iansr-graph-canvas-wrap {
   flex: 1;
   min-height: 0;
   position: relative;
   overflow: hidden;
-  background: var(--bg-card-heavy);
+  background: color-mix(in srgb, var(--theme-bg-base) 96%, var(--theme-primary));
 }
 .pj-iansr-graph-canvas-wrap > * {
   width: 100% !important;

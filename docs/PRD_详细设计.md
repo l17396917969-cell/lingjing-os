@@ -1,6 +1,6 @@
 # 灵云智 · 产品详细设计
 
-> 正本文档，随产品演进持续更新（不带版本号，旧版归档在 `docs/99-归档/`）。
+> 正本文档，随产品演进持续更新（不带版本号，旧版归档在 `docs/任务书/archive/`）。
 > 最近一次大改：2026-06-22（Schema 直写改造、Layer 1/2 分层澄清）。
 
 ---
@@ -672,5 +672,5 @@ LLM 答问页的 `sources`（数据来源）列表默认折叠成一个 toggle�
 - 后端开发指南：`backend/AGENTS.md`
 - 前端开发指南（视觉 token 表）：`frontend/AGENTS.md`
 - L3 写回：PO 催单线已跑通（2026-06-22 实测），其余 category 待扩（见 3.7 / 第 6 章 P0）
-- Schema 直写改造记录：`docs/每日进度/任务-schema直写改造-20260622.md`
-- 历史版本：`docs/99-归档/`
+- Schema 直写改造记录：`docs/任务书/archive/2026-06-22_schema直写改造.md`
+- 历史版本：`docs/任务书/archive/`
