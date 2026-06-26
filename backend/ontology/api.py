@@ -19,7 +19,7 @@ _PARENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PARENT_DIR not in _sys.path:
     _sys.path.insert(0, _PARENT_DIR)
 import data_helpers
-from ontology.card_scenarios import scenario_for, scenario_by_category
+from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -1582,13 +1582,16 @@ def _fetch_source_data_from_mock(src, *, need_parts=False, need_suppliers=False)
     return src
 
 
-def _build_early_purchase_events(now: str) -> list:
-    """从 orchestrator 拉取活跃的 PROP-EARLY proposal,派生 EVT-EARLY 事件。
+def _build_scenario_events(scn, now: str) -> list:
+    """阶段2：注册表驱动的通用事件构建。替代 6 个近乎镜像的 _build_X_events。
 
-    设计参考 [[lingjing-decision-card-anatomy]] 严格准入:proposal 由 orchestrator 真实生成,
-    本函数只是把 proposal 的 completeness_context 包装成事件结构,通过 _is_decision_item 准入。
+    样板（拉提案 / 过 category+pending_approval / 取 *_context）统一在此，
+    每场景差异化的事件 dict 由 scn.event_factory(ctx, proposal, now) 产出（返回 None 跳过）。
+    设计参考 [[card_scenarios]]；只处理带 event_factory 的描述符。
     """
-    events = []
+    events: list = []
+    if scn.event_factory is None:
+        return events
     try:
         proposals = _get_proposals_cached()
     except Exception:
@@ -1597,364 +1600,14 @@ def _build_early_purchase_events(now: str) -> list:
     for p in proposals:
         if not isinstance(p, dict):
             continue
-        if p.get("category") != "early_purchase":
+        if p.get("category") != scn.proposal_category:
             continue
         if p.get("status") != "pending_approval":
             continue
-        ctx = p.get("completeness_context") or {}
-        ref = ctx.get("mo_ref")
-        if not ref:
-            continue
-
-        ev_id = f"EVT-EARLY-{ref}"
-        completeness_pct = ctx.get("completeness_pct", 0)
-        risky_count = ctx.get("risky_parts_count", 0)
-        customer = ctx.get("customer", "")
-        top_names = ctx.get("top_part_names", "")
-        primary_part = p.get("partName", "")
-
-        events.append({
-            "id": ev_id,
-            "eventId": ev_id,
-            "eventCode": ev_id,
-            "appId": "material-shortage",
-            "appName": "齐套率预警",
-            "title": f"工单 {ref} 齐套率 {completeness_pct}%",
-            "subtitle": f"{risky_count} 件物料未达交付量,提前采购可避免缺料",
-            "businessSummary": (
-                f"工单 {ref}{'(' + customer + ')' if customer else ''} 齐套率 {completeness_pct}%,"
-                f"{risky_count} 件物料未达交付量,提前采购可避免缺料"
-            ),
-            "priority": "P1",
-            "status": "pending",
-            "sourceSystem": "Ontology",
-            "sourceObject": f"MO#{ref}",
-            "ontologyNode": "obj:ManufacturingOrder",
-            "affectedEntity": primary_part or ref,
-            "affectedScope": (
-                f"工单 {ref} 缺料涉及:{top_names}" if top_names else f"工单 {ref}"
-            ),
-            "impactSummary": f"齐套率 {completeness_pct}%,提前采购可避免触发缺料事件",
-            "businessImpactLevel": "high",  # ≤60% 齐套率均视为 high,确保通过 _is_decision_item 准入
-            "timestamp": now,
-            "createdAt": now,
-            "updatedAt": now,
-            "data": {
-                "name": primary_part,
-                "trigger_mo": ref,
-                "customer": customer,
-                "completeness_pct": completeness_pct,
-                "all_risky_count": risky_count,
-                "shortage": risky_count,  # 兼容 _build_decision_items 的 shortage 字段读取
-                "top_part_names": top_names,
-                "source": "low_completeness_scan",
-            },
-        })
-    return events
-
-
-def _build_po_overdue_events(now: str) -> list:
-    """从 orchestrator 拉取活跃的 PROP-PO-EXPEDITE proposal,派生 EVT-PO-OVERDUE 事件。
-
-    设计参考 [[lingjing-decision-card-triggers]] 卡 3:已下达但延期未到货的 PO → 决策卡。
-    走 orchestrator 真 proposal 路径(单一真相源 + 严格准入),
-    proposal 由 _scan_po_overdue_proposals 基于 mock_data/objects/purchase_orders.json 真实派生。
-    主责采购员,工作面落 /workbench/material-shortage(同 EVT-MISS),不分裂工作面。
-    """
-    events = []
-    try:
-        proposals = _get_proposals_cached()
-    except Exception:
-        return events
-
-    for p in proposals:
-        if not isinstance(p, dict):
-            continue
-        if p.get("category") != "po_expedite":
-            continue
-        if p.get("status") != "pending_approval":
-            continue
-        ctx = p.get("po_overdue_context") or {}
-        po_id = ctx.get("po_id")
-        if not po_id:
-            continue
-
-        ev_id = f"EVT-PO-OVERDUE-{po_id}"
-        part_name = ctx.get("part_name", "")
-        sup_name = ctx.get("supplier_name", "")
-        days_overdue = ctx.get("days_overdue", 0)
-        expected = ctx.get("expected_arrival", "")
-        po_ref = ctx.get("po_reference") or po_id
-        qty = ctx.get("qty_ordered", 0)
-
-        events.append({
-            "id": ev_id,
-            "eventId": ev_id,
-            "eventCode": ev_id,
-            "appId": "material-shortage",
-            "appName": "采购订单逾期",
-            "title": f"{po_ref} 逾期 {days_overdue} 天",
-            "subtitle": f"{part_name} × {qty} 件,{sup_name} 应到 {expected}",
-            "businessSummary": (
-                f"采购订单 {po_ref}({part_name} × {qty})已逾期 {days_overdue} 天,"
-                f"供应商 {sup_name} 应到 {expected} 未到货,需决策催单或换供应商"
-            ),
-            "priority": "P1",
-            "status": "pending",
-            "sourceSystem": "WMS",
-            "sourceObject": f"PurchaseOrder#{po_id}",
-            "ontologyNode": "obj:PurchaseOrder",
-            "affectedEntity": part_name or po_ref,
-            "affectedScope": (
-                f"采购订单 {po_ref} 应到 {expected} 已逾 {days_overdue} 天,"
-                f"涉及物料 {part_name} × {qty} 件"
-            ),
-            "impactSummary": f"PO {po_ref} 逾 {days_overdue} 天,影响后续工单齐套",
-            "businessImpactLevel": "critical" if days_overdue >= 5 else "high",
-            "timestamp": now,
-            "createdAt": now,
-            "updatedAt": now,
-            "data": {
-                "name": part_name,
-                "po_id": po_id,
-                "po_reference": po_ref,
-                "supplier_id": ctx.get("supplier_id"),
-                "supplier_name": sup_name,
-                "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
-                "supplier_risk_flag": ctx.get("supplier_risk_flag"),
-                "qty_ordered": qty,
-                "qty_received": ctx.get("qty_received", 0),
-                "expected_arrival": expected,
-                "days_overdue": days_overdue,
-                "creation_date": ctx.get("creation_date"),
-                "is_po_overdue": True,
-                "source": "po_overdue_scan",
-            },
-        })
-    return events
-
-
-def _build_po_at_risk_events(now: str) -> list:
-    """从 orchestrator 拉取活跃的 PROP-PO-ATRISK proposal,派生 EVT-PO-ATRISK 预测卡事件。
-
-    设计参考 [[lingjing-decision-card-triggers]] 预测卡(雷达):未逾期但有逾期风险的在途 PO → 决策卡。
-    与 _build_po_overdue_events(报警器,已逾期)并行:at_risk 是雷达,在缺料发生前提示。
-    proposal 由 _scan_po_at_risk_proposals 基于 mock_data/objects/purchase_orders.json + suppliers.json 真实派生。
-    诚实红线 [[lingjing-real-product-not-demo]]:卡面只用真实字段,不写"平均延误 X 天"(无数据支撑)。
-    """
-    events = []
-    try:
-        proposals = _get_proposals_cached()
-    except Exception:
-        return events
-
-    for p in proposals:
-        if not isinstance(p, dict):
-            continue
-        if p.get("category") != "po_at_risk":
-            continue
-        if p.get("status") != "pending_approval":
-            continue
-        ctx = p.get("po_at_risk_context") or {}
-        po_id = ctx.get("po_id")
-        if not po_id:
-            continue
-
-        ev_id = f"EVT-PO-ATRISK-{po_id}"
-        part_name = ctx.get("part_name", "")
-        sup_name = ctx.get("supplier_name", "")
-        days_until = ctx.get("days_until_due", 0)
-        expected = ctx.get("expected_arrival", "")
-        po_ref = ctx.get("po_reference") or po_id
-        qty = ctx.get("qty_ordered", 0)
-
-        events.append({
-            "id": ev_id,
-            "eventId": ev_id,
-            "eventCode": ev_id,
-            "appId": "material-shortage",
-            "appName": "采购订单逾期风险",
-            "title": f"{po_ref} 到货风险(还有 {days_until} 天)",
-            "subtitle": f"{part_name} × {qty} 件,{sup_name} 预计 {expected} 到货",
-            "businessSummary": (
-                f"采购订单 {po_ref}({part_name} × {qty})预计 {expected} 到货(还有 {days_until} 天),"
-                f"供应商 {sup_name} 履约偏弱,建议提前确认发货状态"
-            ),
-            "priority": "P1",
-            "status": "pending",
-            "sourceSystem": "WMS",
-            "sourceObject": f"PurchaseOrder#{po_id}",
-            "ontologyNode": "obj:PurchaseOrder",
-            "affectedEntity": part_name or po_ref,
-            "affectedScope": (
-                f"采购订单 {po_ref} 预计 {expected} 到货(还有 {days_until} 天),"
-                f"涉及物料 {part_name} × {qty} 件"
-            ),
-            "impactSummary": f"PO {po_ref} 有逾期风险,提前确认可避免缺料",
-            "businessImpactLevel": "high",
-            "timestamp": now,
-            "createdAt": now,
-            "updatedAt": now,
-            "data": {
-                "name": part_name,
-                "po_id": po_id,
-                "po_reference": po_ref,
-                "supplier_id": ctx.get("supplier_id"),
-                "supplier_name": sup_name,
-                "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
-                "supplier_risk_flag": ctx.get("supplier_risk_flag"),
-                "lead_time_days": ctx.get("lead_time_days"),
-                "qty_ordered": qty,
-                "qty_received": ctx.get("qty_received", 0),
-                "expected_arrival": expected,
-                "days_until_due": days_until,
-                "risk_score": ctx.get("risk_score"),
-                "signals_used": ctx.get("signals_used"),
-                "long_lead": ctx.get("long_lead"),
-                "creation_date": ctx.get("creation_date"),
-                "is_po_at_risk": True,
-                "source": "po_at_risk_scan",
-            },
-        })
-    return events
-
-
-def _build_permission_expire_events(now: str) -> list:
-    """从 orchestrator 拉取活跃的 PROP-901-EXPIRE proposal，派生 EVT-901-EXPIRE 事件。
-
-    主责:workshop_supervisor（车间主任）。
-    通过 _is_decision_item 准入:affectedScope 含"生产"，businessImpactLevel=high，priority=P1。
-    """
-    events = []
-    try:
-        proposals = _get_proposals_cached()
-    except Exception:
-        return events
-
-    for p in proposals:
-        if not isinstance(p, dict):
-            continue
-        if p.get("category") != "permission_expire":
-            continue
-        if p.get("status") != "pending_approval":
-            continue
-        ctx = p.get("permission_expire_context") or {}
-        perm_id = ctx.get("permission_id") or ""
-        if not perm_id:
-            continue
-
-        ev_id = f"EVT-901-EXPIRE-{perm_id}"
-        person = ctx.get("person_name", "")
-        building = ctx.get("building_code", "901")
-        expire_date = ctx.get("expire_date", "")
-        remaining = ctx.get("remaining_days", 0)
-        supervisor = ctx.get("supervisor_name", "")
-        auth_type = ctx.get("auth_type", "生产区通行")
-
-        events.append({
-            "id": ev_id,
-            "eventId": ev_id,
-            "eventCode": ev_id,
-            "appId": "facility-access",
-            "appName": "厂房权限到期",
-            "title": f"{person} 进{building}厂房权限将到期",
-            "subtitle": f"{auth_type}，{expire_date} 到期（剩 {remaining} 天）",
-            "businessSummary": (
-                f"{person} 进{building}厂房{auth_type}将于 {expire_date} 到期（剩 {remaining} 天），"
-                f"需确认是否续期，如需续期请跳转智能园区系统办理"
-            ),
-            "priority": "P1",
-            "status": "pending",
-            "sourceSystem": "SmartPark",
-            "sourceObject": f"AccessPermission#{perm_id}",
-            "ontologyNode": "obj:AccessPermission",
-            "affectedEntity": person,
-            "affectedScope": f"生产区通行权限到期，{person} 将无法正常进入{building}厂房参与生产",
-            "impactSummary": f"{person} 权限剩 {remaining} 天，影响正常到岗",
-            "businessImpactLevel": "critical" if remaining <= 2 else "high",
-            "timestamp": now,
-            "createdAt": now,
-            "updatedAt": now,
-            "data": {
-                "name": person,
-                "permission_id": perm_id,
-                "person_name": person,
-                "building_code": building,
-                "expire_date": expire_date,
-                "remaining_days": remaining,
-                "auth_type": auth_type,
-                "supervisor_name": supervisor,
-                "is_permission_expire": True,
-                "source": "permission_expire_scan",
-            },
-        })
-    return events
-
-
-def _build_equipment_calibration_events(now: str) -> list:
-    """从 orchestrator 拉取活跃的 PROP-EQUIP-CALIB proposal，派生 EVT-EQUIP-CALIB 事件。
-
-    主责:inspector（质检员）。
-    通过 _is_decision_item 准入:businessImpactLevel=high，priority=P1。
-    """
-    events = []
-    try:
-        proposals = _get_proposals_cached()
-    except Exception:
-        return events
-
-    for p in proposals:
-        if not isinstance(p, dict):
-            continue
-        if p.get("category") != "equipment_calibration":
-            continue
-        if p.get("status") != "pending_approval":
-            continue
-        ctx = p.get("equipment_calibration_context") or {}
-        eq_id = ctx.get("equipment_id") or ""
-        if not eq_id:
-            continue
-
-        ev_id = f"EVT-EQUIP-CALIB-{eq_id}"
-        name = ctx.get("name", eq_id)
-        location = ctx.get("location", "")
-        calib_due = ctx.get("calibration_due", "")
-        days_overdue = ctx.get("days_overdue", 0)
-
-        events.append({
-            "id": ev_id,
-            "eventId": ev_id,
-            "eventCode": ev_id,
-            "appId": "equipment-calibration",
-            "appName": "设备校准超期",
-            "title": f"{name} 校准超期 {days_overdue} 天",
-            "subtitle": f"原定校准日 {calib_due}，当前位置 {location}",
-            "businessSummary": (
-                f"{name} 校准已超期 {days_overdue} 天（原定 {calib_due}），"
-                f"测量数据合规性存疑，需决策是否立即送检"
-            ),
-            "priority": "P1",
-            "status": "pending",
-            "sourceSystem": "MES",
-            "sourceObject": f"Equipment#{eq_id}",
-            "ontologyNode": "obj:Equipment",
-            "affectedEntity": name,
-            "affectedScope": f"设备 {name} 校准超期，检测数据可靠性受影响，生产质量存在合规风险",
-            "impactSummary": f"{name} 超期 {days_overdue} 天，影响质量检测合规",
-            "businessImpactLevel": "critical" if days_overdue >= 14 else "high",
-            "timestamp": now,
-            "createdAt": now,
-            "updatedAt": now,
-            "data": {
-                "name": name,
-                "equipment_id": eq_id,
-                "location": location,
-                "calibration_due": calib_due,
-                "days_overdue": days_overdue,
-                "is_equipment_calibration": True,
-                "source": "equipment_calibration_scan",
-            },
-        })
+        ctx = p.get(scn.context_key) or {}
+        evt = scn.event_factory(ctx, p, now)
+        if evt is not None:
+            events.append(evt)
     return events
 
 
@@ -2305,21 +1958,27 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         "latestUpdatedAt": now,
     }
 
-    # 6. 齐套率预警 EVT-EARLY:对接 orchestrator PROP-EARLY proposal
-    # 设计参考 [[lingjing-decision-card-anatomy]] 严格准入(走真实 proposal 不破例外)
-    # 与 EVT-MISS 互补:EVT-MISS 是物料维度(单件缺料),EVT-EARLY 是工单维度(齐套率低)
+    # 6. 注册表驱动的场景事件 EVT-EARLY / EVT-PO-OVERDUE / EVT-PO-ATRISK /
+    #    EVT-901-EXPIRE / EVT-EQUIP-CALIB —— 统一走 card_scenarios 描述符(阶段2)。
+    #    每条事件 dict 由描述符 event_factory 产出;新增场景 = 注册表追加一条,本处零改动。
+    #    设计参考 [[card_scenarios]];与 EVT-MISS 互补(物料维度 vs 工单/订单/设备维度)。
     _ts0 = time.time()
-    early_events = _build_early_purchase_events(now)
-    events.extend(early_events)
-    if early_events:
-        existing = apps_summary.get("material-shortage", {})
-        existing["eventCount"] = existing.get("eventCount", 0) + len(early_events)
-        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(early_events)
-        existing["pendingCount"] = existing.get("pendingCount", 0) + len(early_events)
+    for _scn in CARD_SCENARIOS:
+        if _scn.event_factory is None:
+            continue
+        _scn_events = _build_scenario_events(_scn, now)
+        if not _scn_events:
+            continue
+        events.extend(_scn_events)
+        existing = apps_summary.get(_scn.app_id, {})
+        existing["eventCount"] = existing.get("eventCount", 0) + len(_scn_events)
+        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(_scn_events)
+        existing["pendingCount"] = existing.get("pendingCount", 0) + len(_scn_events)
+        apps_summary[_scn.app_id] = existing
     _ts1 = time.time()
 
-    # 7. 工艺规程升级 EVT-PROCESS:对接 orchestrator PROP-PROCESS proposal(飞轮第二层闭环)
-    # 设计参考 [[lingjing-roadmap-real-interface-driven]] P0
+    # 7. 工艺规程升级 EVT-PROCESS:工艺员独立管道,不进 card_scenarios 注册表
+    # (决策卡走 _build_engineer_decision_items)。设计参考 [[lingjing-roadmap-real-interface-driven]] P0
     revision_events = _build_process_revision_events(now)
     events.extend(revision_events)
     if revision_events:
@@ -2329,48 +1988,6 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(revision_events)
         apps_summary["process-route"] = existing
     _ts2 = time.time()
-
-    # 7b. 采购订单逾期 EVT-PO-OVERDUE:对接 orchestrator PROP-PO-EXPEDITE proposal(卡 3)
-    # 设计参考 [[lingjing-decision-card-triggers]] 卡 3 + [[lingjing-progress-20260612-2]]
-    po_overdue_events = _build_po_overdue_events(now)
-    events.extend(po_overdue_events)
-    if po_overdue_events:
-        existing = apps_summary.get("material-shortage", {})
-        existing["eventCount"] = existing.get("eventCount", 0) + len(po_overdue_events)
-        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(po_overdue_events)
-        existing["pendingCount"] = existing.get("pendingCount", 0) + len(po_overdue_events)
-        apps_summary["material-shortage"] = existing
-
-    # 7c. 采购订单逾期风险预测卡 EVT-PO-ATRISK:对接 orchestrator PROP-PO-ATRISK proposal(雷达)
-    # 设计参考 [[lingjing-decision-card-triggers]] 预测卡 + [[lingjing-real-product-not-demo]] 诚实红线
-    po_at_risk_events = _build_po_at_risk_events(now)
-    events.extend(po_at_risk_events)
-    if po_at_risk_events:
-        existing = apps_summary.get("material-shortage", {})
-        existing["eventCount"] = existing.get("eventCount", 0) + len(po_at_risk_events)
-        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(po_at_risk_events)
-        existing["pendingCount"] = existing.get("pendingCount", 0) + len(po_at_risk_events)
-        apps_summary["material-shortage"] = existing
-
-    # 7d. 901 厂房权限到期预警 EVT-901-EXPIRE:对接 orchestrator PROP-901-EXPIRE proposal
-    permission_expire_events = _build_permission_expire_events(now)
-    events.extend(permission_expire_events)
-    if permission_expire_events:
-        existing = apps_summary.get("facility-access", {})
-        existing["eventCount"] = existing.get("eventCount", 0) + len(permission_expire_events)
-        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(permission_expire_events)
-        existing["pendingCount"] = existing.get("pendingCount", 0) + len(permission_expire_events)
-        apps_summary["facility-access"] = existing
-
-    # 7e. 设备校准超期 EVT-EQUIP-CALIB:对接 orchestrator PROP-EQUIP-CALIB proposal
-    equipment_calib_events = _build_equipment_calibration_events(now)
-    events.extend(equipment_calib_events)
-    if equipment_calib_events:
-        existing = apps_summary.get("equipment-calibration", {})
-        existing["eventCount"] = existing.get("eventCount", 0) + len(equipment_calib_events)
-        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(equipment_calib_events)
-        existing["pendingCount"] = existing.get("pendingCount", 0) + len(equipment_calib_events)
-        apps_summary["equipment-calibration"] = existing
 
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
@@ -2392,8 +2009,8 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
     _build_total = _ts5 - _ts0
     if _build_total > 1.0:
         logger.warning(
-            "[PERF build slow] early=%.2fs proc=%.2fs po=%.2fs warn=%.2fs agent=%.2fs n_events=%d",
-            _ts1 - _ts0, _ts2 - _ts1, _ts3 - _ts2, _ts4 - _ts3, _ts5 - _ts4, len(events),
+            "[PERF build slow] scenarios=%.2fs proc=%.2fs warn=%.2fs agent=%.2fs n_events=%d",
+            _ts1 - _ts0, _ts2 - _ts1, _ts4 - _ts3, _ts5 - _ts4, len(events),
         )
 
     return events, apps_summary

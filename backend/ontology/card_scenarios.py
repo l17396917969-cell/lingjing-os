@@ -34,6 +34,12 @@ class CardScenario:
     deep_query: Callable[[dict], str]          # (item) -> 深度分析问句
     detail_route: Callable[[dict], Optional[str]]  # (item) -> 详情 targetPath
     matcher: Optional[Callable[[str, dict], bool]] = None  # 自定义匹配（默认 startswith）
+    # ── 阶段2：事件构建去重。命中 proposal_category 的提案派生事件，event_factory
+    # 把 context 包成事件 dict（返回 None = 该提案跳过）。无 factory 的场景（warn_replenish
+    # 走 _enrich_warn_events_with_proposals 升级既有事件，不新建）保持 None。[[card_scenarios]]
+    proposal_category: str = ""                     # orchestrator proposal.category
+    context_key: str = ""                           # proposal 上挂的 *_context 键
+    event_factory: Optional[Callable[[dict, dict, str], Optional[dict]]] = None  # (ctx, proposal, now) -> event|None
 
 
 # ── 通用 deep_query 兜底（EVT-EARLY / EVT-WARN-PROP 复用 buildDeepQuery 通用分支）──
@@ -351,6 +357,269 @@ def _equip_route(item: dict) -> str:
     return f"/cosmos?focus=Equipment%23{equip_id}"
 
 
+# ══ event_factory：proposal context → 事件 dict（阶段2，从 ontology/api.py 逐字搬入）══
+def _early_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
+    ref = ctx.get("mo_ref")
+    if not ref:
+        return None
+    ev_id = f"EVT-EARLY-{ref}"
+    completeness_pct = ctx.get("completeness_pct", 0)
+    risky_count = ctx.get("risky_parts_count", 0)
+    customer = ctx.get("customer", "")
+    top_names = ctx.get("top_part_names", "")
+    primary_part = p.get("partName", "")
+    return {
+        "id": ev_id,
+        "eventId": ev_id,
+        "eventCode": ev_id,
+        "appId": "material-shortage",
+        "appName": "齐套率预警",
+        "title": f"工单 {ref} 齐套率 {completeness_pct}%",
+        "subtitle": f"{risky_count} 件物料未达交付量,提前采购可避免缺料",
+        "businessSummary": (
+            f"工单 {ref}{'(' + customer + ')' if customer else ''} 齐套率 {completeness_pct}%,"
+            f"{risky_count} 件物料未达交付量,提前采购可避免缺料"
+        ),
+        "priority": "P1",
+        "status": "pending",
+        "sourceSystem": "Ontology",
+        "sourceObject": f"MO#{ref}",
+        "ontologyNode": "obj:ManufacturingOrder",
+        "affectedEntity": primary_part or ref,
+        "affectedScope": (
+            f"工单 {ref} 缺料涉及:{top_names}" if top_names else f"工单 {ref}"
+        ),
+        "impactSummary": f"齐套率 {completeness_pct}%,提前采购可避免触发缺料事件",
+        "businessImpactLevel": "high",  # ≤60% 齐套率均视为 high,确保通过 _is_decision_item 准入
+        "timestamp": now,
+        "createdAt": now,
+        "updatedAt": now,
+        "data": {
+            "name": primary_part,
+            "trigger_mo": ref,
+            "customer": customer,
+            "completeness_pct": completeness_pct,
+            "all_risky_count": risky_count,
+            "shortage": risky_count,  # 兼容 _build_decision_items 的 shortage 字段读取
+            "top_part_names": top_names,
+            "source": "low_completeness_scan",
+        },
+    }
+
+
+def _po_overdue_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
+    po_id = ctx.get("po_id")
+    if not po_id:
+        return None
+    ev_id = f"EVT-PO-OVERDUE-{po_id}"
+    part_name = ctx.get("part_name", "")
+    sup_name = ctx.get("supplier_name", "")
+    days_overdue = ctx.get("days_overdue", 0)
+    expected = ctx.get("expected_arrival", "")
+    po_ref = ctx.get("po_reference") or po_id
+    qty = ctx.get("qty_ordered", 0)
+    return {
+        "id": ev_id,
+        "eventId": ev_id,
+        "eventCode": ev_id,
+        "appId": "material-shortage",
+        "appName": "采购订单逾期",
+        "title": f"{po_ref} 逾期 {days_overdue} 天",
+        "subtitle": f"{part_name} × {qty} 件,{sup_name} 应到 {expected}",
+        "businessSummary": (
+            f"采购订单 {po_ref}({part_name} × {qty})已逾期 {days_overdue} 天,"
+            f"供应商 {sup_name} 应到 {expected} 未到货,需决策催单或换供应商"
+        ),
+        "priority": "P1",
+        "status": "pending",
+        "sourceSystem": "WMS",
+        "sourceObject": f"PurchaseOrder#{po_id}",
+        "ontologyNode": "obj:PurchaseOrder",
+        "affectedEntity": part_name or po_ref,
+        "affectedScope": (
+            f"采购订单 {po_ref} 应到 {expected} 已逾 {days_overdue} 天,"
+            f"涉及物料 {part_name} × {qty} 件"
+        ),
+        "impactSummary": f"PO {po_ref} 逾 {days_overdue} 天,影响后续工单齐套",
+        "businessImpactLevel": "critical" if days_overdue >= 5 else "high",
+        "timestamp": now,
+        "createdAt": now,
+        "updatedAt": now,
+        "data": {
+            "name": part_name,
+            "po_id": po_id,
+            "po_reference": po_ref,
+            "supplier_id": ctx.get("supplier_id"),
+            "supplier_name": sup_name,
+            "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+            "supplier_risk_flag": ctx.get("supplier_risk_flag"),
+            "qty_ordered": qty,
+            "qty_received": ctx.get("qty_received", 0),
+            "expected_arrival": expected,
+            "days_overdue": days_overdue,
+            "creation_date": ctx.get("creation_date"),
+            "is_po_overdue": True,
+            "source": "po_overdue_scan",
+        },
+    }
+
+
+def _po_at_risk_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
+    po_id = ctx.get("po_id")
+    if not po_id:
+        return None
+    ev_id = f"EVT-PO-ATRISK-{po_id}"
+    part_name = ctx.get("part_name", "")
+    sup_name = ctx.get("supplier_name", "")
+    days_until = ctx.get("days_until_due", 0)
+    expected = ctx.get("expected_arrival", "")
+    po_ref = ctx.get("po_reference") or po_id
+    qty = ctx.get("qty_ordered", 0)
+    return {
+        "id": ev_id,
+        "eventId": ev_id,
+        "eventCode": ev_id,
+        "appId": "material-shortage",
+        "appName": "采购订单逾期风险",
+        "title": f"{po_ref} 到货风险(还有 {days_until} 天)",
+        "subtitle": f"{part_name} × {qty} 件,{sup_name} 预计 {expected} 到货",
+        "businessSummary": (
+            f"采购订单 {po_ref}({part_name} × {qty})预计 {expected} 到货(还有 {days_until} 天),"
+            f"供应商 {sup_name} 履约偏弱,建议提前确认发货状态"
+        ),
+        "priority": "P1",
+        "status": "pending",
+        "sourceSystem": "WMS",
+        "sourceObject": f"PurchaseOrder#{po_id}",
+        "ontologyNode": "obj:PurchaseOrder",
+        "affectedEntity": part_name or po_ref,
+        "affectedScope": (
+            f"采购订单 {po_ref} 预计 {expected} 到货(还有 {days_until} 天),"
+            f"涉及物料 {part_name} × {qty} 件"
+        ),
+        "impactSummary": f"PO {po_ref} 有逾期风险,提前确认可避免缺料",
+        "businessImpactLevel": "high",
+        "timestamp": now,
+        "createdAt": now,
+        "updatedAt": now,
+        "data": {
+            "name": part_name,
+            "po_id": po_id,
+            "po_reference": po_ref,
+            "supplier_id": ctx.get("supplier_id"),
+            "supplier_name": sup_name,
+            "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+            "supplier_risk_flag": ctx.get("supplier_risk_flag"),
+            "lead_time_days": ctx.get("lead_time_days"),
+            "qty_ordered": qty,
+            "qty_received": ctx.get("qty_received", 0),
+            "expected_arrival": expected,
+            "days_until_due": days_until,
+            "risk_score": ctx.get("risk_score"),
+            "signals_used": ctx.get("signals_used"),
+            "long_lead": ctx.get("long_lead"),
+            "creation_date": ctx.get("creation_date"),
+            "is_po_at_risk": True,
+            "source": "po_at_risk_scan",
+        },
+    }
+
+
+def _permission_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
+    perm_id = ctx.get("permission_id") or ""
+    if not perm_id:
+        return None
+    ev_id = f"EVT-901-EXPIRE-{perm_id}"
+    person = ctx.get("person_name", "")
+    building = ctx.get("building_code", "901")
+    expire_date = ctx.get("expire_date", "")
+    remaining = ctx.get("remaining_days", 0)
+    supervisor = ctx.get("supervisor_name", "")
+    auth_type = ctx.get("auth_type", "生产区通行")
+    return {
+        "id": ev_id,
+        "eventId": ev_id,
+        "eventCode": ev_id,
+        "appId": "facility-access",
+        "appName": "厂房权限到期",
+        "title": f"{person} 进{building}厂房权限将到期",
+        "subtitle": f"{auth_type}，{expire_date} 到期（剩 {remaining} 天）",
+        "businessSummary": (
+            f"{person} 进{building}厂房{auth_type}将于 {expire_date} 到期（剩 {remaining} 天），"
+            f"需确认是否续期，如需续期请跳转智能园区系统办理"
+        ),
+        "priority": "P1",
+        "status": "pending",
+        "sourceSystem": "SmartPark",
+        "sourceObject": f"AccessPermission#{perm_id}",
+        "ontologyNode": "obj:AccessPermission",
+        "affectedEntity": person,
+        "affectedScope": f"生产区通行权限到期，{person} 将无法正常进入{building}厂房参与生产",
+        "impactSummary": f"{person} 权限剩 {remaining} 天，影响正常到岗",
+        "businessImpactLevel": "critical" if remaining <= 2 else "high",
+        "timestamp": now,
+        "createdAt": now,
+        "updatedAt": now,
+        "data": {
+            "name": person,
+            "permission_id": perm_id,
+            "person_name": person,
+            "building_code": building,
+            "expire_date": expire_date,
+            "remaining_days": remaining,
+            "auth_type": auth_type,
+            "supervisor_name": supervisor,
+            "is_permission_expire": True,
+            "source": "permission_expire_scan",
+        },
+    }
+
+
+def _equipment_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
+    eq_id = ctx.get("equipment_id") or ""
+    if not eq_id:
+        return None
+    ev_id = f"EVT-EQUIP-CALIB-{eq_id}"
+    name = ctx.get("name", eq_id)
+    location = ctx.get("location", "")
+    calib_due = ctx.get("calibration_due", "")
+    days_overdue = ctx.get("days_overdue", 0)
+    return {
+        "id": ev_id,
+        "eventId": ev_id,
+        "eventCode": ev_id,
+        "appId": "equipment-calibration",
+        "appName": "设备校准超期",
+        "title": f"{name} 校准超期 {days_overdue} 天",
+        "subtitle": f"原定校准日 {calib_due}，当前位置 {location}",
+        "businessSummary": (
+            f"{name} 校准已超期 {days_overdue} 天（原定 {calib_due}），"
+            f"测量数据合规性存疑，需决策是否立即送检"
+        ),
+        "priority": "P1",
+        "status": "pending",
+        "sourceSystem": "MES",
+        "sourceObject": f"Equipment#{eq_id}",
+        "ontologyNode": "obj:Equipment",
+        "affectedEntity": name,
+        "affectedScope": f"设备 {name} 校准超期，检测数据可靠性受影响，生产质量存在合规风险",
+        "impactSummary": f"{name} 超期 {days_overdue} 天，影响质量检测合规",
+        "businessImpactLevel": "critical" if days_overdue >= 14 else "high",
+        "timestamp": now,
+        "createdAt": now,
+        "updatedAt": now,
+        "data": {
+            "name": name,
+            "equipment_id": eq_id,
+            "location": location,
+            "calibration_due": calib_due,
+            "days_overdue": days_overdue,
+            "is_equipment_calibration": True,
+            "source": "equipment_calibration_scan",
+        },
+    }
+
+
 # ── 默认 primary_action：material-shortage 非 PO 卡 → "查看详情/review" ──────
 def _review_action(evt: dict) -> dict:
     return {"label": "查看详情", "type": "review"}
@@ -370,6 +639,9 @@ CARD_SCENARIOS: list[CardScenario] = [
         meta_chips=_early_chips,
         deep_query=_generic_deep,
         detail_route=_material_shortage_route,
+        proposal_category="early_purchase",
+        context_key="completeness_context",
+        event_factory=_early_event,
     ),
     CardScenario(
         key="warn_replenish",
@@ -399,6 +671,9 @@ CARD_SCENARIOS: list[CardScenario] = [
         meta_chips=_po_overdue_chips,
         deep_query=_po_overdue_deep,
         detail_route=_material_shortage_route,
+        proposal_category="po_expedite",
+        context_key="po_overdue_context",
+        event_factory=_po_overdue_event,
     ),
     CardScenario(
         key="po_confirm_shipment",
@@ -413,6 +688,9 @@ CARD_SCENARIOS: list[CardScenario] = [
         meta_chips=_po_atrisk_chips,
         deep_query=_po_atrisk_deep,
         detail_route=_material_shortage_route,
+        proposal_category="po_at_risk",
+        context_key="po_at_risk_context",
+        event_factory=_po_at_risk_event,
     ),
     CardScenario(
         key="permission_expire",
@@ -427,6 +705,9 @@ CARD_SCENARIOS: list[CardScenario] = [
         meta_chips=_permission_chips,
         deep_query=_permission_deep,
         detail_route=_permission_route,
+        proposal_category="permission_expire",
+        context_key="permission_expire_context",
+        event_factory=_permission_event,
     ),
     CardScenario(
         key="equipment_calibration",
@@ -441,6 +722,9 @@ CARD_SCENARIOS: list[CardScenario] = [
         meta_chips=_equip_chips,
         deep_query=_equip_deep,
         detail_route=_equip_route,
+        proposal_category="equipment_calibration",
+        context_key="equipment_calibration_context",
+        event_factory=_equipment_event,
     ),
 ]
 
