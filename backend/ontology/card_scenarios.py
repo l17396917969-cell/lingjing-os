@@ -40,6 +40,11 @@ class CardScenario:
     proposal_category: str = ""                     # orchestrator proposal.category
     context_key: str = ""                           # proposal 上挂的 *_context 键
     event_factory: Optional[Callable[[dict, dict, str], Optional[dict]]] = None  # (ctx, proposal, now) -> event|None
+    # ── 回执文案：把 orchestrator receipt 包成时间轴条目的语义部件（action/trigger/stage/
+    # evidence）。命中 scenario_by_category(receipt.category) 且 receipt 非 None 时，
+    # _merge_orchestrator_receipts 查表取代 per-category elif。无 receipt 的场景（采购默认线
+    # po_expedite/po_confirm_shipment 走 else 兜底、substitution 走独立分支）保持 None。[[card_scenarios]]
+    receipt: Optional[Callable[[dict], dict]] = None  # (rctx) -> {action, trigger, stage, evidenceLabel, evidenceUrl}
 
 
 # ── 通用 deep_query 兜底（EVT-EARLY / EVT-WARN-PROP 复用 buildDeepQuery 通用分支）──
@@ -620,6 +625,55 @@ def _equipment_event(ctx: dict, p: dict, now: str) -> Optional[dict]:
     }
 
 
+# ══ 回执文案：receipt → 时间轴语义部件（从 _merge_orchestrator_receipts 逐字搬入）══
+def _permission_receipt(rctx: dict) -> dict:
+    status = rctx["status"]
+    tracking_step = rctx["tracking_step"]
+    tracking_label = rctx["tracking_label"]
+    agent_label = rctx["agent_label"]
+    action = None
+    if status == "mock_executed":
+        action = f"{agent_label}：{tracking_label or '权限续期提醒已发送'}"
+    elif status == "tracking_progress" and tracking_label:
+        action = f"{agent_label}：{tracking_label}"
+    elif status == "rejected":
+        action = f"{agent_label}：已暂缓该权限续期"
+    stage = {
+        "mock_executed": "续期提醒",
+        "supervisor_acknowledged": "监督员确认",
+        "in_transit": "园区续期中",
+        "delivered": "续期闭环",
+    }.get(tracking_step) or ("续期提醒" if status == "mock_executed" else (tracking_step or "进行中"))
+    return {
+        "action": action,
+        "trigger": "901 厂房权限续期进度",
+        "stage": stage,
+        "evidenceLabel": "查看权限详情",
+        "evidenceUrl": "/workbench/facility-access",
+    }
+
+
+def _equipment_receipt(rctx: dict) -> dict:
+    status = rctx["status"]
+    part_name = rctx["part_name"]
+    agent_label = rctx["agent_label"]
+    event_id = rctx["event_id"]
+    equip_name = part_name if part_name != "该物料" else "设备"
+    action = None
+    if status in ("mock_executed", "approved"):
+        action = f"{agent_label}：{equip_name} 送检已安排，校准单已提交"
+    elif status == "rejected":
+        action = f"{agent_label}：已暂缓 {equip_name} 送检安排"
+    stage = "送检安排" if status in ("mock_executed", "approved") else "暂缓送检"
+    return {
+        "action": action,
+        "trigger": f"{equip_name} 校准送检进度",
+        "stage": stage,
+        "evidenceLabel": "查看设备详情",
+        "evidenceUrl": f"/cosmos?focus=Equipment%23{event_id.replace('EVT-EQUIP-CALIB-', '', 1)}",
+    }
+
+
 # ── 默认 primary_action：material-shortage 非 PO 卡 → "查看详情/review" ──────
 def _review_action(evt: dict) -> dict:
     return {"label": "查看详情", "type": "review"}
@@ -708,6 +762,7 @@ CARD_SCENARIOS: list[CardScenario] = [
         proposal_category="permission_expire",
         context_key="permission_expire_context",
         event_factory=_permission_event,
+        receipt=_permission_receipt,
     ),
     CardScenario(
         key="equipment_calibration",
@@ -725,6 +780,7 @@ CARD_SCENARIOS: list[CardScenario] = [
         proposal_category="equipment_calibration",
         context_key="equipment_calibration_context",
         event_factory=_equipment_event,
+        receipt=_equipment_receipt,
     ),
 ]
 

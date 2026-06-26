@@ -1994,7 +1994,8 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
     # 设计参考 [[lingjing-roadmap-real-interface-driven]] P1a + [[lingjing-anti-event-multiplication]]
     _ts3 = time.time()
     _enrich_warn_events_with_proposals(events)
-    _ts4 = time.time()    # 7. BOM异常: placeholder
+    _ts4 = time.time()
+    # BOM异常: placeholder
     apps_summary["bom-exception"] = {
         **APP_META["bom-exception"],
         "appId": "bom-exception",
@@ -4589,6 +4590,19 @@ def _merge_orchestrator_receipts(items: list) -> list:
         agent_role = agent_role_for(category)
         agent_label = agent_label_for(category)
 
+        # 描述符注册表承接：permission_expire / equipment_calibration 的回执文案查表（receipt 非 None）。
+        # po_expedite/po_at_risk 等 category 虽命中 key，但 receipt=None → rc=None → 走采购默认 else。[[card_scenarios]]
+        _scn = scenario_by_category(category)
+        rc = _scn.receipt({
+            "status": status,
+            "part_name": part_name,
+            "tracking_step": tracking_step,
+            "tracking_label": tracking_label,
+            "agent_label": agent_label,
+            "proposal_id": proposal_id,
+            "event_id": event_id,
+        }) if (_scn is not None and _scn.receipt is not None) else None
+
         action = None
         if is_substitution:
             # 替代件流程文案
@@ -4608,20 +4622,8 @@ def _merge_orchestrator_receipts(items: list) -> list:
                     action = f"工艺助手：已驳回 {part_name} 替代件申请（{rejection_reason}）"
                 else:
                     action = f"工艺助手：已驳回 {part_name} 替代件申请"
-        elif category == "permission_expire":
-            # 901 厂房权限续期：文案用 receipt.tracking_label（来自 _PERMISSION_RENEWAL_STEPS，已自含完整语义）
-            if status == "mock_executed":
-                action = f"{agent_label}：{tracking_label or '权限续期提醒已发送'}"
-            elif status == "tracking_progress" and tracking_label:
-                action = f"{agent_label}：{tracking_label}"
-            elif status == "rejected":
-                action = f"{agent_label}：已暂缓该权限续期"
-        elif category == "equipment_calibration":
-            equip_name = part_name if part_name != "该物料" else "设备"
-            if status in ("mock_executed", "approved"):
-                action = f"{agent_label}：{equip_name} 送检已安排，校准单已提交"
-            elif status == "rejected":
-                action = f"{agent_label}：已暂缓 {equip_name} 送检安排"
+        elif rc is not None:
+            action = rc["action"]
         elif status == "needs_redecision":
             # 驳回闭环：系统生成了一张重新决策卡推给采购员
             rejection_reason = receipt.get("rejection_reason") or ""
@@ -4650,25 +4652,15 @@ def _merge_orchestrator_receipts(items: list) -> list:
         # trigger 文案：去除内部 proposal_id，改为用户视角的业务表述
         if is_substitution:
             trigger_text = f"{part_name} 替代件审批进度"
-        elif category == "permission_expire":
-            trigger_text = "901 厂房权限续期进度"
-        elif category == "equipment_calibration":
-            equip_name_trig = part_name if part_name != "该物料" else "设备"
-            trigger_text = f"{equip_name_trig} 校准送检进度"
+        elif rc is not None:
+            trigger_text = rc["trigger"]
         else:
             trigger_text = f"{part_name} 直采订单进度"
 
         # 阶段标签：用于前端按 event 分组时显示阶段链
         stage_label = None
-        if category == "equipment_calibration":
-            stage_label = "送检安排" if status in ("mock_executed", "approved") else "暂缓送检"
-        elif category == "permission_expire":
-            stage_label = {
-                "mock_executed": "续期提醒",
-                "supervisor_acknowledged": "监督员确认",
-                "in_transit": "园区续期中",
-                "delivered": "续期闭环",
-            }.get(tracking_step) or ("续期提醒" if status == "mock_executed" else (tracking_step or "进行中"))
+        if rc is not None:
+            stage_label = rc["stage"]
         elif status == "mock_executed":
             stage_label = "申请提交" if is_substitution else "下单"
         elif status == "tracking_progress":
@@ -4695,14 +4687,12 @@ def _merge_orchestrator_receipts(items: list) -> list:
             "trigger": trigger_text,
             "evidenceLabel": (
                 "查看替代件申请" if is_substitution
-                else ("查看权限详情" if category == "permission_expire"
-                      else ("查看设备详情" if category == "equipment_calibration" else "查看采购单"))
+                else (rc["evidenceLabel"] if rc is not None else "查看采购单")
             ),
             "evidenceUrl": (
                 f"/workbench/substitution-review?id={proposal_id}" if is_substitution
-                else ("/workbench/facility-access" if category == "permission_expire"
-                      else (f"/cosmos?focus=Equipment%23{event_id.replace('EVT-EQUIP-CALIB-', '', 1)}" if category == "equipment_calibration"
-                            else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage")))
+                else (rc["evidenceUrl"] if rc is not None
+                      else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage"))
             ),
             "status": "done",
             "eventId": event_id or None,
@@ -6531,7 +6521,7 @@ def _intent_tool_get_permission_status(person_name: str) -> dict:
         advisor_reason = str(rec["reason"])
 
     # 构造轻量 evt_dict 供 _build_event_graph 使用
-    # eventId 必须与 _build_permission_expire_events 派生的格式一致：access_permission:{perm_id}
+    # eventId 必须与 card_scenarios._permission_event 派生的格式一致：access_permission:{perm_id}
     _full_perm_key = f"access_permission:{perm_id}"
     evt_dict = {
         "eventId": f"EVT-901-EXPIRE-{_full_perm_key}",
