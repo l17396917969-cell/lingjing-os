@@ -1,17 +1,16 @@
 """
 每个 proposal category 的文案 + 角色元数据注册表。
 
-新增场景线：在此加一个 dict 条目，orchestrator 零改动。
-仅适用于"纯文案类"category——有副作用（overlay 写回、外部 API）的 category
-（po_expedite / po_at_risk）仍由 orchestrator elif 处理副作用，但从此处读文案。
+新增场景线：在此加一个 dict 条目，proposal_action 零改动。
 
 条目结构：
-  agent_label   str          时间轴显示的 agent 角色名
-  ctx_key       str | None   proposal 里存 context dict 的 key；None 表示用顶层字段
+  agent_label     str          时间轴显示的 agent 角色名
+  ctx_key         str | None   proposal 里存 context dict 的 key；None 表示用顶层字段
   approve_message(ctx, entry) -> str
   reject_message(ctx, entry)  -> str
   approve_receipt(ctx, entry) -> str
-  reject_receipt(ctx, entry)  -> str
+  reject_reject(ctx, entry)   -> str
+  post_approve    Callable[[ctx, entry, approved_at], None] | None   approve 后副作用（overlay 写回等）
   ctx: proposal[ctx_key] or {}; entry: 完整 proposal dict
 """
 
@@ -20,6 +19,7 @@ from typing import Callable, Any
 _Entry = dict[str, Any]
 _Ctx = dict[str, Any]
 _MsgFn = Callable[[_Ctx, _Entry], str]
+_PostFn = Callable[[_Ctx, _Entry, str], None]
 
 
 def _meta(
@@ -30,6 +30,7 @@ def _meta(
     reject_message: _MsgFn,
     approve_receipt: _MsgFn,
     reject_receipt: _MsgFn,
+    post_approve: _PostFn | None = None,
 ) -> dict:
     return dict(
         agent_label=agent_label,
@@ -39,7 +40,22 @@ def _meta(
         reject_message=reject_message,
         approve_receipt=approve_receipt,
         reject_receipt=reject_receipt,
+        post_approve=post_approve,
     )
+
+
+def _overlay_po(ctx: _Ctx, approved_at: str) -> None:
+    po_id = ctx.get("po_id")
+    if not po_id:
+        return
+    try:
+        import data_helpers
+        data_helpers.set_object_overlay(f"po:{po_id}", {
+            "expedite_status": "expedited",
+            "expedited_at": approved_at,
+        })
+    except Exception:
+        pass
 
 
 CATEGORY_META: dict[str, dict] = {
@@ -61,8 +77,28 @@ CATEGORY_META: dict[str, dict] = {
         approve_receipt=lambda ctx, e: f"已提交 {ctx.get('person_name', '相关人员')} 权限续期申请",
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('person_name', '相关人员')} 权限续期",
     ),
-    # 下一条场景线在此追加，不改 orchestrator：
-    # "quality_alert": _meta(...)
+    "po_expedite": _meta(
+        agent_label="采购助手",
+        agent_role="procurement",
+        ctx_key="po_overdue_context",
+        approve_message=lambda ctx, e: f"催单函已发出,{ctx.get('supplier_name', '供应商')} 已收到加急要求",
+        reject_message=lambda ctx, e: "已暂缓催单",
+        approve_receipt=lambda ctx, e: f"已发催单函给 {ctx.get('supplier_name', '供应商')},跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 加急到货",
+        reject_receipt=lambda ctx, e: f"已暂缓催单 {ctx.get('po_reference') or ctx.get('po_id', '')}",
+        post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
+    ),
+    "po_at_risk": _meta(
+        agent_label="采购助手",
+        agent_role="procurement",
+        ctx_key="po_at_risk_context",
+        approve_message=lambda ctx, e: f"已向 {ctx.get('supplier_name', '供应商')} 确认 {ctx.get('po_reference') or ctx.get('po_id', '')} 发货状态",
+        reject_message=lambda ctx, e: "已暂缓确认",
+        approve_receipt=lambda ctx, e: f"已向 {ctx.get('supplier_name', '供应商')} 发确认函,跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 发货状态",
+        reject_receipt=lambda ctx, e: f"已暂缓确认 {ctx.get('po_reference') or ctx.get('po_id', '')}",
+        post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
+    ),
+    # 下一条场景线在此追加，proposal_action 零改动：
+    # "equipment_calibration": _meta(...)
 }
 
 

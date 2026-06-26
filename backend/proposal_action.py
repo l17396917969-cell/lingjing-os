@@ -93,51 +93,12 @@ async def proposal_action(req: ProposalActionRequest):
         if action == "approve":
             message = _meta["approve_message"](_ctx, entry_now)
             receipt_action = _meta["approve_receipt"](_ctx, entry_now)
+            post_fn = _meta.get("post_approve")
+            if post_fn:
+                post_fn(_ctx, entry_now, approved_at)
         else:
             message = _meta["reject_message"](_ctx, entry_now)
             receipt_action = _meta["reject_receipt"](_ctx, entry_now)
-    elif cat_now == "po_expedite":
-        agent_label = "采购助手"
-        ctx = _proposal_store[pid].get("po_overdue_context") or {}
-        po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
-        sup_name = ctx.get("supplier_name", "供应商")
-        if action == "approve":
-            receipt_action = f"已发催单函给 {sup_name},跟进 {po_ref} 加急到货"
-            message = f"催单函已发出,{sup_name} 已收到加急要求"
-            po_id = ctx.get("po_id")
-            if po_id:
-                try:
-                    import data_helpers
-                    data_helpers.set_object_overlay(f"po:{po_id}", {
-                        "expedite_status": "expedited",
-                        "expedited_at": approved_at,
-                    })
-                except Exception:
-                    pass
-        else:
-            receipt_action = f"已暂缓催单 {po_ref}"
-            message = "已暂缓催单"
-    elif cat_now == "po_at_risk":
-        agent_label = "采购助手"
-        ctx = _proposal_store[pid].get("po_at_risk_context") or {}
-        po_ref = ctx.get("po_reference") or ctx.get("po_id") or ""
-        sup_name = ctx.get("supplier_name", "供应商")
-        if action == "approve":
-            receipt_action = f"已向 {sup_name} 发确认函,跟进 {po_ref} 发货状态"
-            message = f"已向 {sup_name} 确认 {po_ref} 发货状态"
-            po_id = ctx.get("po_id")
-            if po_id:
-                try:
-                    import data_helpers
-                    data_helpers.set_object_overlay(f"po:{po_id}", {
-                        "expedite_status": "expedited",
-                        "expedited_at": approved_at,
-                    })
-                except Exception:
-                    pass
-        else:
-            receipt_action = f"已暂缓确认 {po_ref}"
-            message = "已暂缓确认"
 
     return {
         "proposal_id": pid,
