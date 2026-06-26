@@ -1,6 +1,8 @@
 # 灵云智 mono repo · AI 工具入口
 
-> 当前环节：**环节二 · orchestrator 拆分**（环节一 ✅ 06-25 验收通过）
+> 当前环节：**环节二 · orchestrator 拆分（收口）**——4 模块已抽出但 `orchestrator.py` 仍 3497 行 > 2000，
+> 下次第一件事是拆到 <2000、pytest 全绿，再进环节四。
+> 已完成：环节一 ✅（06-25）、环节三 ✅（06-26 事件4 验收抽象，描述符注册表落地，加场景=注册表追加一条）。
 > 长远地图：`docs/总任务书_灵云智从原型到终态.md`
 
 ## Claude 启动流程（每次进项目第一步）
@@ -86,6 +88,29 @@
 | `python -m ontology.api` 启 8082 | `python ontology/api.py` |
 | 用 curl 探测端口（Windows） | netstat |
 | **新工作面复制已有页面布局** | **先定义该场景的业务心智，再定交互（缺料≠权限≠预测≠替代件）** |
+| **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |
+| 以为 `_APP_TO_AGENT`/`_AGENT_ROLES` 已被描述符替代 | 它们仍是手维护真值源（app→agent 映射 + timeline/summary 角色枚举）；加角色仍要改这两张表，待环节四前 Step 2「角色注册化」收口 |
+
+## 决策卡描述符注册表（card_scenarios.py）
+
+> 06-26 环节三验收沉淀。新增"走 `_build_decision_items` 渲染路径"的业务场景，**只在
+> `backend/ontology/card_scenarios.py` 的 `CARD_SCENARIOS` 追加一条 `CardScenario`**，消费函数零改动。
+
+一条描述符声明九件套，消费侧全部"查表 + 兜底"：
+
+| 字段 | 喂给哪个消费点 |
+|---|---|
+| `summary` / `urgency` / `primary_action` / `impact_meta` | `_build_decision_items` / `_build_urgency` / `_build_primary_action` |
+| `meta_chips` / `deep_query` / `detail_route` | 前端渲染承接（chips / 深度分析问句 / 详情路由），后端算好下发 |
+| `event_factory` | `_build_scenario_events` 从 proposal context 派生事件（替代旧 `_build_X_events`） |
+| `receipt` | `_merge_orchestrator_receipts` 时间轴回执文案（action/trigger/stage/evidence） |
+
+- 匹配：默认按 `event_prefix` 前缀；需结合 data 标识用 `matcher`；回执按 `scenario_by_category(category)`。
+- **守卫**：`receipt` / `event_factory` 为 `None` 的场景（如 po_expedite 回执走采购默认线）**不被接管**，
+  消费点走原兜底——改描述符时务必保留 `is not None` 守卫，否则 byte 漂移。
+- 不纳入：采购默认线（EVT-MISS/WARN/URG/WO 走 else）、工艺员独立管道（substitution / process_revision
+  走 `_build_engineer_decision_items`）。
+- 改任一字段后跑 byte-identical 门控（curl decision-items×7 角色 + agent-timeline 回执，逐字段 diff 零差异）。
 
 ## 踩坑根因与对策（6 月复盘）
 
