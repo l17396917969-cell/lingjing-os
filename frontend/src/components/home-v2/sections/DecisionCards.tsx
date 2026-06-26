@@ -237,9 +237,11 @@ function DecisionCard({
         if (typeof item.permissionRemainingDays === 'number' && item.permissionRemainingDays >= 0) metas.push(`权限剩 ${item.permissionRemainingDays} 天到期`);
         if (item.permissionExpireDate) metas.push(`到期日 ${item.permissionExpireDate}`);
         if (item.permissionSupervisorName) metas.push(`监督员 ${item.permissionSupervisorName}`);
+        // 后端描述符注册表命中即下发 metaChips,优先消费;否则用上面前端兜底逻辑。[[card_scenarios]]
+        const chips = item.metaChips ?? metas;
         return (
           <div className="pj-hv3-card-impact-meta">
-            {metas.length > 0 ? metas.map((m, i) => <span key={i}>{m}</span>) : <span className="pj-hv3-card-meta-empty">-</span>}
+            {chips.length > 0 ? chips.map((m, i) => <span key={i}>{m}</span>) : <span className="pj-hv3-card-meta-empty">-</span>}
           </div>
         );
       })()}
@@ -342,7 +344,7 @@ function DecisionCard({
         <button
           type="button"
           className="pj-hv3-card-deep-link"
-          onClick={() => navigate(`/intent/answer?q=${encodeURIComponent(buildDeepQuery(item))}`)}
+          onClick={() => navigate(`/intent/answer?q=${encodeURIComponent(item.deepQuery ?? buildDeepQuery(item))}`)}
           title="基于该决策上下文深入查证业务数据"
         >
           深度分析

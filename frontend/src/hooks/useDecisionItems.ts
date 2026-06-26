@@ -61,6 +61,9 @@ export interface DecisionItemVM {
   sourceEventId: string | null;
   appId: string | null;
   targetPath: string | null;
+  // 描述符注册表下发的渲染承接（命中场景才有，否则 null → 走前端兜底）。[[card_scenarios]]
+  metaChips: string[] | null;
+  deepQuery: string | null;
   recommendation: DecisionRecommendationVM | null;
   proposalId: string | null;
   proposalCategory: string | null;
@@ -163,6 +166,10 @@ function adaptDecisionItem(raw: Record<string, unknown>, index: number): Decisio
     sourceEventId: typeof raw.sourceEventId === 'string' && raw.sourceEventId.trim() ? raw.sourceEventId.trim() : null,
     appId: typeof raw.appId === 'string' && raw.appId.trim() ? raw.appId.trim() : null,
     targetPath: typeof raw.targetPath === 'string' && raw.targetPath.trim() ? raw.targetPath.trim() : null,
+    metaChips: Array.isArray(raw.metaChips)
+      ? (raw.metaChips as unknown[]).filter((c): c is string => typeof c === 'string')
+      : null,
+    deepQuery: typeof raw.deepQuery === 'string' && raw.deepQuery.trim() ? raw.deepQuery.trim() : null,
     recommendation,
     proposalId: typeof raw.proposalId === 'string' && raw.proposalId.trim() ? raw.proposalId.trim() : null,
     proposalCategory: typeof raw.proposalCategory === 'string' && raw.proposalCategory.trim() ? raw.proposalCategory.trim() : null,

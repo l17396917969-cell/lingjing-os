@@ -19,6 +19,7 @@ _PARENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PARENT_DIR not in _sys.path:
     _sys.path.insert(0, _PARENT_DIR)
 import data_helpers
+from ontology.card_scenarios import scenario_for, scenario_by_category
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -4088,6 +4089,12 @@ def _build_urgency(evt: dict) -> dict:
     event_code = str(evt.get("eventCode", evt.get("id", "")))
     data = evt.get("data") or {}
 
+    # 描述符注册表命中即查表（EARLY/WARN-PROP/PO-OVERDUE/PO-ATRISK/901/EQUIP）;
+    # 未命中走下方采购默认线 + 兜底。[[card_scenarios]]
+    scn = scenario_for(event_code, data)
+    if scn is not None:
+        return scn.urgency(evt, data)
+
     # EVT-EARLY 齐套率预警:按齐套率派生
     if event_code.startswith("EVT-EARLY-"):
         completeness_pct = data.get("completeness_pct", 100)
@@ -4200,6 +4207,10 @@ def _build_urgency(evt: dict) -> dict:
 def _build_primary_action(evt: dict) -> dict:
     app_id = evt.get("appId", "")
     impact = evt.get("businessImpactLevel", "medium")
+    # 描述符注册表命中即查表;未命中走下方按 app_id 的默认线。[[card_scenarios]]
+    scn = scenario_for(str(evt.get("eventCode", evt.get("id", ""))), evt.get("data") or {})
+    if scn is not None:
+        return scn.primary_action(evt)
     if app_id == "supplier-mgmt":
         if impact == "critical":
             return {"label": "确认下达", "type": "confirm"}
@@ -4374,52 +4385,13 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             shortage_int = 0
 
         event_code = str(evt.get("eventCode", evt.get("id", "")))
-        is_early_event = event_code.startswith("EVT-EARLY-")
-        is_process_event = event_code.startswith("EVT-PROCESS-")
-        is_warn_replenish = event_code.startswith("EVT-WARN-") and (data or {}).get("is_warn_replenish")
-        is_po_overdue = event_code.startswith("EVT-PO-OVERDUE-")
-        is_po_at_risk = event_code.startswith("EVT-PO-ATRISK-")
-        is_permission_expire = event_code.startswith("EVT-901-EXPIRE-")
-        is_equipment_calibration = event_code.startswith("EVT-EQUIP-CALIB-")
+        # 描述符注册表:EARLY/WARN-PROP/PO-OVERDUE/PO-ATRISK/901/EQUIP 命中即查表;
+        # 未命中(采购默认线 EVT-MISS/WARN/URG/WO)走下方 part_name 兜底。[[card_scenarios]]
+        scn = scenario_for(event_code, data)
 
         # 业务化 summary
-        if is_early_event:
-            # 齐套率预警:工单维度
-            mo_ref = data.get("trigger_mo", "")
-            completeness = data.get("completeness_pct", 0)
-            risky_count = data.get("all_risky_count", 0)
-            customer = data.get("customer", "")
-            if mo_ref:
-                summary = f"工单 {mo_ref}{'(' + customer + ')' if customer else ''} 齐套率 {completeness}%"
-            else:
-                summary = f"齐套率预警:{risky_count} 件物料未达交付量"
-        elif is_process_event:
-            # 工艺规程升级:类件维度,简洁短句([[lingjing-decision-card-anatomy]] 段 3 ≤15 字)
-            cat = data.get("category", "")
-            rate = data.get("rejection_rate_pct", 0)
-            summary = f"{cat} 类件驳回率 {rate}%"
-        elif is_warn_replenish:
-            # P1a 库存逼近:物料维度,段 3 ≤15 字
-            ratio = data.get("ratio_to_safety_pct", 0)
-            summary = f"{part_name} 库存逼近 {ratio}%"
-        elif is_po_overdue:
-            # PO 逾期:订单维度,summary 只说"谁·什么"(天数归"关键数据"段,避免重复)
-            po_ref = data.get("po_reference", "")
-            summary = f"{po_ref} 采购逾期"
-        elif is_po_at_risk:
-            # PO 逾期风险:订单维度,summary 只说"谁·风险"(临近天数归"关键数据"段)
-            po_ref = data.get("po_reference", "")
-            summary = f"{po_ref} 到货风险"
-        elif is_permission_expire:
-            # 901 厂房权限到期:人员维度,summary 只说"谁·什么"(剩余天数归"关键数据"段)
-            person = data.get("person_name", "")
-            building = data.get("building_code", "901")
-            summary = f"{person} 进{building}厂房权限将到期"
-        elif is_equipment_calibration:
-            # 设备校准超期:设备维度,summary 只说"谁·什么"(超期天数归"关键数据"段)
-            equip_name = data.get("name", "设备")
-            days = data.get("days_overdue", 0)
-            summary = f"{equip_name} 校准超期 {days} 天"
+        if scn is not None:
+            summary = scn.summary(data, part_name)
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4434,7 +4406,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # EVT-WARN-PROP 是物料维度逼近(还未真缺料),跳过 stop_warning(还没停工时间)
         # EVT-PO-OVERDUE 是订单维度,聚焦在 PO 履约不在工单停工,跳过避免语义错位
         stop_warning = None
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire and not is_equipment_calibration:
+        if part_name and scn is None:
             try:
                 prediction = _predict_part_delay_impact(part_name, days=7)
                 critical_mos = [
@@ -4468,7 +4440,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
 
         # 拍板必需依据:影响 N 张工单 + 最早交期(EVT-EARLY 走工单维度,不复用)
         impact_meta: dict = {}
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire and not is_equipment_calibration:
+        if part_name and scn is None:
             try:
                 from data_helpers import get_impact_chain
                 chain = get_impact_chain(part_name, max_orders=20)
@@ -4480,77 +4452,10 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             except Exception:
                 pass
 
-        # EVT-EARLY 工单维度上下文:N 件物料未达交付量
-        if is_early_event:
-            impact_meta["risky_parts_count"] = data.get("all_risky_count", 0)
-            impact_meta["mo_ref"] = data.get("trigger_mo", "")
-
-        # EVT-PROCESS 工艺规程升级上下文:总样本数 + 主因占比 + 适用路线
-        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]]
-        if is_process_event:
-            impact_meta["pattern_total_samples"] = data.get("total_samples", 0)
-            impact_meta["pattern_primary_code"] = data.get("primary_rejection_code", "")
-            impact_meta["pattern_primary_pct"] = data.get("primary_rejection_pct", 0)
-            impact_meta["applicable_route_hint"] = data.get("applicable_route_hint", "")
-
-        # EVT-WARN-PROP 库存逼近上下文:剩余 + 安全线 + 占比
-        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]]
-        if is_warn_replenish:
-            in_stock = data.get("in_stock", 0) or 0
-            safety = data.get("safety_stock", 0) or 0
-            impact_meta["warn_in_stock"] = round(float(in_stock))
-            impact_meta["warn_safety_stock"] = round(float(safety))
-            impact_meta["warn_shortage_to_safety"] = data.get("shortage_to_safety", 0)
-
-        # EVT-PO-OVERDUE 上下文:供应商履约率 + 涉及物料数量
-        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]]
-        if is_po_overdue:
-            sup_name = data.get("supplier_name", "")
-            on_time_rate = data.get("supplier_on_time_rate")
-            on_time_pct = int(on_time_rate * 100) if isinstance(on_time_rate, (int, float)) else None
-            impact_meta["po_supplier_name"] = sup_name
-            impact_meta["po_supplier_on_time_pct"] = on_time_pct
-            impact_meta["po_supplier_risk_flag"] = data.get("supplier_risk_flag", "none")
-            impact_meta["po_qty_ordered"] = data.get("qty_ordered", 0)
-            impact_meta["po_part_name"] = data.get("name", "")
-            impact_meta["po_reference"] = data.get("po_reference", "")
-            impact_meta["po_days_overdue"] = data.get("days_overdue", 0)
-            impact_meta["po_expected_arrival"] = data.get("expected_arrival", "")
-
-        # EVT-PO-ATRISK 逾期风险预测上下文:供应商履约率 + 临近天数 + 风险分
-        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]];诚实红线:只用真实字段
-        if is_po_at_risk:
-            sup_name = data.get("supplier_name", "")
-            on_time_rate = data.get("supplier_on_time_rate")
-            on_time_pct = int(on_time_rate * 100) if isinstance(on_time_rate, (int, float)) else None
-            impact_meta["po_supplier_name"] = sup_name
-            impact_meta["po_supplier_on_time_pct"] = on_time_pct
-            impact_meta["po_supplier_risk_flag"] = data.get("supplier_risk_flag", "none")
-            impact_meta["po_qty_ordered"] = data.get("qty_ordered", 0)
-            impact_meta["po_part_name"] = data.get("name", "")
-            impact_meta["po_reference"] = data.get("po_reference", "")
-            impact_meta["po_expected_arrival"] = data.get("expected_arrival", "")
-            impact_meta["po_days_until_due"] = data.get("days_until_due", 0)
-            impact_meta["po_risk_score"] = data.get("risk_score", 0)
-            impact_meta["po_long_lead"] = data.get("long_lead", False)
-            impact_meta["po_lead_time_days"] = data.get("lead_time_days", 0)
-
-        # EVT-901-EXPIRE 厂房权限到期上下文:人员 + 剩余天数 + 监督员
-        # 段 4 上下文 ≤ 2 项, [[lingjing-decision-card-anatomy]]
-        if is_permission_expire:
-            impact_meta["permission_person_name"] = data.get("person_name", "")
-            impact_meta["permission_building_code"] = data.get("building_code", "901")
-            impact_meta["permission_expire_date"] = data.get("expire_date", "")
-            impact_meta["permission_remaining_days"] = data.get("remaining_days", 0)
-            impact_meta["permission_supervisor_name"] = data.get("supervisor_name", "")
-            impact_meta["permission_auth_type"] = data.get("auth_type", "")
-
-        # EVT-EQUIP-CALIB 设备校准超期上下文:设备名 + 超期天数 + 位置 + 原定校准日
-        if is_equipment_calibration:
-            impact_meta["equip_name"] = data.get("name", "")
-            impact_meta["equip_location"] = data.get("location", "")
-            impact_meta["equip_calibration_due"] = data.get("calibration_due", "")
-            impact_meta["equip_days_overdue"] = data.get("days_overdue", 0)
+        # 场景上下文(关键数据段):描述符命中即查表注入 impact_meta(snake_case 键),
+        # item dict 下方按 camelCase 读取。各场景字段定义见 [[card_scenarios]]。
+        if scn is not None:
+            impact_meta.update(scn.impact_meta(data))
 
         item: dict = {
             "id": f"decision-{evt['id']}",
@@ -4608,6 +4513,16 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             "equipCalibrationDue": impact_meta.get("equip_calibration_due"),
             "equipDaysOverdue": impact_meta.get("equip_days_overdue"),
         }
+        # 渲染承接:描述符命中即下发关键数据行/深问/详情路由,前端优先消费;
+        # 未命中(采购默认线)为 None,前端走原有 if-chain 兜底。[[card_scenarios]]
+        if scn is not None:
+            item["metaChips"] = scn.meta_chips(item)
+            item["deepQuery"] = scn.deep_query(item)
+            item["targetPath"] = scn.detail_route(item)
+        else:
+            item["metaChips"] = None
+            item["deepQuery"] = None
+            item["targetPath"] = None
         if rec:
             item["recommendation"] = rec
         items.append(item)
