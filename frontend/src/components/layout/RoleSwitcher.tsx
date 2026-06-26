@@ -1,22 +1,24 @@
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, ShieldCheck, ShoppingBag, Cog, HardHat } from 'lucide-react';
-import { useRole, ROLE_PROFILES, type UserRole } from '@/context/RoleContext';
+import { useRole } from '@/context/RoleContext';
 
-const ROLE_ICONS: Record<UserRole, typeof ShieldCheck> = {
+// icon 映射：前端视觉关注点，加新角色在此追加一行
+const ROLE_ICONS: Record<string, typeof ShieldCheck> = {
   admin: ShieldCheck,
   procurement: ShoppingBag,
   engineer: Cog,
   workshop_supervisor: HardHat,
   inspector: ShieldCheck,
 };
+const DEFAULT_ICON = ShieldCheck;
 
 export default function RoleSwitcher() {
-  const { role, profile, setRole } = useRole();
+  const { role, profile, profiles, setRole } = useRole();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const Icon = ROLE_ICONS[role];
+  const Icon = ROLE_ICONS[role] ?? DEFAULT_ICON;
 
   useEffect(() => {
     if (!open) return;
@@ -45,8 +47,8 @@ export default function RoleSwitcher() {
       {open && (
         <div className="pj-role-dropdown" role="listbox">
           <div className="pj-role-dropdown-header">切换角色</div>
-          {ROLE_PROFILES.map(p => {
-            const ItemIcon = ROLE_ICONS[p.role];
+          {profiles.map(p => {
+            const ItemIcon = ROLE_ICONS[p.role] ?? DEFAULT_ICON;
             const active = p.role === role;
             return (
               <button

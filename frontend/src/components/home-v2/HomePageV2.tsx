@@ -41,44 +41,15 @@ function pickHotPartName(decisionItems: { partName: string | null; urgency: { le
   return pool[0].partName!;
 }
 
-// 开放问答 chip 候选池(每次点击随机抽一条,而不是 render 时锁定一条)
-// 全部不带规则关键词(避免误命中 impact/history/graph/shortage 承接),走 LLM 兜底
-const OPEN_QA_POOL: Record<string, string[]> = {
-  procurement: [
-    '这周排产压力最大的环节在哪条线?',
-    '最近一段时间哪类物料的采购周期变长了?',
-    '我手上待处理的事项里,先做哪一件最划算?',
-    '本周新到货的物料里,质量问题集中在谁?',
-    '从履约表现看,哪些供应商值得长期合作?',
-    '如果只能保一个紧急工单,优先保哪一个?',
-    '我们最近一次缺料是怎么扛过来的?',
-    '同样规格的物料,A 货 B 货成本差多少?',
-  ],
-  engineer: [
-    '最近这条线的异常率为什么上来了?',
-    '同类件历史驳回主因集中在什么环节?',
-    'SMT 工序最近一周的良率波动正常吗?',
-    '哪些规程版本的现场反馈不太理想?',
-    '相似工艺路线之间能不能合并优化?',
-  ],
-  inspector: [
-    '当前有哪些设备校准已超期还在线运行?',
-    '最近一批次的扭矩记录有没有异常数据?',
-    '本周哪条线的质检不良率最高?',
-    '有哪些测量仪器的校准到期在下个月内?',
-    '上次质量预警是什么原因触发的?',
-  ],
-};
-
-// chip 用 sentinel 占位,真正的随机问句在用户点击时才生成
+// chip sentinel：开放问答 chip 点击时随机从 profile.openQaPool 抽一条
 const OPEN_QA_SENTINEL_PREFIX = '__OPEN_QA__:';
 
-function pickOpenQuery(role: string): string {
-  const pool = OPEN_QA_POOL[role] || OPEN_QA_POOL.procurement;
-  return pool[Math.floor(Math.random() * pool.length)];
-}
-
-function buildSuggestions(role: string, decisionItems: { partName: string | null; urgency: { level: string }; affectedOrdersCount: number | null }[], phase: HomePhase) {
+function buildSuggestions(
+  chips: { id: string; label: string; query: string }[],
+  roleId: string,
+  decisionItems: { partName: string | null; urgency: { level: string }; affectedOrdersCount: number | null }[],
+  phase: HomePhase,
+) {
   if (phase === 'workbench') {
     return [
       { id: 'w1', label: '供应商表现', query: '这个供应商历史表现怎么样' },
@@ -86,39 +57,20 @@ function buildSuggestions(role: string, decisionItems: { partName: string | null
       { id: 'w3', label: '影响范围', query: '缺料影响了几张在产工单' },
     ];
   }
+  if (!chips.length) return [];
   const part = pickHotPartName(decisionItems);
-  // 6 个 chip 严格对应 5 类承接：impact / history / graph(relation) / shortage-snapshot / LLM 兜底
-  // 标签命名 + 提示词关键词必须能稳定落到目标承接页，避免被 _classify_intent 关键词错判
-  if (role === 'engineer') {
-    return [
-      { id: 'e1', label: '查兼容性', query: `${part} 替代件的电气、机械、工艺兼容性如何?` },
-      { id: 'e2', label: '看工艺路线', query: `${part} 在 SMT 工序的工艺路线和关键步骤?` },
-      { id: 'e3', label: '查驳回历史', query: `${part} 同类件历史驳回案例和理由有哪些?` },
-      { id: 'e4', label: '看影响范围', query: `如果驳回 ${part} 替代件方案,会影响哪些工单?` },
-      { id: 'e5', label: '开放问答', query: `${OPEN_QA_SENTINEL_PREFIX}engineer` },
-    ];
-  }
-  if (role === 'inspector') {
-    return [
-      { id: 'i1', label: '校准超期设备', query: '当前有哪些设备校准已超期还在线运行?' },
-      { id: 'i2', label: '本周不良率', query: '本周哪条线的质检不良率最高?' },
-      { id: 'i3', label: '即将到期', query: '有哪些测量仪器的校准到期在下个月内?' },
-      { id: 'i4', label: '开放问答', query: `${OPEN_QA_SENTINEL_PREFIX}inspector` },
-    ];
-  }
-  // 默认采购员视角（5 个）
-  return [
-    // → impact (如果 + 影响 + 几天)
-    { id: 'p1', label: '看影响范围', query: `如果 ${part} 缺料持续 3 天,会影响哪些工单和客户交期?` },
-    // → graph (用在哪/上下游 关键词)
-    { id: 'p2', label: '看关联物料', query: `${part} 用在哪些在产工单?上下游还有哪些关联?` },
-    // → history (上次 关键词)
-    { id: 'p3', label: '找历史案例', query: `${part} 上次缺料是怎么解决的?用了多久?` },
-    // → shortage-snapshot (库存还剩/还能用多久 关键词)
-    { id: 'p4', label: '看物料快照', query: `${part} 库存还剩多少?还能用多久?` },
-    // → LLM 兜底（不含任何规则关键词，无实体抽取）
-    { id: 'p5', label: '开放问答', query: `${OPEN_QA_SENTINEL_PREFIX}procurement` },
-  ];
+  return chips.map(c => ({
+    id: c.id,
+    label: c.label,
+    // 替换占位符：{part} → 热点物料, {id} → 角色 id
+    query: c.query.replace(/\{part\}/g, part).replace(/\{id\}/g, roleId),
+  }));
+}
+
+function pickOpenQuery(pool: string[], fallbackRole: string): string {
+  if (pool.length) return pool[Math.floor(Math.random() * pool.length)];
+  // 最终兜底（理论上 fallback profile 的 openQaPool 也是空，走通用文案）
+  return `请帮我分析一下当前 ${fallbackRole} 视角下最需要关注的问题`;
 }
 
 function highlightNumbers(text: string): ReactNode {
@@ -140,7 +92,7 @@ const DEBUG_SESSION_ID = 'homepage-missing-data';
 
 export default function HomePageV2() {
   const navigate = useNavigate();
-  const { role } = useRole();
+  const { role, profile } = useRole();
   const [query, setQuery] = useState('');
   const [submitError, setSubmitError] = useState<string | undefined>(undefined);
   const [phase, setPhase] = useState<HomePhase>('standby');
@@ -175,8 +127,8 @@ export default function HomePageV2() {
   const reloadWorkbench = wb.retryEvents;
 
   const suggestions = useMemo(
-    () => buildSuggestions(role, decisionItems, phase),
-    [role, decisionItems, phase],
+    () => buildSuggestions(profile.chips, role, decisionItems, phase),
+    [profile.chips, role, decisionItems, phase],
   );
 
   const rawHeadline = decisionState === 'loading' ? '正在整理今日事项…' : foldedSummary;
@@ -694,12 +646,12 @@ export default function HomePageV2() {
                     className="pj-hwb2-agent-toggle"
                     onClick={() => setAgentPanelOpen(v => !v)}
                   >
-                    <span className="pj-library-detail-card-title" style={{ marginBottom: 0 }}>采购助手状态</span>
+                    <span className="pj-library-detail-card-title" style={{ marginBottom: 0 }}>{profile.agentLabel || '助手'}状态</span>
                     {agentPanelOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                   </button>
                   {agentPanelOpen && (
                     <div className="pj-hwb2-agent-body">
-                      <AgentWorkPanel agentName="procurement-agent" />
+                      <AgentWorkPanel agentName={profile.agentName || 'procurement-agent'} />
                     </div>
                   )}
                 </div>
@@ -828,8 +780,7 @@ export default function HomePageV2() {
           onQueryChange={(v) => {
             // chip 命中开放问答 sentinel → 当场随机抽一条真实问句填入
             if (v.startsWith(OPEN_QA_SENTINEL_PREFIX)) {
-              const r = v.slice(OPEN_QA_SENTINEL_PREFIX.length) || 'procurement';
-              setQuery(pickOpenQuery(r));
+              setQuery(pickOpenQuery(profile.openQaPool, role));
               return;
             }
             setQuery(v);

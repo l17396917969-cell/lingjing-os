@@ -20,6 +20,7 @@ if _PARENT_DIR not in _sys.path:
     _sys.path.insert(0, _PARENT_DIR)
 import data_helpers
 from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category
+import role_registry as _role_reg
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -3301,26 +3302,16 @@ class AgentSummaryResponse(BaseModel):
 
 # ── Agent mapping constants ───────────────────────────────────────────────────
 
-_APP_TO_AGENT: dict[str, tuple[str, str]] = {
-    "stock-monitor": ("procurement", "采购助手"),
-    "supplier-mgmt": ("procurement", "采购助手"),
-    "material-shortage": ("procurement", "采购助手"),
-    "production-orders": ("planner", "排程助手"),
-    "facility-access": ("workshop_supervisor", "车间主任"),  # 901 厂房权限到期(EVT-901-EXPIRE)
-    "bom-exception": ("engineer", "工程助手"),
-    "process-route": ("engineer", "工程助手"),  # 工艺规程升级类(飞轮第二层 EVT-PROCESS)
-    "equipment-calibration": ("inspector", "设备助手"),  # 设备校准超期(EVT-EQUIP-CALIB)
-}
+# 从注册表派生（role_registry.py 是唯一真相源）
+_APP_TO_AGENT: dict[str, tuple[str, str]] = _role_reg.APP_TO_AGENT
+# production-orders / planner 暂未纳入注册表（无前端角色），保留兜底
+_APP_TO_AGENT.setdefault("production-orders", ("planner", "排程助手"))
 
-_AGENT_ROLES = {
-    "procurement": {"agentRole": "procurement", "agentLabel": "采购助手"},
-    "planner": {"agentRole": "planner", "agentLabel": "排程助手"},
-    "engineer": {"agentRole": "engineer", "agentLabel": "工程助手"},
-    "quality": {"agentRole": "quality", "agentLabel": "质量助手"},
-    "sales": {"agentRole": "sales", "agentLabel": "销售助手"},
-    "workshop_supervisor": {"agentRole": "workshop_supervisor", "agentLabel": "车间主任"},
-    "inspector": {"agentRole": "inspector", "agentLabel": "设备助手"},
-}
+_AGENT_ROLES = _role_reg.AGENT_ROLES
+# planner/quality/sales 暂未有前端角色，保留供 timeline 显示
+_AGENT_ROLES.setdefault("planner", {"agentRole": "planner", "agentLabel": "排程助手"})
+_AGENT_ROLES.setdefault("quality", {"agentRole": "quality", "agentLabel": "质量助手"})
+_AGENT_ROLES.setdefault("sales", {"agentRole": "sales", "agentLabel": "销售助手"})
 
 STATUS_TEXT_TEMPLATES = {
     "done": "{agentLabel}已完成{actionDesc}，{resultDesc}",
@@ -4462,12 +4453,15 @@ def _build_agent_summary(events: list, decision_count: int, role: str = "procure
                 status_type = "in_progress" if critical else "done"
             else:
                 status_type = "done"
+        elif agent_role == "inspector":
+            # equipment_calibration 超期事件 → in_progress；无事件 → done
+            status_type = "in_progress" if role_events else "done"
         elif agent_role == "planner":
             has_active = any(e.get("appId") == "production-orders" for e in role_events)
             status_type = "in_progress" if has_active else "done"
-        elif agent_role == "engineer":
+        elif agent_role in ("engineer", "quality", "workshop_supervisor"):
             status_type = "done"
-        elif agent_role == "quality":
+        else:
             status_type = "done"
 
         status_text = _build_agent_status_text(
@@ -4513,6 +4507,12 @@ def _build_folded_summary(items: list, decision_count: int, role: str = "procure
         return f"今天有 {decision_count} 项待你拍板的事，其中 {critical_count} 项今日必拍。"
 
     return f"今天有 {decision_count} 项待你拍板的事。"
+
+
+@app.get("/api/roles")
+def get_roles():
+    """角色注册表 — 前端拉取角色列表、chips、openQaPool、agentName。"""
+    return {"code": 0, "message": "ok", "data": _role_reg.ROLE_REGISTRY}
 
 
 @app.get("/api/v1/home/agent-summary")
