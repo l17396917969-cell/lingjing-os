@@ -2316,6 +2316,10 @@ def _scan_equipment_calibration_proposals() -> int:
         existing = _proposal_store.get(proposal_id)
         if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
             continue
+        # 补 partName：设备名来自 equipment_calibration_context.name（inspection_engine 用 data.part_name，设备对象无此字段）
+        if not entry.get("partName"):
+            ctx = entry.get("equipment_calibration_context") or {}
+            entry["partName"] = ctx.get("name") or eq_id
         _proposal_store[proposal_id] = entry
 
     # auto_dismiss:已不在活跃集合里的 PROP-EQUIP-CALIB- → 设备已送检/进入 maintenance

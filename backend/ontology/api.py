@@ -1890,6 +1890,73 @@ def _build_permission_expire_events(now: str) -> list:
     return events
 
 
+def _build_equipment_calibration_events(now: str) -> list:
+    """从 orchestrator 拉取活跃的 PROP-EQUIP-CALIB proposal，派生 EVT-EQUIP-CALIB 事件。
+
+    主责:inspector（质检员）。
+    通过 _is_decision_item 准入:businessImpactLevel=high，priority=P1。
+    """
+    events = []
+    try:
+        proposals = _get_proposals_cached()
+    except Exception:
+        return events
+
+    for p in proposals:
+        if not isinstance(p, dict):
+            continue
+        if p.get("category") != "equipment_calibration":
+            continue
+        if p.get("status") != "pending_approval":
+            continue
+        ctx = p.get("equipment_calibration_context") or {}
+        eq_id = ctx.get("equipment_id") or ""
+        if not eq_id:
+            continue
+
+        ev_id = f"EVT-EQUIP-CALIB-{eq_id}"
+        name = ctx.get("name", eq_id)
+        location = ctx.get("location", "")
+        calib_due = ctx.get("calibration_due", "")
+        days_overdue = ctx.get("days_overdue", 0)
+
+        events.append({
+            "id": ev_id,
+            "eventId": ev_id,
+            "eventCode": ev_id,
+            "appId": "equipment-calibration",
+            "appName": "设备校准超期",
+            "title": f"{name} 校准超期 {days_overdue} 天",
+            "subtitle": f"原定校准日 {calib_due}，当前位置 {location}",
+            "businessSummary": (
+                f"{name} 校准已超期 {days_overdue} 天（原定 {calib_due}），"
+                f"测量数据合规性存疑，需决策是否立即送检"
+            ),
+            "priority": "P1",
+            "status": "pending",
+            "sourceSystem": "MES",
+            "sourceObject": f"Equipment#{eq_id}",
+            "ontologyNode": "obj:Equipment",
+            "affectedEntity": name,
+            "affectedScope": f"设备 {name} 校准超期，检测数据可靠性受影响，生产质量存在合规风险",
+            "impactSummary": f"{name} 超期 {days_overdue} 天，影响质量检测合规",
+            "businessImpactLevel": "critical" if days_overdue >= 14 else "high",
+            "timestamp": now,
+            "createdAt": now,
+            "updatedAt": now,
+            "data": {
+                "name": name,
+                "equipment_id": eq_id,
+                "location": location,
+                "calibration_due": calib_due,
+                "days_overdue": days_overdue,
+                "is_equipment_calibration": True,
+                "source": "equipment_calibration_scan",
+            },
+        })
+    return events
+
+
 def _enrich_warn_events_with_proposals(events: list) -> None:
     """P1a:把有 PROP-EARLY-WARN-{partId} proposal 关联的 EVT-WARN-{id} 事件升级。
 
@@ -2293,6 +2360,16 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(permission_expire_events)
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(permission_expire_events)
         apps_summary["facility-access"] = existing
+
+    # 7e. 设备校准超期 EVT-EQUIP-CALIB:对接 orchestrator PROP-EQUIP-CALIB proposal
+    equipment_calib_events = _build_equipment_calibration_events(now)
+    events.extend(equipment_calib_events)
+    if equipment_calib_events:
+        existing = apps_summary.get("equipment-calibration", {})
+        existing["eventCount"] = existing.get("eventCount", 0) + len(equipment_calib_events)
+        existing["highPriorityCount"] = existing.get("highPriorityCount", 0) + len(equipment_calib_events)
+        existing["pendingCount"] = existing.get("pendingCount", 0) + len(equipment_calib_events)
+        apps_summary["equipment-calibration"] = existing
 
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
@@ -3613,6 +3690,7 @@ _APP_TO_AGENT: dict[str, tuple[str, str]] = {
     "facility-access": ("workshop_supervisor", "车间主任"),  # 901 厂房权限到期(EVT-901-EXPIRE)
     "bom-exception": ("engineer", "工程助手"),
     "process-route": ("engineer", "工程助手"),  # 工艺规程升级类(飞轮第二层 EVT-PROCESS)
+    "equipment-calibration": ("inspector", "设备助手"),  # 设备校准超期(EVT-EQUIP-CALIB)
 }
 
 _AGENT_ROLES = {
@@ -3622,6 +3700,7 @@ _AGENT_ROLES = {
     "quality": {"agentRole": "quality", "agentLabel": "质量助手"},
     "sales": {"agentRole": "sales", "agentLabel": "销售助手"},
     "workshop_supervisor": {"agentRole": "workshop_supervisor", "agentLabel": "车间主任"},
+    "inspector": {"agentRole": "inspector", "agentLabel": "设备助手"},
 }
 
 STATUS_TEXT_TEMPLATES = {
@@ -4099,6 +4178,16 @@ def _build_urgency(evt: dict) -> dict:
         else:
             return {"label": f"权限剩 {remaining} 天,请尽快确认", "level": "medium"}
 
+    # 设备校准超期:按超期天数派生
+    if event_code.startswith("EVT-EQUIP-CALIB-"):
+        days = data.get("days_overdue", 0)
+        if days >= 14:
+            return {"label": "超期 2 周以上,今日安排", "level": "critical"}
+        elif days >= 7:
+            return {"label": f"超期 {days} 天,本周送检", "level": "high"}
+        else:
+            return {"label": f"超期 {days} 天,近期安排", "level": "medium"}
+
     # 兜底
     if impact == "critical" or priority == "P1":
         return {"label": "高优先级,尽快拍板", "level": "high"}
@@ -4129,6 +4218,8 @@ def _build_primary_action(evt: dict) -> dict:
         return {"label": "查看详情", "type": "review"}
     elif app_id == "facility-access":
         return {"label": "确认续期", "type": "confirm"}
+    elif app_id == "equipment-calibration":
+        return {"label": "安排送检", "type": "confirm"}
     return {"label": "查看详情", "type": "review"}
 
 
@@ -4289,6 +4380,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         is_po_overdue = event_code.startswith("EVT-PO-OVERDUE-")
         is_po_at_risk = event_code.startswith("EVT-PO-ATRISK-")
         is_permission_expire = event_code.startswith("EVT-901-EXPIRE-")
+        is_equipment_calibration = event_code.startswith("EVT-EQUIP-CALIB-")
 
         # 业务化 summary
         if is_early_event:
@@ -4323,6 +4415,11 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             person = data.get("person_name", "")
             building = data.get("building_code", "901")
             summary = f"{person} 进{building}厂房权限将到期"
+        elif is_equipment_calibration:
+            # 设备校准超期:设备维度,summary 只说"谁·什么"(超期天数归"关键数据"段)
+            equip_name = data.get("name", "设备")
+            days = data.get("days_overdue", 0)
+            summary = f"{equip_name} 校准超期 {days} 天"
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4337,7 +4434,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # EVT-WARN-PROP 是物料维度逼近(还未真缺料),跳过 stop_warning(还没停工时间)
         # EVT-PO-OVERDUE 是订单维度,聚焦在 PO 履约不在工单停工,跳过避免语义错位
         stop_warning = None
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire and not is_equipment_calibration:
             try:
                 prediction = _predict_part_delay_impact(part_name, days=7)
                 critical_mos = [
@@ -4371,7 +4468,7 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
 
         # 拍板必需依据:影响 N 张工单 + 最早交期(EVT-EARLY 走工单维度,不复用)
         impact_meta: dict = {}
-        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire:
+        if part_name and not is_early_event and not is_process_event and not is_warn_replenish and not is_po_overdue and not is_po_at_risk and not is_permission_expire and not is_equipment_calibration:
             try:
                 from data_helpers import get_impact_chain
                 chain = get_impact_chain(part_name, max_orders=20)
@@ -4448,6 +4545,13 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             impact_meta["permission_supervisor_name"] = data.get("supervisor_name", "")
             impact_meta["permission_auth_type"] = data.get("auth_type", "")
 
+        # EVT-EQUIP-CALIB 设备校准超期上下文:设备名 + 超期天数 + 位置 + 原定校准日
+        if is_equipment_calibration:
+            impact_meta["equip_name"] = data.get("name", "")
+            impact_meta["equip_location"] = data.get("location", "")
+            impact_meta["equip_calibration_due"] = data.get("calibration_due", "")
+            impact_meta["equip_days_overdue"] = data.get("days_overdue", 0)
+
         item: dict = {
             "id": f"decision-{evt['id']}",
             "agentRole": agent_role,
@@ -4498,6 +4602,11 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             "permissionRemainingDays": impact_meta.get("permission_remaining_days"),
             "permissionSupervisorName": impact_meta.get("permission_supervisor_name"),
             "permissionAuthType": impact_meta.get("permission_auth_type"),
+            # EVT-EQUIP-CALIB 设备校准超期专属字段(质检员视角)
+            "equipName": impact_meta.get("equip_name"),
+            "equipLocation": impact_meta.get("equip_location"),
+            "equipCalibrationDue": impact_meta.get("equip_calibration_due"),
+            "equipDaysOverdue": impact_meta.get("equip_days_overdue"),
         }
         if rec:
             item["recommendation"] = rec
@@ -4606,6 +4715,12 @@ def _build_engineer_decision_items(role: str = "engineer") -> DecisionItemsRespo
                     "percent": round(rejected / total * 100) if total else 0,
                 }
 
+        compat_hint = compatibility_hint or {}
+        rec_reason = (
+            f"{part_name} 与 {compat_hint.get('to_part', '')} 兼容性已初步验证，建议批准"
+            if compat_hint.get("to_part")
+            else f"{part_name} 替代件申请待工艺员复核兼容性"
+        )
         items.append({
             "id": f"engineer-{app['application_id']}",
             "agentRole": "engineer",
@@ -4624,6 +4739,12 @@ def _build_engineer_decision_items(role: str = "engineer") -> DecisionItemsRespo
             "rejectionRateHint": rejection_rate_hint,
             "categoryLesson": category_lesson,
             "attentionSignal": _get_part_attention(part_name, role),  # 飞轮 L2 crosstalk
+            "recommendation": {
+                "path": "substitution_request",
+                "path_label": "批准替代件",
+                "confidence": "高" if compat_hint.get("to_part") else "中",
+                "reason": rec_reason,
+            },
         })
 
     # 追加工艺规程升级类 PROP-PROCESS proposal(飞轮第二层闭环)
@@ -4963,6 +5084,12 @@ def _merge_orchestrator_receipts(items: list) -> list:
                 action = f"{agent_label}：{tracking_label}"
             elif status == "rejected":
                 action = f"{agent_label}：已暂缓该权限续期"
+        elif category == "equipment_calibration":
+            equip_name = part_name if part_name != "该物料" else "设备"
+            if status in ("mock_executed", "approved"):
+                action = f"{agent_label}：{equip_name} 送检已安排，校准单已提交"
+            elif status == "rejected":
+                action = f"{agent_label}：已暂缓 {equip_name} 送检安排"
         elif status == "needs_redecision":
             # 驳回闭环：系统生成了一张重新决策卡推给采购员
             rejection_reason = receipt.get("rejection_reason") or ""
@@ -4993,12 +5120,17 @@ def _merge_orchestrator_receipts(items: list) -> list:
             trigger_text = f"{part_name} 替代件审批进度"
         elif category == "permission_expire":
             trigger_text = "901 厂房权限续期进度"
+        elif category == "equipment_calibration":
+            equip_name_trig = part_name if part_name != "该物料" else "设备"
+            trigger_text = f"{equip_name_trig} 校准送检进度"
         else:
             trigger_text = f"{part_name} 直采订单进度"
 
         # 阶段标签：用于前端按 event 分组时显示阶段链
         stage_label = None
-        if category == "permission_expire":
+        if category == "equipment_calibration":
+            stage_label = "送检安排" if status in ("mock_executed", "approved") else "暂缓送检"
+        elif category == "permission_expire":
             stage_label = {
                 "mock_executed": "续期提醒",
                 "supervisor_acknowledged": "监督员确认",
@@ -5031,12 +5163,14 @@ def _merge_orchestrator_receipts(items: list) -> list:
             "trigger": trigger_text,
             "evidenceLabel": (
                 "查看替代件申请" if is_substitution
-                else ("查看权限详情" if category == "permission_expire" else "查看采购单")
+                else ("查看权限详情" if category == "permission_expire"
+                      else ("查看设备详情" if category == "equipment_calibration" else "查看采购单"))
             ),
             "evidenceUrl": (
                 f"/workbench/substitution-review?id={proposal_id}" if is_substitution
                 else ("/workbench/facility-access" if category == "permission_expire"
-                      else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage"))
+                      else (f"/cosmos?focus=Equipment%23{event_id.replace('EVT-EQUIP-CALIB-', '', 1)}" if category == "equipment_calibration"
+                            else (f"/workbench/material-shortage?eventId={event_id}" if event_id else "/workbench/material-shortage")))
             ),
             "status": "done",
             "eventId": event_id or None,
