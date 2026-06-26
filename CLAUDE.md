@@ -1,8 +1,8 @@
 # 灵云智 mono repo · AI 工具入口
 
-> 当前环节：**环节二 · orchestrator 拆分（收口）**——4 模块已抽出但 `orchestrator.py` 仍 3497 行 > 2000，
-> 下次第一件事是拆到 <2000、pytest 全绿，再进环节四。
-> 已完成：环节一 ✅（06-25）、环节三 ✅（06-26 事件4 验收抽象，描述符注册表落地，加场景=注册表追加一条）。
+> 当前环节：**环节四 · 配置化**（EventRule 表单 + `/graph` 建对象/关系 UI）。
+> 已完成：环节一 ✅（06-25）、环节二 ✅（06-26）、环节三 ✅（06-26）、角色注册化 ✅（06-26，`role_registry.py` + `GET /api/roles`）、P0-1.5 能力层注册化 ✅（06-26，inspector INTENT_TOOLS + 时间轴角色过滤）。
+> `INTENT_TOOLS`（8082）已有 9 个工具含设备校准 + 质检不良率；加角色 = 改 `role_registry.py` 一个文件。
 > 长远地图：`docs/总任务书_灵云智从原型到终态.md`
 
 ## Claude 启动流程（每次进项目第一步）
@@ -89,7 +89,7 @@
 | 用 curl 探测端口（Windows） | netstat |
 | **新工作面复制已有页面布局** | **先定义该场景的业务心智，再定交互（缺料≠权限≠预测≠替代件）** |
 | **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |
-| 以为 `_APP_TO_AGENT`/`_AGENT_ROLES` 已被描述符替代 | 它们仍是手维护真值源（app→agent 映射 + timeline/summary 角色枚举）；加角色仍要改这两张表，待环节四前 Step 2「角色注册化」收口 |
+| 加角色改多处文件 | `backend/role_registry.py` 是唯一真值源；`_APP_TO_AGENT`/`_AGENT_ROLES` 由注册表自动派生，加角色 = 改 `role_registry.py` 一个文件 |
 
 ## 决策卡描述符注册表（card_scenarios.py）
 
