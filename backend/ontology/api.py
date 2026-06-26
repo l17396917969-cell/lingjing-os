@@ -6396,6 +6396,34 @@ INTENT_TOOLS = [
             }
         }
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_equipment_calibration",
+            "description": "查询设备的校准状态：校准到期日、是否超期、超期天数、设备当前状态。用户问'校准记录'/'校准超期'/'这台设备校准情况'/'有哪些设备超期'时用此工具。优先于 find_part_events 使用。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "name_or_id": {"type": "string", "description": "设备名（如 Tohnichi 数字扭矩测试仪）或 ID（如 TORQUE-TESTER-01），留空返回全部超期设备"}
+                },
+                "required": []
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_quality_summary",
+            "description": "查询产线质检不良率和本周质量概况：各产线不良率排名、主要缺陷类型、关联设备。用户问'不良率'/'哪条线质量最差'/'本周质检情况'时用此工具。",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "line_name": {"type": "string", "description": "产线名（如 机加工线、电子装配线），留空返回全部产线汇总"}
+                },
+                "required": []
+            }
+        }
+    },
 ]
 
 
@@ -6667,6 +6695,75 @@ def _intent_tool_get_event_graph(event_id: str) -> dict:
     }
 
 
+_EQUIPMENT_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mock_data", "objects", "equipment.json")
+_QUALITY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "mock_data", "objects", "quality_records.json")
+
+
+def _intent_tool_get_equipment_calibration(name_or_id: str) -> dict:
+    """查询设备校准状态，读 equipment.json。"""
+    try:
+        with open(_EQUIPMENT_FILE, encoding="utf-8") as f:
+            devices = json.load(f)
+    except Exception as e:
+        return {"found": False, "error": str(e)}
+
+    today = datetime.now(timezone.utc).date()
+    q = name_or_id.strip().lower()
+
+    def _enrich(d: dict) -> dict:
+        due = d.get("calibration_due", "")
+        try:
+            due_date = datetime.strptime(due, "%Y-%m-%d").date()
+            overdue_days = (today - due_date).days
+        except Exception:
+            due_date = None
+            overdue_days = 0
+        return {
+            "id": d.get("id"),
+            "name": d.get("name"),
+            "type": d.get("type"),
+            "location": d.get("location"),
+            "status": d.get("status"),
+            "calibration_due": due,
+            "overdue_days": overdue_days if overdue_days > 0 else 0,
+            "is_overdue": overdue_days > 0 and d.get("status") != "maintenance",
+        }
+
+    if not q:
+        overdue = [_enrich(d) for d in devices if _enrich(d)["is_overdue"]]
+        return {"found": True, "query": "all_overdue", "overdue_count": len(overdue), "devices": overdue}
+
+    matched = []
+    for d in devices:
+        if q in d.get("name", "").lower() or q in d.get("id", "").lower():
+            matched.append(_enrich(d))
+    if not matched:
+        return {"found": False, "query": name_or_id, "message": f"未找到与「{name_or_id}」匹配的设备"}
+    return {"found": True, "query": name_or_id, "devices": matched}
+
+
+def _intent_tool_get_quality_summary(line_name: str) -> dict:
+    """查询产线不良率，读 quality_records.json。"""
+    try:
+        with open(_QUALITY_FILE, encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        return {"found": False, "error": str(e)}
+
+    lines = data.get("lines", [])
+    summary = data.get("weekly_summary", {})
+    q = line_name.strip().lower()
+
+    if q:
+        matched = [ln for ln in lines if q in ln.get("name", "").lower() or q in ln.get("line_id", "").lower()]
+        if not matched:
+            return {"found": False, "query": line_name, "message": f"未找到产线「{line_name}」"}
+        return {"found": True, "query": line_name, "lines": matched, "weekly_summary": summary}
+
+    sorted_lines = sorted(lines, key=lambda x: x.get("week_defect_rate", 0), reverse=True)
+    return {"found": True, "query": "all", "lines": sorted_lines, "weekly_summary": summary}
+
+
 _INTENT_TOOL_DISPATCH = {
     "get_part_snapshot": lambda args: _intent_tool_get_part_snapshot(args.get("name", "")),
     "find_suppliers_for_part": lambda args: _intent_tool_find_suppliers_for_part(args.get("part", "")),
@@ -6675,6 +6772,8 @@ _INTENT_TOOL_DISPATCH = {
     "find_part_events": lambda args: _intent_tool_find_part_events(args.get("part", "")),
     "get_permission_status": lambda args: _intent_tool_get_permission_status(args.get("person_name", "")),
     "get_event_graph": lambda args: _intent_tool_get_event_graph(args.get("event_id", "")),
+    "get_equipment_calibration": lambda args: _intent_tool_get_equipment_calibration(args.get("name_or_id", "")),
+    "get_quality_summary": lambda args: _intent_tool_get_quality_summary(args.get("line_name", "")),
 }
 
 
@@ -6688,6 +6787,8 @@ _INTENT_TOOL_LABEL = {
     "find_part_events": "调取物料相关事件",
     "get_permission_status": "查询厂房通行权限状态",
     "get_event_graph": "查询事件关联图谱",
+    "get_equipment_calibration": "查询设备校准状态",
+    "get_quality_summary": "查询产线质检不良率",
 }
 
 
@@ -6896,6 +6997,56 @@ def _build_rich_blocks_for_intent(tool_raw_results: list[dict]) -> list[dict]:
                         ],
                     })
 
+        elif tool_name == "get_equipment_calibration":
+            devices = data.get("devices") or []
+            if devices:
+                blocks.append({
+                    "type": "table",
+                    "title": "设备校准状态",
+                    "columns": ["设备名称", "类型", "位置", "校准到期日", "超期天数", "当前状态"],
+                    "rows": [
+                        [
+                            d.get("name", ""),
+                            d.get("type", "—"),
+                            d.get("location", "—"),
+                            d.get("calibration_due", "—"),
+                            f"{d.get('overdue_days', 0)} 天" if d.get("is_overdue") else "未超期",
+                            d.get("status", "—"),
+                        ]
+                        for d in devices
+                    ],
+                })
+
+        elif tool_name == "get_quality_summary":
+            lines = data.get("lines") or []
+            if lines:
+                blocks.append({
+                    "type": "table",
+                    "title": "本周产线不良率",
+                    "columns": ["产线", "本周不良率", "检验数", "不良数", "主要缺陷", "关联设备"],
+                    "rows": [
+                        [
+                            ln.get("name", ""),
+                            f"{ln.get('week_defect_rate', 0)}%",
+                            str(ln.get("weekly_inspected", 0)),
+                            str(ln.get("weekly_defects", 0)),
+                            ln.get("top_defect_type", "—"),
+                            "、".join(ln.get("related_equipment", [])),
+                        ]
+                        for ln in lines
+                    ],
+                })
+                chart_data = [
+                    {"name": ln.get("name", ""), "不良率": ln.get("week_defect_rate", 0)}
+                    for ln in lines
+                ]
+                blocks.append({
+                    "type": "chart",
+                    "chartType": "bar",
+                    "title": "各产线本周不良率（%）",
+                    "data": chart_data,
+                })
+
     return blocks
 
 
@@ -6918,6 +7069,8 @@ _INTENT_ANSWER_SYSTEM = """你是工业智能助手"灵云智"，帮助采购员
 - 用户问"已经处理了吗/有事件没" → find_part_events
 - 用户问"权限还有多久/续期怎么走/能不能进厂" → get_permission_status
 - 用户问"这个事件影响了什么/关联了哪些实体/能不能看图" → get_event_graph
+- 用户问"校准记录/校准超期/某设备校准情况/哪些设备超期" → get_equipment_calibration（优先于 find_part_events）
+- 用户问"不良率/哪条线质量最差/本周质检/缺陷率" → get_quality_summary
 - 复合问题（如"靠谱吗 + 影响哪些"）→ 多个工具组合调用
 
 最多 5 轮工具调用，调完后请直接给出答案。"""

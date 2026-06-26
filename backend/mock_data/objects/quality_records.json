@@ -1,0 +1,54 @@
+{
+  "lines": [
+    {
+      "line_id": "LINE-SMT-01",
+      "name": "电子装配线",
+      "description": "SMT 贴装 + AOI 检测 + 焊接，主要负责 PCBA 类产品",
+      "week_defect_rate": 1.8,
+      "month_defect_rate": 2.1,
+      "weekly_inspected": 1240,
+      "weekly_defects": 22,
+      "top_defect_type": "虚焊",
+      "top_defect_count": 9,
+      "related_equipment": ["AOI-INSPECT-01", "SOLDER-STATION-01"],
+      "last_updated": "2026-06-25"
+    },
+    {
+      "line_id": "LINE-STRUCT-01",
+      "name": "结构件总装线",
+      "description": "机械结构装配 + 扭矩紧固，负责框架与连接件组装",
+      "week_defect_rate": 0.9,
+      "month_defect_rate": 1.1,
+      "weekly_inspected": 670,
+      "weekly_defects": 6,
+      "top_defect_type": "扭矩不达标",
+      "top_defect_count": 4,
+      "related_equipment": ["TORQUE-TESTER-01", "CALIPER-01"],
+      "last_updated": "2026-06-25"
+    },
+    {
+      "line_id": "LINE-MACH-01",
+      "name": "机加工线",
+      "description": "车铣磨加工 + 尺寸检验，负责精密零件加工",
+      "week_defect_rate": 2.6,
+      "month_defect_rate": 2.3,
+      "weekly_inspected": 385,
+      "weekly_defects": 10,
+      "top_defect_type": "尺寸超差",
+      "top_defect_count": 6,
+      "related_equipment": ["ROUGH-METER-01", "HEIGHT-GAUGE-01"],
+      "last_updated": "2026-06-25"
+    }
+  ],
+  "weekly_summary": {
+    "week": "2026-W26",
+    "start": "2026-06-23",
+    "end": "2026-06-26",
+    "total_inspected": 2295,
+    "total_defects": 38,
+    "overall_defect_rate": 1.66,
+    "highest_defect_line": "LINE-MACH-01",
+    "highest_defect_line_name": "机加工线",
+    "note": "机加工线本周不良率 2.6%，较上周上升 0.5pp，主因 ROUGH-METER-01 粗糙度仪校准超期 11 天，建议优先安排校准。"
+  }
+}
