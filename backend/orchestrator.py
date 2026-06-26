@@ -2305,6 +2305,53 @@ def _scan_permission_expire_proposals() -> int:
                 if p.get("status") == "pending_approval" and str(p.get("category")) == "permission_expire"])
 
 
+def _scan_equipment_calibration_proposals() -> int:
+    """秘书巡检:校准已超期且非维护中设备 → PROP-EQUIP-CALIB-{equipment_id} 送检 proposal。
+
+    镜像 _scan_permission_expire_proposals 的 dedup/heal/落盘 模式。
+    声明驱动:generate_equipment_calibration(inspection_rules)产出骨架+context+recommendation。
+    去重:同一设备 id 已 mock_executed/rejected/approved 不重生成。
+    自愈:设备送检完成/进入 maintenance → auto_dismiss。
+    """
+    try:
+        from data_helpers import _load_all_objects, reset_cache
+        reset_cache()
+        all_objects = _load_all_objects()
+    except Exception:
+        return 0
+
+    today = datetime.now(timezone.utc).date()
+    active_equipment_ids: set = set()
+
+    from inspection_rules import generate_equipment_calibration
+    now_zulu = _to_zulu(datetime.now(timezone.utc))
+    generated = generate_equipment_calibration(all_objects, today, now_zulu)
+    for proposal_id, entry in generated.items():
+        eq_id = proposal_id.replace("PROP-EQUIP-CALIB-", "", 1)
+        active_equipment_ids.add(eq_id)
+        existing = _proposal_store.get(proposal_id)
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+            continue
+        _proposal_store[proposal_id] = entry
+
+    # auto_dismiss:已不在活跃集合里的 PROP-EQUIP-CALIB- → 设备已送检/进入 maintenance
+    for pid, entry in list(_proposal_store.items()):
+        if not pid.startswith("PROP-EQUIP-CALIB-"):
+            continue
+        eq_id = pid.replace("PROP-EQUIP-CALIB-", "", 1)
+        if eq_id in active_equipment_ids:
+            continue
+        if entry.get("status") == "pending_approval":
+            entry["status"] = "auto_dismissed"
+            entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
+            entry["dismiss_reason"] = "设备校准已完成或已送检，预警自动消除"
+
+    _save_proposals()
+    return len([p for p in _proposal_store.values()
+                if p.get("status") == "pending_approval"
+                and str(p.get("category")) == "equipment_calibration"])
+
+
 def _scan_no_supplier_substitution_proposals() -> int:
     """秘书巡检:无在册供应商的物料 → 自动生成 substitution_request proposal。
 
@@ -3431,6 +3478,11 @@ async def startup():
     # 901 厂房权限到期预警 → PROP-901-EXPIRE-{perm_id} proposal
     try:
         _scan_permission_expire_proposals()
+    except Exception:
+        pass
+    # 设备校准超期 → PROP-EQUIP-CALIB-{equipment_id} 送检 proposal
+    try:
+        _scan_equipment_calibration_proposals()
     except Exception:
         pass
     for proposal_id in list(_proposal_store.keys()):

@@ -298,3 +298,47 @@ def _permission_expire_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 def generate_permission_expire(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
     return interpret_rule(PERMISSION_EXPIRE, all_objects, today, now_zulu=now_zulu,
                           recommend_fn=_permission_expire_recommend)
+
+
+# ── equipment_calibration：校准已超期且非维护中的设备 → 安排送检 ─────────────────────
+EQUIPMENT_CALIBRATION = EventRule.from_dict({
+    "rule_id": "equipment_calibration",
+    "source": {"driver": "mock_objects", "object_prefix": "equipment:"},
+    "filter": [
+        {"field": "data.status", "neq": "maintenance"},
+    ],
+    "trigger": {"field": "data.calibration_due", "operator": "lt_today"},
+    "conditions": [{"field": "data.calibration_due", "empty": False}],
+    "context_fields": [
+        {"as_key": "equipment_id", "kind": "self_field", "field": "equipment_id", "default": ""},
+        {"as_key": "name", "kind": "self_field", "field": "name", "default": ""},
+        {"as_key": "location", "kind": "self_field", "field": "location", "default": ""},
+        {"as_key": "calibration_due", "kind": "self_field", "field": "calibration_due", "default": ""},
+        {"as_key": "days_overdue", "kind": "date_diff", "date_field": "calibration_due",
+         "date_direction": "today_minus"},
+    ],
+    "emit": {
+        "proposal_id_tpl": "PROP-EQUIP-CALIB-{equipment_id}",
+        "event_id_tpl": "EVT-EQUIP-CALIB-{equipment_id}",
+        "category": "equipment_calibration",
+        "recommendation_path": "equipment_calibration_schedule",
+        "agent_role": "maintenance",
+    },
+    "heal": {"dismiss_reason": "设备校准已完成或已送检，预警自动消除"},
+})
+
+
+def _equipment_calibration_recommend(node: dict, ctx: dict, _all: dict) -> dict:
+    name = ctx["name"]
+    days = ctx["days_overdue"]
+    due = ctx["calibration_due"]
+    confidence = "高" if days >= 7 else "中"
+    reason = (f"{name} 校准已超期 {days} 天（原定 {due}），"
+              f"建议立即安排送检，避免检测数据合规性存疑。")
+    return {"path": "equipment_calibration_schedule", "path_label": "安排送检",
+            "confidence": confidence, "reason": reason}
+
+
+def generate_equipment_calibration(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
+    return interpret_rule(EQUIPMENT_CALIBRATION, all_objects, today, now_zulu=now_zulu,
+                          recommend_fn=_equipment_calibration_recommend)

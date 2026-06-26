@@ -193,5 +193,31 @@
     "location": "热处理车间",
     "description": "起落架液压阀热处理（淬火回火）",
     "domain": "production"
+  },
+  {
+    "id": "equipment:TORQUE-TESTER-01",
+    "equipment_id": "TORQUE-TESTER-01",
+    "name": "Tohnichi 数字扭矩测试仪",
+    "category": "measurement",
+    "status": "active",
+    "model": "DTRD200CN",
+    "purchased_at": "2022-07-14",
+    "calibration_due": "2026-06-10",
+    "location": "电子组装车间-C 线",
+    "description": "装配工序扭矩校验专用，日均使用量高，校准已逾期仍在线",
+    "domain": "production"
+  },
+  {
+    "id": "equipment:ROUGH-METER-01",
+    "equipment_id": "ROUGH-METER-01",
+    "name": "Mitutoyo SJ-410 表面粗糙度仪",
+    "category": "measurement",
+    "status": "active",
+    "model": "SJ-410",
+    "purchased_at": "2023-01-18",
+    "calibration_due": "2026-06-15",
+    "location": "机加车间-A 区",
+    "description": "液压阀精磨后粗糙度检测，校准已逾期，测量数据合规性存疑",
+    "domain": "production"
   }
 ]

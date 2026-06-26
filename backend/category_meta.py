@@ -97,12 +97,23 @@ CATEGORY_META: dict[str, dict] = {
         reject_receipt=lambda ctx, e: f"已暂缓确认 {ctx.get('po_reference') or ctx.get('po_id', '')}",
         post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
     ),
+    "equipment_calibration": _meta(
+        agent_label="设备助手",
+        agent_role="maintenance",
+        ctx_key="equipment_calibration_context",
+        approve_message=lambda ctx, e: f"{ctx.get('name', '设备')} 送检已安排，校准单已提交",
+        reject_message=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
+        approve_receipt=lambda ctx, e: (
+            f"已安排 {ctx.get('name', '设备')} 送检"
+            f"（超期 {ctx.get('days_overdue', 0)} 天，原定 {ctx.get('calibration_due', '')}）"
+        ),
+        reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
+    ),
     # 下一条场景线在此追加，proposal_action 零改动：
-    # "equipment_calibration": _meta(...)
 }
 
 
-# 未注册的 category（purchase_order / early_purchase / po_expedite / po_at_risk 等）
+# 未注册的 category（purchase_order / early_purchase 等）
 # 回落采购助手——这些是采购线默认角色，与 orchestrator else 兜底一致。
 _DEFAULT_AGENT_LABEL = "采购助手"
 _DEFAULT_AGENT_ROLE = "procurement"
