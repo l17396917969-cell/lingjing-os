@@ -322,7 +322,7 @@ EQUIPMENT_CALIBRATION = EventRule.from_dict({
         "event_id_tpl": "EVT-EQUIP-CALIB-{equipment_id}",
         "category": "equipment_calibration",
         "recommendation_path": "equipment_calibration_schedule",
-        "agent_role": "maintenance",
+        "agent_role": "workshop_supervisor",
     },
     "heal": {"dismiss_reason": "设备校准已完成或已送检，预警自动消除"},
 })

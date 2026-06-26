@@ -99,7 +99,7 @@ CATEGORY_META: dict[str, dict] = {
     ),
     "equipment_calibration": _meta(
         agent_label="设备助手",
-        agent_role="maintenance",
+        agent_role="workshop_supervisor",
         ctx_key="equipment_calibration_context",
         approve_message=lambda ctx, e: f"{ctx.get('name', '设备')} 送检已安排，校准单已提交",
         reject_message=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
