@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useRole } from '@/context/RoleContext';
 
-const API_URL = '/api/v1/home/agent-timeline';
+const API_BASE = '/api/v1/home/agent-timeline';
 const REQUEST_TIMEOUT_MS = 8000;
 const POLL_INTERVAL_MS = 5000;
 
@@ -109,14 +110,15 @@ interface FetchResult {
   groups: TimelineGroupVM[];
 }
 
-async function fetchTimeline(signal: AbortSignal): Promise<FetchResult> {
+async function fetchTimeline(signal: AbortSignal, role: string): Promise<FetchResult> {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const abortCurrent = () => controller.abort();
   signal.addEventListener('abort', abortCurrent, { once: true });
 
+  const url = role ? `${API_BASE}?role=${encodeURIComponent(role)}` : API_BASE;
   try {
-    const response = await fetch(API_URL, { cache: 'no-store', signal: controller.signal });
+    const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
     if (!response.ok) throw new Error(`agent-timeline 接口返回 ${response.status}`);
 
     const payload = (await response.json()) as { code: number; message: string; data: { items: unknown[]; groups?: unknown[] } | null };
@@ -142,6 +144,7 @@ async function fetchTimeline(signal: AbortSignal): Promise<FetchResult> {
 }
 
 export function useAgentTimeline() {
+  const { role } = useRole();
   const [items, setItems] = useState<AgentTimelineItemVM[]>([]);
   const [groups, setGroups] = useState<TimelineGroupVM[]>([]);
   const [state, setState] = useState<AgentTimelineState>('loading');
@@ -151,7 +154,7 @@ export function useAgentTimeline() {
     const controller = new AbortController();
     setState('loading');
 
-    fetchTimeline(controller.signal)
+    fetchTimeline(controller.signal, role)
       .then((result) => {
         if (result.items.length === 0) {
           setItems([]);
@@ -171,7 +174,7 @@ export function useAgentTimeline() {
       });
 
     return () => controller.abort();
-  }, [reloadToken]);
+  }, [reloadToken, role]);
 
   useEffect(() => {
     const id = window.setInterval(() => setReloadToken((v) => v + 1), POLL_INTERVAL_MS);

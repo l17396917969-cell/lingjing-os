@@ -997,6 +997,80 @@ class ChatRequest(BaseModel):
     session_id: str = "default"
 
 
+_QMS_DATA_PATH = os.path.join(os.path.dirname(__file__), "mock_data", "objects", "equipment.json")
+
+
+def _qms_query(message: str) -> str:
+    """读取设备台账 JSON，按问题内容筛选并返回自然语言摘要。"""
+    try:
+        with open(_QMS_DATA_PATH, encoding="utf-8") as f:
+            equipment = json.load(f)
+    except Exception as e:
+        return f"设备台账读取失败：{e}"
+
+    from datetime import date as _date
+    today = _date.today()
+
+    # 超期设备
+    overdue = [
+        eq for eq in equipment
+        if eq.get("calibration_due") and _date.fromisoformat(eq["calibration_due"]) < today
+        and eq.get("status") != "maintenance"
+    ]
+    # 1 个月内到期
+    soon = [
+        eq for eq in equipment
+        if eq.get("calibration_due")
+        and today <= _date.fromisoformat(eq["calibration_due"]) <= today.replace(day=min(today.day + 30, 28))
+        and eq.get("status") != "maintenance"
+    ]
+
+    # 若问题提到具体设备名，优先精确匹配
+    msg_lower = message.lower()
+    matched = [eq for eq in equipment if eq.get("name", "").lower() in msg_lower or
+               any(word in msg_lower for word in eq.get("name", "").split() if len(word) > 1)]
+
+    lines = []
+
+    if matched:
+        lines.append(f"【精确匹配设备】共 {len(matched)} 台：")
+        for eq in matched[:5]:
+            due = eq.get("calibration_due", "未知")
+            try:
+                due_d = _date.fromisoformat(due)
+                delta = (today - due_d).days
+                status_str = f"校准已超期 {delta} 天" if delta > 0 else f"距校准到期还有 {-delta} 天"
+            except Exception:
+                status_str = f"校准到期：{due}"
+            lines.append(
+                f"  - {eq['name']}（{eq.get('equipment_id','')}）"
+                f"  状态：{eq.get('status','unknown')}  {status_str}"
+                f"  位置：{eq.get('location','')}  描述：{eq.get('description','')}"
+            )
+
+    lines.append(f"\n【校准超期设备】共 {len(overdue)} 台：")
+    for eq in overdue[:10]:
+        due = eq.get("calibration_due", "")
+        try:
+            days = (today - _date.fromisoformat(due)).days
+        except Exception:
+            days = 0
+        lines.append(
+            f"  - {eq['name']}（{eq.get('equipment_id','')}）"
+            f"  超期 {days} 天  位置：{eq.get('location','')}  状态：{eq.get('status','')}"
+        )
+
+    if soon:
+        lines.append(f"\n【1 个月内即将到期】共 {len(soon)} 台：")
+        for eq in soon[:5]:
+            lines.append(f"  - {eq['name']}  到期日：{eq.get('calibration_due','')}")
+
+    if not matched and not overdue and not soon:
+        lines.append("当前设备台账中未检测到校准超期或即将到期设备。")
+
+    return "\n".join(lines)
+
+
 _ROUTE_SYSTEM = (
     "You are a routing classifier for a factory AI system. "
     "Classify the user message into exactly one category. Reply with ONLY the category name, nothing else.\n\n"
@@ -1004,15 +1078,19 @@ _ROUTE_SYSTEM = (
     "  MES = Dolibarr: products (product catalog, product list, finished goods, items to manufacture), "
     "manufacturing orders (MO, work orders, production runs), Bills of Materials (BOM, components per product).\n"
     "  WMS = InvenTree: parts (inventory components, raw materials with stock levels), "
-    "stock levels (in_stock, shortage, minimum stock), suppliers, purchase orders (PO, restocking).\n\n"
+    "stock levels (in_stock, shortage, minimum stock), suppliers, purchase orders (PO, restocking).\n"
+    "  QMS = Quality/Calibration: equipment calibration records, calibration due dates, overdue calibration, "
+    "measurement instruments, torque testers, AOI, calibration compliance, 校准, 设备台账, 计量器具.\n\n"
     "Categories:\n"
     "  event_definition — user wants to set up a monitoring rule, alert, or recurring check\n"
     "  mes_query — user asks about products, product catalog, manufacturing orders, production status, or BOMs\n"
     "  wms_query — user asks about parts inventory, stock levels, low stock, suppliers, or purchase orders\n"
     "  mes_wms_query — user asks something that requires data from BOTH systems (e.g. shortage analysis across MO+BOM+stock)\n"
+    "  qms_query — user asks about equipment calibration, calibration due dates, overdue devices, measurement instruments, 校准, 设备台账\n"
     "  general_chat — greetings, explanations, or anything not requiring live data\n\n"
     "Key disambiguation: 'product list' or 'what products do we make' → mes_query. "
-    "'parts list' or 'inventory' or 'what is in stock' → wms_query."
+    "'parts list' or 'inventory' or 'what is in stock' → wms_query. "
+    "'calibration' or '校准' or 'equipment overdue' or '超期' or '计量' → qms_query."
 )
 
 
@@ -1047,6 +1125,7 @@ async def chat(req: ChatRequest):
         "mes_query": "MES 查询 → Dolibarr",
         "wms_query": "WMS 查询 → InvenTree",
         "mes_wms_query": "MES + WMS 联合查询",
+        "qms_query": "QMS 查询 → 设备台账",
         "general_chat": "通用对话",
     }.get(route, route)
     await _broadcast("agent_step", {
@@ -1085,6 +1164,19 @@ async def chat(req: ChatRequest):
             try:
                 wms_result = await run_wms_agent(req.message, "", sid)
                 context_summary += f"\nWMS数据: {wms_result['summary']}"
+            except Exception:
+                pass
+        if route == "qms_query":
+            try:
+                await _broadcast("agent_step", {
+                    "session_id": sid,
+                    "agent": "设备助手",
+                    "step_type": "tool_call",
+                    "label": "查询设备台账",
+                    "detail": "读取校准到期记录",
+                })
+                qms_result = _qms_query(req.message)
+                context_summary += f"\n设备台账数据：\n{qms_result}"
             except Exception:
                 pass
 

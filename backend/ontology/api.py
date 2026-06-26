@@ -4534,7 +4534,7 @@ def get_home_agent_summary(role: str = "procurement"):
 # ── GET /api/v1/home/agent-timeline ──────────────────────────────────────────
 
 
-def _build_agent_timeline(events: list) -> list:
+def _build_agent_timeline(events: list, role: str = "") -> list:
     now = datetime.now(timezone.utc)
     items = []
 
@@ -4542,12 +4542,15 @@ def _build_agent_timeline(events: list) -> list:
     for evt in events:
         agent_info = _APP_TO_AGENT.get(evt.get("appId", ""))
         if agent_info:
-            role = agent_info[0]
-            if role not in agent_events:
-                agent_events[role] = []
-            agent_events[role].append(evt)
+            r = agent_info[0]
+            if r not in agent_events:
+                agent_events[r] = []
+            agent_events[r].append(evt)
 
     for agent_role, meta in _AGENT_ROLES.items():
+        # role 参数非空时，只生成当前角色条目；admin 或空 → 全量
+        if role and role != "admin" and agent_role != role:
+            continue
         role_events = agent_events.get(agent_role, [])
         if agent_role == "procurement":
             _procurement_timeline(items, role_events, meta, now)
@@ -4557,8 +4560,21 @@ def _build_agent_timeline(events: list) -> list:
             _engineer_timeline(items, role_events, meta, now)
         elif agent_role == "quality":
             _quality_timeline(items, role_events, meta, now)
+        elif agent_role == "inspector":
+            _inspector_timeline(items, role_events, meta, now)
+        elif agent_role == "workshop_supervisor":
+            _workshop_supervisor_timeline(items, role_events, meta, now)
 
     items = _merge_orchestrator_receipts(items)
+
+    # role 过滤：admin 或空 → 全量；否则只保留匹配当前角色或无角色(user)的条目
+    if role and role != "admin":
+        items = [
+            it for it in items
+            if it.get("agentRole") == role
+            or it.get("agentRole") in ("user", "")
+            or not it.get("agentRole")
+        ]
 
     items.sort(key=lambda x: x["time"], reverse=True)
     return items[:20]
@@ -4856,6 +4872,64 @@ def _quality_timeline(items: list, events: list, meta: dict, now):
     })
 
 
+def _inspector_timeline(items: list, events: list, meta: dict, now):
+    if events:
+        overdue = [e for e in events if e.get("appId") == "equipment-calibration"]
+        count = len(overdue)
+        equip_name = overdue[0].get("affectedEntity", "设备") if overdue else "设备"
+        items.append({
+            "id": "timeline-inspector-001",
+            "time": (now - timedelta(minutes=20)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": f"扫描到 {count} 台设备校准超期，已生成处置卡，{equip_name} 等待安排送检",
+            "trigger": "因：设备台账 calibration_due 巡检触发",
+            "evidenceLabel": "查看设备详情",
+            "evidenceUrl": "/cosmos?focus=Equipment",
+            "status": "in_progress",
+        })
+    else:
+        items.append({
+            "id": "timeline-inspector-001",
+            "time": (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": "设备校准台账扫描完成，当前无超期设备",
+            "trigger": "每日 09:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "done",
+        })
+
+
+def _workshop_supervisor_timeline(items: list, events: list, meta: dict, now):
+    if events:
+        count = len(events)
+        items.append({
+            "id": "timeline-workshop-001",
+            "time": (now - timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": f"检测到 {count} 条厂房权限到期事件，已生成续期提醒",
+            "trigger": "因：权限到期巡检触发",
+            "evidenceLabel": "查看权限详情",
+            "evidenceUrl": "/workbench/facility-access",
+            "status": "in_progress",
+        })
+    else:
+        items.append({
+            "id": "timeline-workshop-001",
+            "time": (now - timedelta(minutes=40)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": "厂房权限巡检完成，无到期或超期记录",
+            "trigger": "每日 08:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "done",
+        })
+
+
 class AgentTimelineResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     items: list = []
@@ -4948,10 +5022,10 @@ def _build_event_groups(items: list, events: list) -> list:
 
 
 @app.get("/api/v1/home/agent-timeline")
-def get_home_agent_timeline():
+def get_home_agent_timeline(role: str = ""):
     src = _fetch_source_data_cached()
     events, _ = _build_events_and_summary(src)
-    items = _build_agent_timeline(events)
+    items = _build_agent_timeline(events, role=role)
     # 合并用户操作条目（前端 prepend 写入的），按时间倒序
     all_items = list(_user_timeline_items) + items
     all_items.sort(key=lambda x: str(x.get("time", "")), reverse=True)
