@@ -183,27 +183,11 @@ def _ensure_proposal(
         )
     else:
         normalized["recommendation"] = entry["recommendation"]
-    # 保留驳回上下文（redecision proposal 才有），飞轮回溯需要这个字段
-    if entry.get("rejection_context"):
-        normalized["rejection_context"] = entry["rejection_context"]
-    # 保留齐套率上下文（PROP-EARLY 提前采购 proposal 才有）
-    if entry.get("completeness_context"):
-        normalized["completeness_context"] = entry["completeness_context"]
-    # 保留工艺规程升级上下文（PROP-PROCESS 飞轮第二层 proposal 才有）
-    if entry.get("process_revision_context"):
-        normalized["process_revision_context"] = entry["process_revision_context"]
-    # 保留库存逼近上下文(PROP-EARLY-WARN P1a 才有)
-    if entry.get("warn_context"):
-        normalized["warn_context"] = entry["warn_context"]
-    # 保留采购订单逾期上下文(PROP-PO-EXPEDITE 卡 3 才有)
-    if entry.get("po_overdue_context"):
-        normalized["po_overdue_context"] = entry["po_overdue_context"]
-    # 保留采购订单逾期风险上下文(PROP-PO-ATRISK 预测卡才有)
-    if entry.get("po_at_risk_context"):
-        normalized["po_at_risk_context"] = entry["po_at_risk_context"]
-    # 保留 901 厂房权限到期上下文(PROP-901-EXPIRE 才有)
-    if entry.get("permission_expire_context"):
-        normalized["permission_expire_context"] = entry["permission_expire_context"]
+    # 透传所有 *_context 字段——新场景无需加行，覆盖所有已有 context（含 rejection/
+    # completeness/process_revision/warn/po_overdue/po_at_risk/permission_expire 等）
+    for _k, _v in entry.items():
+        if _k.endswith("_context") and _v is not None:
+            normalized[_k] = _v
     # 保留 agentRole 标记（PROP-PROCESS 显式标 engineer）
     if entry.get("agentRole"):
         normalized["agentRole"] = entry["agentRole"]
