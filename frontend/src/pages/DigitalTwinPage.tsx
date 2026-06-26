@@ -1,8 +1,9 @@
 import { useState, useCallback, useMemo } from 'react';
 import {
   Activity, ArrowRightLeft, ChevronDown, ChevronRight, GitBranch,
-  LayoutList, Loader2, Network, Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2,
+  LayoutList, Loader2, Network, Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2, X,
 } from 'lucide-react';
+import '@/styles/admin-rules.css';
 import CosmosCanvas from '@/components/cosmos/CosmosCanvas';
 import PageTransition from '@/components/layout/PageTransition';
 import SchemaEditModal from '@/components/schema/SchemaEditModal';
@@ -11,6 +12,7 @@ import { useOntologyGraph } from '@/hooks/useOntologyGraph';
 import { useOntologySchema } from '@/hooks/useOntologySchema';
 import type { ObjectTypeDef, LinkTypeDef, ToolBinding } from '@/hooks/useOntologySchema';
 import type { CosmosNode, CosmosEdge } from '@/hooks/useCosmos';
+import { useRole } from '@/context/RoleContext';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 
@@ -78,10 +80,11 @@ function ToolBindingsTable({ bindings }: { bindings: ToolBinding[] }) {
   );
 }
 
-function ObjectTypeRow({ obj, onEdit, onDelete }: {
+function ObjectTypeRow({ obj, onEdit, onDelete, isAdmin }: {
   obj: ObjectTypeDef;
   onEdit: (obj: ObjectTypeDef) => void;
   onDelete: (obj: ObjectTypeDef) => void;
+  isAdmin?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -108,22 +111,26 @@ function ObjectTypeRow({ obj, onEdit, onDelete }: {
           ))}
         </td>
         <td className="pj-schema-col-actions">
-          <button
-            type="button"
-            className="pj-schema-row-action"
-            title="编辑"
-            onClick={(e) => { e.stopPropagation(); onEdit(obj); }}
-          >
-            <Pencil size={13} />
-          </button>
-          <button
-            type="button"
-            className="pj-schema-row-action pj-schema-row-action--danger"
-            title="删除"
-            onClick={(e) => { e.stopPropagation(); onDelete(obj); }}
-          >
-            <Trash2 size={13} />
-          </button>
+          {isAdmin && (
+            <>
+              <button
+                type="button"
+                className="pj-schema-row-action"
+                title="编辑"
+                onClick={(e) => { e.stopPropagation(); onEdit(obj); }}
+              >
+                <Pencil size={13} />
+              </button>
+              <button
+                type="button"
+                className="pj-schema-row-action pj-schema-row-action--danger"
+                title="删除"
+                onClick={(e) => { e.stopPropagation(); onDelete(obj); }}
+              >
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
         </td>
       </tr>
       {expanded && (
@@ -227,6 +234,53 @@ export default function DigitalTwinPage() {
       setDeleteBusy(false);
     }
   }, [deleting, reloadSchema]);
+
+  const { isAdmin } = useRole();
+
+  // ── Link instance creation modal ──
+  const [linkModal, setLinkModal] = useState(false);
+  const [allObjects, setAllObjects] = useState<string[]>([]);
+  const [linkForm, setLinkForm] = useState({ source: '', target: '', link_type: '' });
+  const [linkSaving, setLinkSaving] = useState(false);
+  const [linkError, setLinkError] = useState('');
+  const [linkToast, setLinkToast] = useState('');
+
+  const openLinkModal = useCallback(async () => {
+    setLinkForm({ source: '', target: '', link_type: '' });
+    setLinkError('');
+    setLinkModal(true);
+    try {
+      const res = await fetch(`${ONTOLOGY_API}/ontology/objects`);
+      const j = await res.json();
+      const ids: string[] = (j.objects ?? j.data ?? []).map((o: Record<string, string>) => o.id ?? o.pk ?? '').filter(Boolean);
+      setAllObjects(ids);
+    } catch { setAllObjects([]); }
+  }, []);
+
+  const submitLinkInstance = useCallback(async () => {
+    if (!linkForm.source || !linkForm.target || !linkForm.link_type) {
+      setLinkError('请填写所有字段');
+      return;
+    }
+    setLinkSaving(true);
+    setLinkError('');
+    try {
+      const res = await fetch(`${ONTOLOGY_API}/ontology/instances/links`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(linkForm),
+      });
+      const j = await res.json();
+      if (j.code !== 0) { setLinkError(j.message ?? '创建失败'); return; }
+      setLinkModal(false);
+      setLinkToast('关系实例已创建');
+      setTimeout(() => setLinkToast(''), 3000);
+    } catch (e) {
+      setLinkError(String(e));
+    } finally {
+      setLinkSaving(false);
+    }
+  }, [linkForm]);
 
   const {
     graphData, loading: graphLoading, graphError, queryInstances,
@@ -373,14 +427,27 @@ export default function DigitalTwinPage() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="pj-schema-add-btn"
-                  onClick={() => openCreate(schemaTab)}
-                >
-                  <Plus size={13} />
-                  新增{schemaTab === 'object' ? '对象类型' : '关系类型'}
-                </button>
+                {isAdmin && schemaTab === 'link' && (
+                  <button
+                    type="button"
+                    className="pj-schema-add-btn"
+                    style={{ marginRight: 4 }}
+                    onClick={openLinkModal}
+                  >
+                    <Plus size={13} />
+                    新建实例
+                  </button>
+                )}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="pj-schema-add-btn"
+                    onClick={() => openCreate(schemaTab)}
+                  >
+                    <Plus size={13} />
+                    新增{schemaTab === 'object' ? '对象类型' : '关系类型'}
+                  </button>
+                )}
               </div>
             </div>
 
@@ -421,6 +488,7 @@ export default function DigitalTwinPage() {
                         <ObjectTypeRow
                           key={obj.api_name}
                           obj={obj}
+                          isAdmin={isAdmin}
                           onEdit={openEditObject}
                           onDelete={(o) => { setDeleteError(null); setDeleting({ kind: 'object', api_name: o.api_name, label: o.display_name || o.api_name }); }}
                         />
@@ -458,22 +526,26 @@ export default function DigitalTwinPage() {
                           <td><span className="pj-schema-obj-ref">{link.target}</span></td>
                           <td><span className="pj-schema-cardinality">{link.cardinality}</span></td>
                           <td className="pj-schema-col-actions">
-                            <button
-                              type="button"
-                              className="pj-schema-row-action"
-                              title="编辑"
-                              onClick={() => openEditLink(link)}
-                            >
-                              <Pencil size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              className="pj-schema-row-action pj-schema-row-action--danger"
-                              title="删除"
-                              onClick={() => { setDeleteError(null); setDeleting({ kind: 'link', api_name: link.api_name, label: link.display_name || link.api_name }); }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {isAdmin && (
+                              <>
+                                <button
+                                  type="button"
+                                  className="pj-schema-row-action"
+                                  title="编辑"
+                                  onClick={() => openEditLink(link)}
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="pj-schema-row-action pj-schema-row-action--danger"
+                                  title="删除"
+                                  onClick={() => { setDeleteError(null); setDeleting({ kind: 'link', api_name: link.api_name, label: link.display_name || link.api_name }); }}
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </>
+                            )}
                           </td>
                         </tr>
                       ))
@@ -547,6 +619,55 @@ export default function DigitalTwinPage() {
         )}
 
       </div>
+
+      {/* Link instance creation modal */}
+      {linkModal && (
+        <div className="pj-drawer-overlay" onClick={() => setLinkModal(false)}>
+          <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
+            background: 'var(--bg-panel, #0d1b2f)', borderRadius: 10,
+            border: '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
+            width: 420, padding: 24, zIndex: 210 }}
+            onClick={e => e.stopPropagation()}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <span style={{ fontWeight: 600, color: 'var(--color-text-1, #e0e6f0)' }}>新建关系实例</span>
+              <button onClick={() => setLinkModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-3)' }}><X size={16} /></button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              {(['source', 'target'] as const).map(field => (
+                <div key={field} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <label className="pj-form-label">{field === 'source' ? '源对象' : '目标对象'}</label>
+                  <input list={`dt-${field}-list`} className="pj-form-input"
+                    value={linkForm[field]}
+                    onChange={e => setLinkForm(f => ({ ...f, [field]: e.target.value }))}
+                    placeholder="输入或选择对象 ID，如 supplier:SUP-001" />
+                  <datalist id={`dt-${field}-list`}>
+                    {allObjects.map(id => <option key={id} value={id} />)}
+                  </datalist>
+                </div>
+              ))}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <label className="pj-form-label">关系类型</label>
+                <select className="pj-form-select" value={linkForm.link_type}
+                  onChange={e => setLinkForm(f => ({ ...f, link_type: e.target.value }))}>
+                  <option value="">-- 选择关系类型 --</option>
+                  {(schema?.link_types ?? []).map(lt => (
+                    <option key={lt.api_name} value={lt.api_name}>{lt.api_name} · {lt.display_name}</option>
+                  ))}
+                </select>
+              </div>
+              {linkError && <div style={{ color: 'var(--error-base, #f56c6c)', fontSize: 13 }}>{linkError}</div>}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
+              <button className="pj-sub-btn pj-sub-btn--ghost" onClick={() => setLinkModal(false)}>取消</button>
+              <button className="pj-sub-btn pj-sub-btn--approve" onClick={submitLinkInstance} disabled={linkSaving}>
+                {linkSaving ? <Loader2 size={13} className="pj-spin" /> : null} 创建
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {linkToast && <div className="pj-toast">{linkToast}</div>}
     </PageTransition>
   );
 }

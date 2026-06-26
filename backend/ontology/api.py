@@ -21,6 +21,7 @@ if _PARENT_DIR not in _sys.path:
 import data_helpers
 from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category
 import role_registry as _role_reg
+import rule_store as _rule_store
 from collections import deque
 from contextlib import asynccontextmanager, contextmanager
 from datetime import datetime, timedelta, timezone
@@ -492,6 +493,95 @@ def delete_link_type(api_name: str):
     schema["_link_types"] = link_types
     _save_full_schema(schema)
     return {"status": "ok", "api_name": api_name}
+
+
+# ── Link instance CRUD ────────────────────────────────────────────────────────
+
+_LINKS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                          "mock_data", "links")
+
+
+def _load_link_file(rel_path: str) -> list[dict]:
+    full = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "mock_data", rel_path)
+    if not os.path.exists(full):
+        return []
+    with open(full, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _save_link_file(rel_path: str, rows: list[dict]) -> None:
+    full = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "mock_data", rel_path)
+    with open(full, "w", encoding="utf-8") as f:
+        json.dump(rows, f, ensure_ascii=False, indent=2)
+
+
+@app.get("/ontology/objects")
+def list_all_objects():
+    """返回所有对象实例 ID 列表（供前端下拉/搜索使用）。"""
+    objs = data_helpers._load_all_objects()
+    return {"code": 0, "objects": [{"id": k} for k in sorted(objs.keys())]}
+
+
+@app.get("/ontology/instances/links")
+def list_link_instances():
+    """返回全量 link 实例列表（跨所有 links/*.json，含 source/target/link_type）。"""
+    result: list[dict] = []
+    link_types = _existing_link_types()
+    seen_files: set[str] = set()
+    for lt_def in link_types.values():
+        rel = lt_def.get("file", "")
+        if not rel or rel in seen_files:
+            continue
+        seen_files.add(rel)
+        for row in _load_link_file(rel):
+            result.append(row)
+    return {"code": 0, "data": result}
+
+
+class _LinkInstancePayload(BaseModel):
+    source: str
+    target: str
+    link_type: str
+
+
+@app.post("/ontology/instances/links")
+def create_link_instance(payload: _LinkInstancePayload):
+    """创建一条 link 实例，写入对应 links/*.json。link_type 必须在 schema 中声明。"""
+    link_types = _existing_link_types()
+    if payload.link_type not in link_types:
+        return {"code": 1, "message": f"link_type '{payload.link_type}' 未在 schema 声明"}
+    rel = link_types[payload.link_type].get("file", "")
+    if not rel:
+        return {"code": 1, "message": f"link_type '{payload.link_type}' 未配置 file 路径"}
+    rows = _load_link_file(rel)
+    if any(r.get("source") == payload.source and r.get("target") == payload.target
+           and r.get("link_type") == payload.link_type for r in rows):
+        return {"code": 1, "message": "该关系实例已存在"}
+    new_row = {"source": payload.source, "target": payload.target, "link_type": payload.link_type}
+    rows.append(new_row)
+    _save_link_file(rel, rows)
+    return {"code": 0, "data": new_row}
+
+
+@app.delete("/ontology/instances/links")
+def delete_link_instance(source: str, target: str, link_type: str):
+    """删除一条 link 实例（query params）。"""
+    link_types = _existing_link_types()
+    if link_type not in link_types:
+        return {"code": 1, "message": f"link_type '{link_type}' 未在 schema 声明"}
+    rel = link_types[link_type].get("file", "")
+    if not rel:
+        return {"code": 1, "message": f"link_type '{link_type}' 未配置 file 路径"}
+    rows = _load_link_file(rel)
+    new_rows = [r for r in rows
+                if not (r.get("source") == source and r.get("target") == target
+                        and r.get("link_type") == link_type)]
+    if len(new_rows) == len(rows):
+        return {"code": 1, "message": "未找到该关系实例"}
+    _save_link_file(rel, new_rows)
+    return {"code": 0, "message": "已删除"}
 
 
 NODE_GROUP_COLORS = {
@@ -8217,6 +8307,65 @@ def get_history_attribution(part: str = ""):
     # 飞轮第二层:同类件归纳经验(by_category.lesson),首次让用户看见"系统在变聪明"
     result["category_lesson"] = _get_category_lesson(part)
     return {"code": 0, "message": "ok", "data": result}
+
+
+# ── Admin: EventRule CRUD ─────────────────────────────────────────────────────
+
+@app.get("/api/v1/admin/rules")
+def admin_list_rules():
+    """返回 event_rules.json 全量规则列表（raw dict，供前端渲染和编辑）。"""
+    return {"code": 0, "data": _rule_store.load_rule_dicts()}
+
+
+class _RulePayload(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+@app.post("/api/v1/admin/rules")
+def admin_create_rule(payload: _RulePayload):
+    """追加新规则。先用 EventRule.from_dict() 校验，校验通过才写文件。"""
+    from inspection_rule import EventRule
+    d = payload.model_dump()
+    try:
+        EventRule.from_dict(d)
+    except (ValueError, KeyError, TypeError) as exc:
+        return {"code": 1, "message": str(exc)}
+    rules = _rule_store.load_rule_dicts()
+    if any(r.get("rule_id") == d.get("rule_id") for r in rules):
+        return {"code": 1, "message": f"rule_id '{d.get('rule_id')}' already exists"}
+    rules.append(d)
+    _rule_store.save_rule_dicts(rules)
+    return {"code": 0, "data": d}
+
+
+@app.put("/api/v1/admin/rules/{rule_id}")
+def admin_update_rule(rule_id: str, payload: _RulePayload):
+    """替换指定 rule_id 的规则。校验后写文件。"""
+    from inspection_rule import EventRule
+    d = payload.model_dump()
+    d["rule_id"] = rule_id
+    try:
+        EventRule.from_dict(d)
+    except (ValueError, KeyError, TypeError) as exc:
+        return {"code": 1, "message": str(exc)}
+    rules = _rule_store.load_rule_dicts()
+    idx = next((i for i, r in enumerate(rules) if r.get("rule_id") == rule_id), None)
+    if idx is None:
+        return {"code": 1, "message": f"rule_id '{rule_id}' not found"}
+    rules[idx] = d
+    _rule_store.save_rule_dicts(rules)
+    return {"code": 0, "data": d}
+
+
+@app.delete("/api/v1/admin/rules/{rule_id}")
+def admin_delete_rule(rule_id: str):
+    """删除指定 rule_id 的规则，写文件。"""
+    rules = _rule_store.load_rule_dicts()
+    new_rules = [r for r in rules if r.get("rule_id") != rule_id]
+    if len(new_rules) == len(rules):
+        return {"code": 1, "message": f"rule_id '{rule_id}' not found"}
+    _rule_store.save_rule_dicts(new_rules)
+    return {"code": 0, "message": f"rule '{rule_id}' deleted"}
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

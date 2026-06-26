@@ -23,6 +23,7 @@ import IntentHistoryAttributionPage from '@/pages/IntentHistoryAttributionPage';
 import IntentShortageSnapshotPage from '@/pages/IntentShortageSnapshotPage';
 import IntentAnswerPage from '@/pages/IntentAnswerPage';
 import CosmosPage from '@/pages/CosmosPage';
+import AdminRulesPage from '@/pages/AdminRulesPage';
 
 export default function App() {
   const location = useLocation();
@@ -53,6 +54,7 @@ export default function App() {
               {/* <Route path="/messages" element={<MessageCenterPage />} /> 隐藏：消息源未确定 */}
               <Route path="/hr" element={<HRDashboardPage />} />
               <Route path="/settings" element={<SystemSettingsPage />} />
+              <Route path="/admin/rules" element={<AdminRulesPage />} />
             </Routes>
           </AnimatePresence>
         </AppShell>

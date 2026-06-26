@@ -16,11 +16,11 @@ from __future__ import annotations
 
 from datetime import datetime, timezone, date
 
-from inspection_rule import EventRule
 from inspection_engine import interpret_rule
+from rule_store import get_rule
 
 
-# ── 常量（与 orchestrator 原 scan 一致）────────────────────────────────────────
+# ── 常量（函数闭包引用，不序列化进 JSON）────────────────────────────────────────
 _AT_RISK_NEAR_DAYS = 4
 _AT_RISK_ONTIME_THRESHOLD = 0.90
 _AT_RISK_FLAGS = ("lead_time_risk", "shipment_delay")
@@ -31,37 +31,6 @@ _RISK_FLAG_LABELS = {
 
 
 # ── po_overdue：已下达但 expected_arrival < today 且未到货 → 催单 ────────────────
-PO_OVERDUE = EventRule.from_dict({
-    "rule_id": "po_overdue",
-    "source": {"driver": "mock_objects", "object_prefix": "po:"},
-    "filter": [{"field": "data.status", "eq": "Placed"}],
-    "trigger": {"field": "data.expected_arrival", "operator": "lt_today"},
-    "conditions": [{"field": "data.actual_arrival", "empty": True}],
-    "dedup_overlay_field": "expedite_status",
-    "dedup_overlay_value": "expedited",
-    "context_fields": [
-        {"as_key": "po_id", "kind": "id_strip", "field": "po_id", "strip_prefix": "po:"},
-        {"as_key": "po_reference", "kind": "self_field", "field": "reference", "fallback_key": "po_id"},
-        {"as_key": "supplier_id", "kind": "self_field", "field": "supplier_id", "default": ""},
-        {"as_key": "supplier_name", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "name"},
-        {"as_key": "supplier_on_time_rate", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "on_time_rate"},
-        {"as_key": "supplier_risk_flag", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "risk_flag", "default": "none"},
-        {"as_key": "part_name", "kind": "self_field", "field": "part_name", "default": ""},
-        {"as_key": "qty_ordered", "kind": "self_field", "field": "qty_ordered", "default": 0},
-        {"as_key": "qty_received", "kind": "self_field", "field": "qty_received", "default": 0},
-        {"as_key": "expected_arrival", "kind": "self_field", "field": "expected_arrival", "default": ""},
-        {"as_key": "days_overdue", "kind": "date_diff", "date_field": "expected_arrival",
-         "date_direction": "today_minus"},
-        {"as_key": "creation_date", "kind": "self_field", "field": "creation_date"},
-    ],
-    "emit": {"proposal_id_tpl": "PROP-PO-EXPEDITE-{po_id}", "event_id_tpl": "EVT-PO-OVERDUE-{po_id}",
-             "category": "po_expedite", "recommendation_path": "po_expedite", "agent_role": "procurement"},
-    "heal": {"dismiss_reason": "PO 已到货或状态变更,逾期提醒自动消除"},
-})
-
 
 def _po_overdue_recommend(node: dict, ctx: dict, _all: dict) -> dict:
     sup_name = ctx["supplier_name"]
@@ -78,53 +47,6 @@ def _po_overdue_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 
 # ── po_at_risk：未逾期但临近 + 供应商履约偏弱 → 提前确认发货 ────────────────────
-PO_AT_RISK = EventRule.from_dict({
-    "rule_id": "po_at_risk",
-    "source": {"driver": "mock_objects", "object_prefix": "po:"},
-    "filter": [{"field": "data.status", "eq": "Placed"}],
-    "trigger": {"field": "data.expected_arrival", "operator": "near_days",
-                "threshold": {"kind": "const", "value": _AT_RISK_NEAR_DAYS}},
-    "conditions": [
-        {"any": [{"field": "data.qty_received", "eq": 0},
-                 {"field": "data.qty_received", "eq": None}]},
-        {"field": "data.actual_arrival", "empty": True},
-        {"any": [
-            {"linked_prefix": "supplier:", "linked_id_field": "supplier_id",
-             "linked_field": "on_time_rate", "lt": _AT_RISK_ONTIME_THRESHOLD},
-            {"linked_prefix": "supplier:", "linked_id_field": "supplier_id",
-             "linked_field": "risk_flag", "in": list(_AT_RISK_FLAGS)},
-        ]},
-    ],
-    "dedup_overlay_field": "expedite_status",
-    "dedup_overlay_value": "expedited",
-    "context_fields": [
-        {"as_key": "po_id", "kind": "id_strip", "field": "po_id", "strip_prefix": "po:"},
-        {"as_key": "po_reference", "kind": "self_field", "field": "reference", "fallback_key": "po_id"},
-        {"as_key": "supplier_id", "kind": "self_field", "field": "supplier_id", "default": ""},
-        {"as_key": "supplier_name", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "name"},
-        {"as_key": "supplier_on_time_rate", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "on_time_rate"},
-        {"as_key": "supplier_risk_flag", "kind": "linked", "linked_prefix": "supplier:",
-         "linked_id_field": "supplier_id", "linked_field": "risk_flag", "default": "none"},
-        {"as_key": "part_name", "kind": "self_field", "field": "part_name", "default": ""},
-        {"as_key": "lead_time_days", "kind": "computed", "default": 0},
-        {"as_key": "qty_ordered", "kind": "self_field", "field": "qty_ordered", "default": 0},
-        {"as_key": "qty_received", "kind": "self_field", "field": "qty_received", "default": 0},
-        {"as_key": "expected_arrival", "kind": "self_field", "field": "expected_arrival", "default": ""},
-        {"as_key": "days_until_due", "kind": "date_diff", "date_field": "expected_arrival",
-         "date_direction": "minus_today"},
-        {"as_key": "risk_score", "kind": "computed", "default": 0},
-        {"as_key": "signals_used", "kind": "computed", "default": []},
-        {"as_key": "long_lead", "kind": "computed", "default": False},
-        {"as_key": "creation_date", "kind": "self_field", "field": "creation_date"},
-    ],
-    "emit": {"proposal_id_tpl": "PROP-PO-ATRISK-{po_id}", "event_id_tpl": "EVT-PO-ATRISK-{po_id}",
-             "category": "po_at_risk", "recommendation_path": "po_confirm_shipment",
-             "agent_role": "procurement"},
-    "heal": {"dismiss_reason": "PO 已到货/已逾期转催单/状态变更,预警自动消除"},
-})
-
 
 def _po_at_risk_extra(node: dict, all_objs: dict) -> dict:
     data = node.get("data") or {}
@@ -178,28 +100,6 @@ def _po_at_risk_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 
 # ── low_stock：InvenTree 库存逼近安全线 → 提前补货 ─────────────────────────────
-LOW_STOCK = EventRule.from_dict({
-    "rule_id": "warn",
-    "source": {"driver": "inventree_api"},
-    "filter": [],
-    "trigger": {"field": "data.in_stock", "operator": "lt",
-                "threshold": {"kind": "self_field", "value": "data.minimum_stock"}},
-    "conditions": [
-        {"field": "data.in_stock", "gt": 0},
-        {"field": "data.minimum_stock", "gt": 0},
-    ],
-    "context_fields": [
-        {"as_key": "part_id", "kind": "self_field", "field": "pk", "default": 0},
-        {"as_key": "in_stock", "kind": "self_field", "field": "in_stock", "default": 0},
-        {"as_key": "safety_stock", "kind": "self_field", "field": "minimum_stock", "default": 0},
-        {"as_key": "shortage_to_safety", "kind": "computed", "default": 0},
-        {"as_key": "ratio_to_safety_pct", "kind": "computed", "default": 0},
-    ],
-    "emit": {"proposal_id_tpl": "PROP-EARLY-WARN-{pk}", "event_id_tpl": "EVT-WARN-{pk}",
-             "category": "early_purchase", "recommendation_path": "early_purchase", "agent_role": ""},
-    "heal": {"dismiss_reason": "库存已回升或被其他 proposal 覆盖,提醒自动消除"},
-})
-
 
 def _low_stock_extra(node: dict, _all: dict) -> dict:
     p = node["data"]
@@ -224,12 +124,12 @@ def _low_stock_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 # ── 生成器：orchestrator 调这几个，拿 {proposal_id: entry} ─────────────────────
 def generate_po_overdue(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
-    return interpret_rule(PO_OVERDUE, all_objects, today, now_zulu=now_zulu,
+    return interpret_rule(get_rule("po_overdue"), all_objects, today, now_zulu=now_zulu,
                           recommend_fn=_po_overdue_recommend)
 
 
 def generate_po_at_risk(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
-    return interpret_rule(PO_AT_RISK, all_objects, today, now_zulu=now_zulu,
+    return interpret_rule(get_rule("po_at_risk"), all_objects, today, now_zulu=now_zulu,
                           recommend_fn=_po_at_risk_recommend, extra_context_fn=_po_at_risk_extra)
 
 
@@ -238,50 +138,11 @@ def generate_low_stock(parts: list[dict], today: date, now_zulu: str) -> dict[st
     partName 来自 part['name']：包进 data.part_name 让骨架取到。"""
     pseudo = {f"warn:{p.get('pk') or p.get('id') or 0}": {"data": {**p, "part_name": p.get("name", "")}}
               for p in parts}
-    return interpret_rule(LOW_STOCK, pseudo, today, now_zulu=now_zulu,
+    return interpret_rule(get_rule("warn"), pseudo, today, now_zulu=now_zulu,
                           recommend_fn=_low_stock_recommend, extra_context_fn=_low_stock_extra)
 
 
-# ── permission_expire（901）：厂房权限到期前预警，纯声明新场景 ───────────────────
-# Step 4 验收点：本场景内核（inspection_rule/inspection_engine）零改动，只加这条声明 +
-# recommend_fn，即把"事件3 进901厂房权限超期"接进巡检引擎。
-# 槽位映射（见 docs/巡检规则引擎/Step0_槽位映射表.md 第 901 列）：
-#   - 前置过滤：state=="25"（审批完成）/ delete_flag=="0"（未删）/ del_authorize_state!="1"（未到期删）
-#   - 触发：end_date − today ≤ threshold，阈值来自【关联对象】WarningThreshold.threshold_value
-#     → ThresholdSpec(kind="linked_object")，印证 po_at_risk 的"关联取值"非孤例（N=2）
-#   - 上下文：remaining_days(date_diff minus_today) / supervisor(linked) / permission_id(id_strip)
-PERMISSION_EXPIRE = EventRule.from_dict({
-    "rule_id": "permission_expire",
-    "source": {"driver": "mock_objects", "object_prefix": "access_permission:"},
-    "filter": [
-        {"field": "data.state", "eq": "25"},
-        {"field": "data.delete_flag", "eq": "0"},
-        {"field": "data.del_authorize_state", "neq": "1"},
-    ],
-    "trigger": {"field": "data.end_date", "operator": "le_days_threshold",
-                "threshold": {"kind": "linked_object",
-                              "linked_prefix": "warning_threshold:",
-                              "linked_field": "threshold_value"}},
-    "conditions": [{"field": "data.end_date", "empty": False}],
-    "context_fields": [
-        {"as_key": "permission_id", "kind": "id_strip", "field": "objuid",
-         "strip_prefix": "access_permission:"},
-        {"as_key": "eid", "kind": "self_field", "field": "eid", "default": ""},
-        {"as_key": "person_name", "kind": "self_field", "field": "name", "default": ""},
-        {"as_key": "expire_date", "kind": "self_field", "field": "end_date", "default": ""},
-        {"as_key": "auth_type", "kind": "self_field", "field": "type", "default": ""},
-        {"as_key": "building_code", "kind": "self_field", "field": "building_code", "default": "901"},
-        {"as_key": "remaining_days", "kind": "date_diff", "date_field": "end_date",
-         "date_direction": "minus_today"},
-        {"as_key": "supervisor_name", "kind": "linked", "linked_prefix": "workshop_supervisor:",
-         "linked_id_field": "building_code", "linked_field": "supervisor_name", "default": ""},
-    ],
-    "emit": {"proposal_id_tpl": "PROP-901-EXPIRE-{objuid}", "event_id_tpl": "EVT-901-EXPIRE-{objuid}",
-             "category": "permission_expire", "recommendation_path": "permission_renew",
-             "agent_role": "workshop_supervisor"},
-    "heal": {"dismiss_reason": "权限已续期或已处理,到期预警自动消除"},
-})
-
+# ── permission_expire（901）：厂房权限到期前预警 ──────────────────────────────────
 
 def _permission_expire_recommend(node: dict, ctx: dict, _all: dict) -> dict:
     person = ctx["person_name"]
@@ -296,37 +157,11 @@ def _permission_expire_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 
 def generate_permission_expire(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
-    return interpret_rule(PERMISSION_EXPIRE, all_objects, today, now_zulu=now_zulu,
+    return interpret_rule(get_rule("permission_expire"), all_objects, today, now_zulu=now_zulu,
                           recommend_fn=_permission_expire_recommend)
 
 
 # ── equipment_calibration：校准已超期且非维护中的设备 → 安排送检 ─────────────────────
-EQUIPMENT_CALIBRATION = EventRule.from_dict({
-    "rule_id": "equipment_calibration",
-    "source": {"driver": "mock_objects", "object_prefix": "equipment:"},
-    "filter": [
-        {"field": "data.status", "neq": "maintenance"},
-    ],
-    "trigger": {"field": "data.calibration_due", "operator": "lt_today"},
-    "conditions": [{"field": "data.calibration_due", "empty": False}],
-    "context_fields": [
-        {"as_key": "equipment_id", "kind": "self_field", "field": "equipment_id", "default": ""},
-        {"as_key": "name", "kind": "self_field", "field": "name", "default": ""},
-        {"as_key": "location", "kind": "self_field", "field": "location", "default": ""},
-        {"as_key": "calibration_due", "kind": "self_field", "field": "calibration_due", "default": ""},
-        {"as_key": "days_overdue", "kind": "date_diff", "date_field": "calibration_due",
-         "date_direction": "today_minus"},
-    ],
-    "emit": {
-        "proposal_id_tpl": "PROP-EQUIP-CALIB-{equipment_id}",
-        "event_id_tpl": "EVT-EQUIP-CALIB-{equipment_id}",
-        "category": "equipment_calibration",
-        "recommendation_path": "equipment_calibration_schedule",
-        "agent_role": "inspector",
-    },
-    "heal": {"dismiss_reason": "设备校准已完成或已送检，预警自动消除"},
-})
-
 
 def _equipment_calibration_recommend(node: dict, ctx: dict, _all: dict) -> dict:
     name = ctx["name"]
@@ -340,5 +175,5 @@ def _equipment_calibration_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 
 def generate_equipment_calibration(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
-    return interpret_rule(EQUIPMENT_CALIBRATION, all_objects, today, now_zulu=now_zulu,
+    return interpret_rule(get_rule("equipment_calibration"), all_objects, today, now_zulu=now_zulu,
                           recommend_fn=_equipment_calibration_recommend)

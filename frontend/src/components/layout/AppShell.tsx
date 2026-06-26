@@ -1,6 +1,7 @@
 import { type ComponentType, type ReactNode, type SVGProps, useEffect, useMemo, useState } from 'react';
 import {
   ChevronsLeft,
+  FileSliders,
   Globe,
   Home,
   LayoutGrid,
@@ -78,6 +79,13 @@ const ADMIN_NAV: NavItem[] = [
     path: '/graph',
     icon: Network,
     match: (pathname) => pathname === '/graph',
+  },
+  {
+    key: 'admin-rules',
+    label: '规则管理',
+    path: '/admin/rules',
+    icon: FileSliders,
+    match: (pathname) => pathname === '/admin/rules',
   },
   {
     key: 'define',
