@@ -8,6 +8,7 @@ const ROLE_ICONS: Record<UserRole, typeof ShieldCheck> = {
   procurement: ShoppingBag,
   engineer: Cog,
   workshop_supervisor: HardHat,
+  inspector: ShieldCheck,
 };
 
 export default function RoleSwitcher() {

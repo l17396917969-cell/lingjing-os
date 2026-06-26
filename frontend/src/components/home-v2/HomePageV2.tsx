@@ -61,6 +61,13 @@ const OPEN_QA_POOL: Record<string, string[]> = {
     '哪些规程版本的现场反馈不太理想?',
     '相似工艺路线之间能不能合并优化?',
   ],
+  inspector: [
+    '当前有哪些设备校准已超期还在线运行?',
+    '最近一批次的扭矩记录有没有异常数据?',
+    '本周哪条线的质检不良率最高?',
+    '有哪些测量仪器的校准到期在下个月内?',
+    '上次质量预警是什么原因触发的?',
+  ],
 };
 
 // chip 用 sentinel 占位,真正的随机问句在用户点击时才生成
@@ -84,16 +91,19 @@ function buildSuggestions(role: string, decisionItems: { partName: string | null
   // 标签命名 + 提示词关键词必须能稳定落到目标承接页，避免被 _classify_intent 关键词错判
   if (role === 'engineer') {
     return [
-      // → graph (replace 关键词)
       { id: 'e1', label: '查兼容性', query: `${part} 替代件的电气、机械、工艺兼容性如何?` },
-      // → graph (工艺路线 关键词)
       { id: 'e2', label: '看工艺路线', query: `${part} 在 SMT 工序的工艺路线和关键步骤?` },
-      // → history (历史驳回 关键词)
       { id: 'e3', label: '查驳回历史', query: `${part} 同类件历史驳回案例和理由有哪些?` },
-      // → impact (如果 + 影响)
       { id: 'e4', label: '看影响范围', query: `如果驳回 ${part} 替代件方案,会影响哪些工单?` },
-      // → LLM 兜底（不含任何规则关键词，且无英文实体被抽出）
       { id: 'e5', label: '开放问答', query: `${OPEN_QA_SENTINEL_PREFIX}engineer` },
+    ];
+  }
+  if (role === 'inspector') {
+    return [
+      { id: 'i1', label: '校准超期设备', query: '当前有哪些设备校准已超期还在线运行?' },
+      { id: 'i2', label: '本周不良率', query: '本周哪条线的质检不良率最高?' },
+      { id: 'i3', label: '即将到期', query: '有哪些测量仪器的校准到期在下个月内?' },
+      { id: 'i4', label: '开放问答', query: `${OPEN_QA_SENTINEL_PREFIX}inspector` },
     ];
   }
   // 默认采购员视角（5 个）

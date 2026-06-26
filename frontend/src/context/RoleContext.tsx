@@ -4,7 +4,7 @@ import { createContext, useContext, useState, type ReactNode } from 'react';
 // 接入 SSO 后 role 由 token 提取，permissions 由后端 user_role 表查询
 // 当前角色定义 mock；接入后由 user/role 注册表替换
 
-export type UserRole = 'admin' | 'procurement' | 'engineer' | 'workshop_supervisor';
+export type UserRole = 'admin' | 'procurement' | 'engineer' | 'workshop_supervisor' | 'inspector';
 
 export interface RoleNavItem {
   key: string;
@@ -47,6 +47,14 @@ export const ROLE_PROFILES: RoleProfile[] = [
     navItems: [],
   },
   {
+    role: 'inspector',
+    name: '质检员',
+    label: '质检岗',
+    description: '设备校准、测量系统完整性与质量预警处置',
+    shell: 'operator',
+    navItems: [],
+  },
+  {
     role: 'admin',
     name: '系统管理员',
     label: '管理员',
@@ -68,7 +76,7 @@ const RoleContext = createContext<RoleContextType | undefined>(undefined);
 
 const STORAGE_KEY = 'lyz_user_role';
 
-const VALID_ROLES: UserRole[] = ['admin', 'procurement', 'engineer', 'workshop_supervisor'];
+const VALID_ROLES: UserRole[] = ['admin', 'procurement', 'engineer', 'workshop_supervisor', 'inspector'];
 
 function loadRole(): UserRole {
   try {
