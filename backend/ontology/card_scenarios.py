@@ -782,6 +782,20 @@ CARD_SCENARIOS: list[CardScenario] = [
         event_factory=_equipment_event,
         receipt=_equipment_receipt,
     ),
+    CardScenario(
+        key="evt_6566e8",
+        event_prefix="EVT-EVT_6566E8-",
+        app_id="evt_6566e8",
+        agent_role="procurement",
+        agent_label="采购助手",
+        summary=lambda data, part_name: f"{part_name} 设备润滑检查",
+        urgency=lambda evt, data: {"label": "设备润滑检查", "level": "medium"},
+        primary_action=_review_action,
+        impact_meta=lambda data: {},
+        meta_chips=lambda item: [],
+        deep_query=_generic_deep,
+        detail_route=lambda item: None,
+    ),
     # __define_insert_here__
 ]
 

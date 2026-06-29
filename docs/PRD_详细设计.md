@@ -488,7 +488,7 @@ LLM 超时 → 显示「系统暂时无法回答，请稍后重试」，并可�
 **文案规范**（见 5.2）：Agent 称呼用「你」不用「我」；系统主动起加「因：」，用户交办加「你交办：」；不写「AI」写「系统」。
 
 **c) 数据经过谁**
-`worker_log`（8084 agents_service）`[真]`。
+orchestrator（8083）的 `/api/v1/home/agent-timeline`；回执来源是 `_approved_receipts`（orchestrator 内存，重启后由 `proposals.json` 重建）`[真逻辑 / mock 数据]`。
 
 **d) 出错了会怎样**
 API 失败显「暂无系统活动」，加载中显骨架屏。

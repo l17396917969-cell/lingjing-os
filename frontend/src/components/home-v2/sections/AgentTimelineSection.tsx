@@ -86,7 +86,7 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
     <aside className="pj-hv3-timeline-panel" aria-label="系统正在为你跟进">
       <div className="pj-hv3-timeline-header-row">
         <p className="pj-hv3-timeline-heading">系统正在为你跟进</p>
-        {groups.length > 0 ? (
+        {items.length > 0 ? (
           <div className="pj-hv3-timeline-toggle" role="tablist" aria-label="视图切换">
             <button
               type="button"

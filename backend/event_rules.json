@@ -523,6 +523,25 @@
       "heal": {
         "dismiss_reason": "设备校准已完成或已送检，预警自动消除"
       }
+    },
+    {
+      "rule_id": "evt_6566e8",
+      "description": "设备润滑检查",
+      "origin": "define",
+      "source": {
+        "driver": "mock_objects",
+        "object_prefix": ""
+      },
+      "trigger": {},
+      "emit": {
+        "category": "evt_6566e8",
+        "agent_role": "procurement",
+        "proposal_id_tpl": "PROP-EVT_6566E8-{node_id}",
+        "event_id_tpl": "EVT-EVT_6566E8-{node_id}"
+      },
+      "heal": {
+        "dismiss_reason": ""
+      }
     }
   ]
 }

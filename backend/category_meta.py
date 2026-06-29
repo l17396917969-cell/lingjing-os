@@ -109,6 +109,15 @@ CATEGORY_META: dict[str, dict] = {
         ),
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
     ),
+    "evt_6566e8": _meta(
+        agent_label="待配置",
+        agent_role="procurement",
+        ctx_key=None,
+        approve_message=lambda ctx, e: "已确认 设备润滑检查",
+        reject_message=lambda ctx, e: "已暂缓 设备润滑检查",
+        approve_receipt=lambda ctx, e: "已确认 设备润滑检查",
+        reject_receipt=lambda ctx, e: "已暂缓 设备润滑检查",
+    ),
     # 下一条场景线在此追加，proposal_action 零改动：
 }
 
