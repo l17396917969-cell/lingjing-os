@@ -154,5 +154,18 @@
     "lead_time_days": 18,
     "risk_level": "low",
     "description": "ATmega328P 替代件，需更新 SMT 程序"
+  },
+  {
+    "id": "part:MOSFET IRF9540N",
+    "part_name": "MOSFET IRF9540N",
+    "category": "MOSFET",
+    "spec": "P-Channel 100V 23A, TO-220, 开关电源用",
+    "unit": "件",
+    "domain": "supply_chain",
+    "safety_stock": 120,
+    "current_stock": 30,
+    "lead_time_days": 18,
+    "risk_level": "medium",
+    "description": "电源管理 P-MOS，库存已低于安全线 25%，在册供应商交期偏长"
   }
 ]

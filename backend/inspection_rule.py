@@ -178,6 +178,9 @@ class EventRule:
     dedup_overlay_field: str = ""        # 对象上的处置态字段名（由声明给出），值 == dedup_overlay_value 时跳过
     dedup_overlay_value: str = ""         # 处置态命中值（由声明给出）；内核只做相等比较，不认识具体业务值
     description: str = ""
+    # 事件优先级分级阈值（按 max_pct 升序排列，命中第一个满足条件的级别）
+    # 格式: [{"max_pct": 30, "level": "critical", "priority": "P1"}, ...]
+    priority_thresholds: list[dict] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, d: dict) -> "EventRule":
@@ -200,4 +203,5 @@ class EventRule:
             dedup_overlay_field=d.get("dedup_overlay_field", ""),
             dedup_overlay_value=d.get("dedup_overlay_value", ""),
             description=d.get("description", ""),
+            priority_thresholds=d.get("priority_thresholds", []),
         )

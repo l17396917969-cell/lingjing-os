@@ -17,5 +17,6 @@
   { "source": "supplier:SUP-007", "target": "part:Inductor 10μH 1.5A", "link_type": "SUPPLIES" },
   { "source": "supplier:SUP-007", "target": "part:LED Red 0805", "link_type": "SUPPLIES" },
   { "source": "supplier:SUP-008", "target": "part:Resistor 10kΩ 0603", "link_type": "SUPPLIES" },
-  { "source": "supplier:SUP-008", "target": "part:Polyfuse 1.2A 1812", "link_type": "SUPPLIES" }
+  { "source": "supplier:SUP-008", "target": "part:Polyfuse 1.2A 1812", "link_type": "SUPPLIES" },
+  { "source": "supplier:SUP-002", "target": "part:MOSFET IRF9540N", "link_type": "SUPPLIES" }
 ]

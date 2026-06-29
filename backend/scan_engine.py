@@ -747,15 +747,25 @@ def _scan_process_revision_proposals() -> int:
 def _scan_low_stock_replenish_proposals() -> int:
     """秘书巡检: 库存逼近安全线 → PROP-EARLY-WARN-{partId} 提前补货 proposal。"""
     try:
-        resp = httpx.get(
-            f"{INVENTREE_URL}/api/part/",
-            params={"limit": 100, "active": True, "low_stock": True},
-            timeout=5,
-            trust_env=False,
-        )
-        resp.raise_for_status()
-        data = resp.json()
-        parts = data if isinstance(data, list) else data.get("results", [])
+        from config import DATA_SOURCE
+        if DATA_SOURCE == "mock":
+            from data_helpers import mock_low_stock, reset_cache
+            reset_cache()
+            raw = mock_low_stock()
+            # mock items 用 node id（"part:IC ATmega328P"）没有 InvenTree pk；
+            # 将 id 别名为 pk，让 generate_low_stock 的 {pk} 模板能填充，
+            # 使 PROP/EVT-WARN-{pk} 与 _build_events_and_summary 产出的 id 一致。
+            parts = [{**p, "pk": p["id"]} for p in raw]
+        else:
+            resp = httpx.get(
+                f"{INVENTREE_URL}/api/part/",
+                params={"limit": 100, "active": True, "low_stock": True},
+                timeout=5,
+                trust_env=False,
+            )
+            resp.raise_for_status()
+            data = resp.json()
+            parts = data if isinstance(data, list) else data.get("results", [])
     except Exception:
         return 0
 

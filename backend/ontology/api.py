@@ -1702,6 +1702,23 @@ def _build_scenario_events(scn, now: str) -> list:
     return events
 
 
+def _warn_priority_thresholds() -> list[dict]:
+    """从 warn EventRule 读 priority_thresholds，缺失时返回默认值保证向后兼容。"""
+    try:
+        import sys, os
+        backend_dir = os.path.dirname(os.path.dirname(__file__))
+        if backend_dir not in sys.path:
+            sys.path.insert(0, backend_dir)
+        from rule_store import get_rule
+        rule = get_rule("warn")
+        if rule and rule.priority_thresholds:
+            return sorted(rule.priority_thresholds, key=lambda t: t.get("max_pct", 0))
+    except Exception:
+        pass
+    return [{"max_pct": 30, "level": "critical", "priority": "P1"},
+            {"max_pct": 70, "level": "high", "priority": "P2"}]
+
+
 def _enrich_warn_events_with_proposals(events: list) -> None:
     """P1a:把有 PROP-EARLY-WARN-{partId} proposal 关联的 EVT-WARN-{id} 事件升级。
 
@@ -1743,16 +1760,17 @@ def _enrich_warn_events_with_proposals(events: list) -> None:
         ctx = warn_ctx_by_part.get(part_id_str)
         if not ctx:
             continue
-        # 分级升级:in_stock < 30% safety → critical/P1 进决策卡前段
-        # 30%-70% → high/P2 进决策卡尾段
-        # > 70% → 不升级,留在事件库不进决策卡(防淹没真 EVT-MISS)
+        # 分级升级：阈值从 warn 规则的 priority_thresholds 读取，不再硬编码。
+        # 超出所有阈值（> 最大 max_pct）→ 不升级，留在事件库不进决策卡。
         ratio = ctx.get("ratio_to_safety_pct", 100)
-        if ratio < 30:
-            evt["businessImpactLevel"] = "critical"
-            evt["priority"] = "P1"
-        elif ratio < 70:
-            evt["businessImpactLevel"] = "high"
-            evt["priority"] = "P2"
+        matched_tier = None
+        for tier in _warn_priority_thresholds():
+            if ratio < tier["max_pct"]:
+                matched_tier = tier
+                break
+        if matched_tier:
+            evt["businessImpactLevel"] = matched_tier["level"]
+            evt["priority"] = matched_tier["priority"]
         else:
             # > 70% 不升级,只丰富 data 让事件库展示一致,不进决策卡
             data = evt.get("data") or {}

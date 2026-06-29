@@ -283,7 +283,7 @@
     },
     {
       "rule_id": "warn",
-      "description": "InvenTree 库存低于安全线，触发提前补货",
+      "description": "库存低于安全线触发提前补货；DATA_SOURCE=mock 走 mock_objects，=real 走 inventree_api",
       "source": {
         "driver": "inventree_api"
       },
@@ -335,6 +335,10 @@
           "kind": "computed",
           "default": 0
         }
+      ],
+      "priority_thresholds": [
+        {"max_pct": 30, "level": "critical", "priority": "P1"},
+        {"max_pct": 70, "level": "high",     "priority": "P2"}
       ],
       "emit": {
         "proposal_id_tpl": "PROP-EARLY-WARN-{pk}",
