@@ -45,12 +45,29 @@ export default function IntentGraphDrawer({ highlightedNodeIds }: IntentGraphDra
   const edges = data?.edges ?? [];
   const criticalPaths = data?.critical_paths ?? [];
 
-  // 高亮统计:有几个节点真在图谱里
+  // 命中节点（sources 里能在图谱找到的）
   const matchedHighlights = useMemo(() => {
     if (highlightedNodeIds.length === 0 || nodes.length === 0) return [];
     const nodeIdSet = new Set(nodes.map((n) => n.id));
     return highlightedNodeIds.filter((id) => nodeIdSet.has(id));
   }, [highlightedNodeIds, nodes]);
+
+  // 子图：命中节点 + 1 跳邻居，不相关节点剔出
+  const subgraph = useMemo(() => {
+    if (matchedHighlights.length === 0) return { nodes, edges };
+    const hitSet = new Set(matchedHighlights);
+    const neighborIds = new Set<string>();
+    const subEdges = edges.filter((e) => hitSet.has(e.source) || hitSet.has(e.target));
+    subEdges.forEach((e) => {
+      neighborIds.add(e.source);
+      neighborIds.add(e.target);
+    });
+    const visibleIds = new Set([...hitSet, ...neighborIds]);
+    return {
+      nodes: nodes.filter((n) => visibleIds.has(n.id)),
+      edges: subEdges,
+    };
+  }, [matchedHighlights, nodes, edges]);
 
   return (
     <aside className={`pj-iansr-graph-drawer${open ? ' is-open' : ' is-collapsed'}`}>
@@ -102,11 +119,13 @@ export default function IntentGraphDrawer({ highlightedNodeIds }: IntentGraphDra
               <div className="pj-iansr-graph-state pj-iansr-graph-state--error">图谱加载失败：{error}</div>
             ) : nodes.length === 0 ? (
               <div className="pj-iansr-graph-state">暂无图谱数据</div>
+            ) : subgraph.nodes.length === 0 ? (
+              <div className="pj-iansr-graph-state">暂无关联节点</div>
             ) : (
               <CosmosCanvas
                 ref={canvasRef}
-                nodes={nodes}
-                edges={edges}
+                nodes={subgraph.nodes}
+                edges={subgraph.edges}
                 criticalPaths={criticalPaths}
                 focusedNodeId={null}
                 highlightedNodeIds={matchedHighlights}
