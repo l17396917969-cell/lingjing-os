@@ -81,18 +81,18 @@ const ADMIN_NAV: NavItem[] = [
     match: (pathname) => pathname === '/graph',
   },
   {
-    key: 'admin-rules',
-    label: '规则管理',
-    path: '/admin/rules',
-    icon: FileSliders,
-    match: (pathname) => pathname === '/admin/rules',
-  },
-  {
     key: 'define',
     label: '事件定义',
     path: '/define',
     icon: Workflow,
     match: (pathname) => pathname === '/define' || pathname.startsWith('/define/'),
+  },
+  {
+    key: 'admin-rules',
+    label: '规则管理',
+    path: '/admin/rules',
+    icon: FileSliders,
+    match: (pathname) => pathname === '/admin/rules',
   },
   {
     key: 'settings',
