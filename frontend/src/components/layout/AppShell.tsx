@@ -189,6 +189,7 @@ export default function AppShell({ children }: AppShellProps) {
   const isAppDetailPage = pathname.startsWith('/app/');
   const isWorkbenchPage = pathname.startsWith('/workbench/');
   const isIntentPage = pathname.startsWith('/intent/');
+  const isAdminRulesPage = pathname === '/admin/rules';
   useAppContext();
   const { isAdmin, profile } = useRole();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -252,7 +253,7 @@ export default function AppShell({ children }: AppShellProps) {
               <ThemeToggle />
             </div>
           </header>
-          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
+          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
             {children}
           </main>
         </div>
@@ -366,7 +367,7 @@ export default function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
+        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
       </div>
     </div>
   );

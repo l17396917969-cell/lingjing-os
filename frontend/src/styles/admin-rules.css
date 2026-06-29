@@ -1,70 +1,23 @@
-/* ── AdminRulesPage ─────────────────────────────────────────────────────── */
+/* ── 共用工具类（AdminRulesPage + DigitalTwinPage）──────────────────────── */
+/* 页面骨架、header、tabbar、表格全部复用 pj-schema-* (agent-query.css)     */
 
-.pj-admin-rules-page {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: 16px;
-  overflow: hidden;
-}
-
-.pj-admin-rules-header {
-  display: flex;
+.pj-icon-btn {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-}
-
-.pj-admin-rules-title {
-  font-size: var(--font-size-lg, 18px);
-  font-weight: 600;
-  color: var(--theme-text-primary);
-}
-
-.pj-admin-rules-loading,
-.pj-admin-rules-error {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--font-size-sm, 13px);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
   color: var(--theme-text-tertiary);
-  padding: 32px 0;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
 
-.pj-admin-rules-error { color: var(--color-error-red, #ef4444); }
-
-.pj-admin-rules-table-wrap {
-  flex: 1;
-  overflow: auto;
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--theme-text-secondary) 12%, transparent);
-  background: var(--bg-card);
-}
-
-.pj-admin-rules-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: var(--font-size-sm, 13px);
-}
-
-.pj-admin-rules-table thead th {
-  padding: 10px 14px;
-  text-align: left;
-  font-weight: 500;
-  color: var(--theme-text-tertiary);
-  border-bottom: 1px solid color-mix(in srgb, var(--theme-text-secondary) 12%, transparent);
-  white-space: nowrap;
-}
-
-.pj-admin-rules-table tbody tr:hover {
-  background: color-mix(in srgb, var(--theme-text-secondary) 4%, transparent);
-}
-
-.pj-admin-rules-table tbody td {
-  padding: 10px 14px;
-  border-bottom: 1px solid color-mix(in srgb, var(--theme-text-secondary) 6%, transparent);
+.pj-icon-btn:hover {
+  background: color-mix(in srgb, var(--theme-text-secondary) 10%, transparent);
   color: var(--theme-text-primary);
-  vertical-align: middle;
 }
 
 .pj-admin-rules-id {
@@ -86,12 +39,6 @@
   text-overflow: ellipsis;
 }
 
-.pj-admin-rules-actions {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .pj-rule-driver-tag {
   display: inline-block;
   padding: 2px 8px;
@@ -105,29 +52,6 @@
   color: var(--theme-text-tertiary);
 }
 
-.pj-icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--theme-text-tertiary);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.pj-icon-btn:hover {
-  background: color-mix(in srgb, var(--theme-text-secondary) 10%, transparent);
-  color: var(--theme-text-primary);
-}
-
-.pj-icon-btn--danger:hover {
-  background: color-mix(in srgb, var(--color-error-red, #ef4444) 10%, transparent);
-  color: var(--color-error-red, #ef4444);
-}
 
 /* ── Rules Modal（尺寸覆盖，弹窗结构复用 pj-hv3-card-modal-mask）──────── */
 

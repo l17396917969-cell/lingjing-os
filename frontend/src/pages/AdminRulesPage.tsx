@@ -1,6 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight, Loader2, Plus, Pencil, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Plus, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
 import PageTransition from '@/components/layout/PageTransition';
 import { useRole } from '@/context/RoleContext';
 import '@/styles/admin-rules.css';
@@ -10,6 +10,14 @@ const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || 'http://localhost:8082
 const DRIVERS = ['mock_objects', 'inventree_api', 'mysql'] as const;
 const OPERATORS = ['lt_today', 'near_days', 'le_days_threshold', 'lt', 'le', 'gt', 'ge'] as const;
 const THRESHOLD_KINDS = ['const', 'self_field', 'linked_object'] as const;
+
+const CATEGORY_LABELS: Record<string, string> = {
+  po_expedite: '催单',
+  po_at_risk: '风险预警',
+  early_purchase: '补货预警',
+  permission_expire: '权限续期',
+  equipment_calibration: '校准安排',
+};
 
 const DRIVER_LABELS: Record<string, string> = {
   mock_objects: '模拟数据',
@@ -301,6 +309,20 @@ export default function AdminRulesPage() {
   const [drawerRule, setDrawerRule] = useState<RuleDict | null | undefined>(undefined);
   const [toast, setToast] = useState('');
   const [roles, setRoles] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+
+  const filteredRules = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rules;
+    return rules.filter(r => {
+      const emit = r.emit as Record<string, string> | undefined;
+      return (
+        String(r.rule_id).toLowerCase().includes(q) ||
+        String(r.description ?? '').toLowerCase().includes(q) ||
+        (CATEGORY_LABELS[emit?.category ?? ''] ?? emit?.category ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [rules, search]);
 
   const loadRules = useCallback(async () => {
     setLoading(true);
@@ -356,6 +378,11 @@ export default function AdminRulesPage() {
     loadRules();
   }
 
+  const catLabel = (r: RuleDict) => {
+    const e = r.emit as Record<string, string> | undefined;
+    const cat = e?.category ?? '';
+    return CATEGORY_LABELS[cat] ?? cat ?? '—';
+  };
   const srcLabel = (r: RuleDict) => {
     const s = r.source as Record<string, string> | undefined;
     return DRIVER_LABELS[s?.driver ?? ''] ?? s?.driver ?? '—';
@@ -369,70 +396,110 @@ export default function AdminRulesPage() {
 
   return (
     <PageTransition>
-      <div className="pj-admin-rules-page">
-        <div className="pj-admin-rules-header">
-          <h1 className="pj-admin-rules-title">巡检规则</h1>
-          {isAdmin && (
-            <button className="pj-sub-btn pj-sub-btn--approve" onClick={() => setDrawerRule(null)}>
-              <Plus size={14} /> 新建规则
+      <div className="pj-schema-page">
+
+        <header className="pj-schema-header">
+          <div className="pj-schema-header-left">
+            <h1 className="pj-schema-title">巡检规则</h1>
+          </div>
+          <div className="pj-schema-header-right">
+            {!loading && !error && (
+              <div className="pj-dt-stat">
+                <span className="pj-dt-stat-label">规则数</span>
+                <strong className="pj-dt-stat-value">{rules.length}</strong>
+              </div>
+            )}
+            <button type="button" className="pj-dt-clear-btn" onClick={loadRules}>
+              <RefreshCw size={13} />
+              刷新
             </button>
+          </div>
+        </header>
+
+        <div className="pj-schema-body">
+          <div className="pj-schema-tabbar">
+            <div className="pj-schema-search">
+              <Search size={13} className="pj-schema-search-icon" />
+              <input
+                type="text"
+                className="pj-schema-search-input"
+                placeholder="搜索规则 ID / 决策卡类型 / 描述"
+                value={search}
+                onChange={e => setSearch(e.target.value)}
+              />
+            </div>
+            <div className="pj-schema-tabbar-right">
+              {isAdmin && (
+                <button type="button" className="pj-schema-add-btn" onClick={() => setDrawerRule(null)}>
+                  <Plus size={13} /> 新建规则
+                </button>
+              )}
+            </div>
+          </div>
+
+          {loading && (
+            <div className="pj-dt-state">
+              <Loader2 size={20} className="pj-spin" />
+              <span>加载中…</span>
+            </div>
+          )}
+
+          {error && (
+            <div className="pj-dt-state">
+              <span style={{ color: 'var(--color-error-red, #ef4444)' }}>{error}</span>
+            </div>
+          )}
+
+          {!loading && !error && (
+            <div className="pj-schema-table-wrap">
+              <table className="pj-schema-table">
+                <thead>
+                  <tr>
+                    <th>决策卡类型</th>
+                    <th>规则 ID</th>
+                    <th>数据驱动</th>
+                    <th>触发条件</th>
+                    <th>分配角色</th>
+                    <th>描述</th>
+                    {isAdmin && <th className="pj-schema-col-actions">操作</th>}
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredRules.length === 0 && (
+                    <tr><td colSpan={isAdmin ? 7 : 6} className="pj-schema-empty-cell">
+                      {search ? '无匹配规则' : '暂无规则'}
+                    </td></tr>
+                  )}
+                  {filteredRules.map(r => {
+                    const emit = r.emit as Record<string, string> | undefined;
+                    return (
+                      <tr key={String(r.rule_id)} className="pj-schema-row">
+                        <td><span className="pj-rule-driver-tag">{catLabel(r)}</span></td>
+                        <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
+                        <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
+                        <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
+                        <td>{emit?.agent_role || <span className="pj-rule-empty">—</span>}</td>
+                        <td className="pj-admin-rules-desc">{String(r.description ?? '—')}</td>
+                        {isAdmin && (
+                          <td className="pj-schema-col-actions">
+                            <button className="pj-schema-row-action" title="编辑" onClick={() => setDrawerRule(r)}>
+                              <Pencil size={13} />
+                            </button>
+                            <button className="pj-schema-row-action pj-schema-row-action--danger" title="删除"
+                              onClick={() => handleDelete(String(r.rule_id))}>
+                              <Trash2 size={13} />
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 
-        {loading && (
-          <div className="pj-admin-rules-loading">
-            <Loader2 size={20} className="pj-spin" /> 加载中…
-          </div>
-        )}
-
-        {error && <div className="pj-admin-rules-error">{error}</div>}
-
-        {!loading && !error && (
-          <div className="pj-admin-rules-table-wrap">
-            <table className="pj-admin-rules-table">
-              <thead>
-                <tr>
-                  <th>规则 ID</th>
-                  <th>数据驱动</th>
-                  <th>触发条件</th>
-                  <th>分配角色</th>
-                  <th>描述</th>
-                  {isAdmin && <th>操作</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {rules.length === 0 && (
-                  <tr><td colSpan={isAdmin ? 6 : 5} style={{ textAlign: 'center', color: 'var(--color-text-3)' }}>暂无规则</td></tr>
-                )}
-                {rules.map(r => {
-                  const emit = r.emit as Record<string, string> | undefined;
-                  return (
-                    <tr key={String(r.rule_id)}>
-                      <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
-                      <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
-                      <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
-                      <td>{emit?.agent_role || <span className="pj-rule-empty">—</span>}</td>
-                      <td className="pj-admin-rules-desc">{String(r.description ?? '—')}</td>
-                      {isAdmin && (
-                        <td className="pj-admin-rules-actions">
-                          <button className="pj-icon-btn" title="编辑" onClick={() => setDrawerRule(r)}>
-                            <Pencil size={14} />
-                          </button>
-                          <button className="pj-icon-btn pj-icon-btn--danger" title="删除"
-                            onClick={() => handleDelete(String(r.rule_id))}>
-                            <Trash2 size={14} />
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {/* drawerRule === undefined → closed; null → new; RuleDict → edit */}
         {drawerRule !== undefined && (
           <RuleDrawer
             rule={drawerRule}

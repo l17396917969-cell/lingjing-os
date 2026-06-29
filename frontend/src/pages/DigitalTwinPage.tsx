@@ -1,4 +1,5 @@
 import { useState, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Activity, ArrowRightLeft, ChevronDown, ChevronRight, GitBranch,
   LayoutList, Loader2, Network, Pencil, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2, X,
@@ -77,6 +78,53 @@ function ToolBindingsTable({ bindings }: { bindings: ToolBinding[] }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+function ObjectCombobox({ label, value, options, onChange }: {
+  label: string; value: string; options: string[]; onChange: (v: string) => void;
+}) {
+  const [query, setQuery] = useState(value);
+  const [open, setOpen] = useState(false);
+  const filtered = query.trim()
+    ? options.filter(o => o.toLowerCase().includes(query.toLowerCase())).slice(0, 30)
+    : [];
+
+  function select(id: string) { onChange(id); setQuery(id); setOpen(false); }
+
+  return (
+    <label className="pj-schema-field" style={{ position: 'relative' }}>
+      <span className="pj-schema-field-label">{label}</span>
+      <input
+        className="pj-schema-field-input"
+        value={query}
+        placeholder="输入关键词筛选，如 supplier:"
+        onChange={e => { setQuery(e.target.value); onChange(e.target.value); setOpen(true); }}
+        onFocus={() => query && setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+      />
+      {open && filtered.length > 0 && (
+        <div style={{
+          position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 50,
+          background: 'var(--bg-card-solid, var(--bg-card))',
+          border: '1px solid color-mix(in srgb, var(--theme-text-secondary) 15%, transparent)',
+          borderRadius: 6, maxHeight: 200, overflowY: 'auto', boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+        }}>
+          {filtered.map(id => (
+            <div key={id}
+              onMouseDown={() => select(id)}
+              style={{
+                padding: '6px 12px', fontSize: 12, cursor: 'pointer',
+                color: 'var(--theme-text-primary)',
+                fontFamily: 'var(--font-mono, monospace)',
+              }}
+              onMouseEnter={e => (e.currentTarget.style.background = 'color-mix(in srgb, var(--theme-primary) 8%, transparent)')}
+              onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+            >{id}</div>
+          ))}
+        </div>
+      )}
+    </label>
   );
 }
 
@@ -250,7 +298,7 @@ export default function DigitalTwinPage() {
     setLinkError('');
     setLinkModal(true);
     try {
-      const res = await fetch(`${ONTOLOGY_API}/ontology/objects`);
+      const res = await fetch(`${ONTOLOGY_API}/objects`);
       const j = await res.json();
       const ids: string[] = (j.objects ?? j.data ?? []).map((o: Record<string, string>) => o.id ?? o.pk ?? '').filter(Boolean);
       setAllObjects(ids);
@@ -265,7 +313,7 @@ export default function DigitalTwinPage() {
     setLinkSaving(true);
     setLinkError('');
     try {
-      const res = await fetch(`${ONTOLOGY_API}/ontology/instances/links`, {
+      const res = await fetch(`${ONTOLOGY_API}/instances/links`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(linkForm),
@@ -621,50 +669,45 @@ export default function DigitalTwinPage() {
       </div>
 
       {/* Link instance creation modal */}
-      {linkModal && (
-        <div className="pj-drawer-overlay" onClick={() => setLinkModal(false)}>
-          <div style={{ position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
-            background: 'var(--bg-panel, #0d1b2f)', borderRadius: 10,
-            border: '1px solid var(--border-subtle, rgba(255,255,255,0.1))',
-            width: 420, padding: 24, zIndex: 210 }}
-            onClick={e => e.stopPropagation()}>
+      {linkModal && createPortal(
+        <div className="pj-hv3-card-modal-mask" onClick={() => setLinkModal(false)}>
+          <div className="pj-hv3-card-modal pj-rules-modal" onClick={e => e.stopPropagation()}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-              <span style={{ fontWeight: 600, color: 'var(--color-text-1, #e0e6f0)' }}>新建关系实例</span>
-              <button onClick={() => setLinkModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-text-3)' }}><X size={16} /></button>
+              <h3 className="pj-hv3-card-modal-title" style={{ margin: 0 }}>新建关系实例</h3>
+              <button className="pj-icon-btn" onClick={() => setLinkModal(false)}><X size={16} /></button>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="pj-schema-form">
               {(['source', 'target'] as const).map(field => (
-                <div key={field} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <label className="pj-form-label">{field === 'source' ? '源对象' : '目标对象'}</label>
-                  <input list={`dt-${field}-list`} className="pj-form-input"
-                    value={linkForm[field]}
-                    onChange={e => setLinkForm(f => ({ ...f, [field]: e.target.value }))}
-                    placeholder="输入或选择对象 ID，如 supplier:SUP-001" />
-                  <datalist id={`dt-${field}-list`}>
-                    {allObjects.map(id => <option key={id} value={id} />)}
-                  </datalist>
-                </div>
+                <ObjectCombobox
+                  key={field}
+                  label={field === 'source' ? '源对象' : '目标对象'}
+                  value={linkForm[field]}
+                  options={allObjects}
+                  onChange={v => setLinkForm(f => ({ ...f, [field]: v }))}
+                />
               ))}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <label className="pj-form-label">关系类型</label>
-                <select className="pj-form-select" value={linkForm.link_type}
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">关系类型</span>
+                <select className="pj-schema-field-input pj-rules-select" value={linkForm.link_type}
                   onChange={e => setLinkForm(f => ({ ...f, link_type: e.target.value }))}>
-                  <option value="">-- 选择关系类型 --</option>
+                  <option value="">— 选择关系类型 —</option>
                   {(schema?.link_types ?? []).map(lt => (
                     <option key={lt.api_name} value={lt.api_name}>{lt.api_name} · {lt.display_name}</option>
                   ))}
                 </select>
-              </div>
-              {linkError && <div style={{ color: 'var(--error-base, #f56c6c)', fontSize: 13 }}>{linkError}</div>}
+              </label>
+              {linkError && <div className="pj-schema-form-error">{linkError}</div>}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 20 }}>
-              <button className="pj-sub-btn pj-sub-btn--ghost" onClick={() => setLinkModal(false)}>取消</button>
-              <button className="pj-sub-btn pj-sub-btn--approve" onClick={submitLinkInstance} disabled={linkSaving}>
-                {linkSaving ? <Loader2 size={13} className="pj-spin" /> : null} 创建
+            <div className="pj-hv3-card-modal-actions" style={{ marginTop: 16 }}>
+              <button type="button" className="pj-hv3-card-modal-cancel" onClick={() => setLinkModal(false)} disabled={linkSaving}>取消</button>
+              <button type="button" className="pj-schema-modal-confirm" onClick={submitLinkInstance} disabled={linkSaving}>
+                {linkSaving && <Loader2 size={13} className="pj-spin" style={{ marginRight: 4 }} />}
+                创建
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
 
       {linkToast && <div className="pj-toast">{linkToast}</div>}

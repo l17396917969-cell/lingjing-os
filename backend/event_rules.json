@@ -337,8 +337,16 @@
         }
       ],
       "priority_thresholds": [
-        {"max_pct": 30, "level": "critical", "priority": "P1"},
-        {"max_pct": 70, "level": "high",     "priority": "P2"}
+        {
+          "max_pct": 30,
+          "level": "critical",
+          "priority": "P1"
+        },
+        {
+          "max_pct": 70,
+          "level": "high",
+          "priority": "P2"
+        }
       ],
       "emit": {
         "proposal_id_tpl": "PROP-EARLY-WARN-{pk}",
