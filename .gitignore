@@ -19,3 +19,13 @@ Thumbs.db
 **/.env
 **/.env.local
 **/.env.*.local
+
+# docs 内部过程文档（不对外）
+docs/每日进度/
+docs/任务书/
+docs/分析/
+docs/specs/
+docs/协作指南_用户画像.md
+docs/2026-06-26_吴一鸣同步.md
+docs/2026年6月_月度汇报.md
+docs/HANDOFF_901_2026-06-25.md
