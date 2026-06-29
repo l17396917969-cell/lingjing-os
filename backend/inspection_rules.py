@@ -38,8 +38,6 @@ def _po_overdue_recommend(node: dict, ctx: dict, _all: dict) -> dict:
     risk_flag = ctx["supplier_risk_flag"]
     days_overdue = ctx["days_overdue"]
     path_label = "催单"
-    if risk_flag in ("lead_time_risk", "shipment_delay"):
-        path_label = "催单(供应商履约风险)"
     confidence = "高" if days_overdue >= 5 else "中"
     reason = f"{sup_name} 应到 {expected} 未到货,建议催单 + 加急条款。"
     return {"path": "po_expedite", "path_label": path_label,
