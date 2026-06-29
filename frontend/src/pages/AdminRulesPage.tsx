@@ -26,14 +26,38 @@ const DRIVER_LABELS: Record<string, string> = {
 };
 
 const OPERATOR_LABELS: Record<string, string> = {
-  lt_today: '< 今天（已逾期）',
-  near_days: '临近天数窗口',
-  le_days_threshold: '≤ 阈值天数',
-  lt: '< 阈值',
-  le: '≤ 阈值',
-  gt: '> 阈值',
-  ge: '≥ 阈值',
+  lt_today: '早于今天',
+  near_days: '未来N天内',
+  le_days_threshold: '距阈值≤N天',
+  lt: '小于阈值',
+  le: '小于等于阈值',
+  gt: '大于阈值',
+  ge: '大于等于阈值',
 };
+
+const FIELD_LABELS: Record<string, string> = {
+  'data.expected_arrival': '预计到货日',
+  'data.end_date': '权限到期日',
+  'data.calibration_due': '校准到期日',
+  'data.in_stock': '当前库存',
+  'data.status': '状态',
+  'data.state': '状态',
+  'data.qty_received': '已收货数量',
+  'data.actual_arrival': '实际到货日',
+};
+
+function describeRule(form: RuleDict): string {
+  const trg2 = form.trigger as Record<string, unknown> ?? {};
+  const field = String(trg2.field ?? '');
+  const fieldLabel = FIELD_LABELS[field] ?? field.replace(/^data\./, '');
+  const op = String(trg2.operator ?? '');
+  const opLabel = OPERATOR_LABELS[op] ?? op;
+  if (!field && !op) return '请填写触发条件';
+  if (op === 'lt_today') return `当「${fieldLabel}」早于今天时触发`;
+  const thr2 = trg2.threshold as Record<string, unknown> ?? {};
+  const thrVal = String(thr2.value ?? '?');
+  return `当「${fieldLabel}」${opLabel}（${thrVal}）时触发`;
+}
 
 const THRESHOLD_LABELS: Record<string, string> = {
   const: '常量',
@@ -256,6 +280,18 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
             <input className="pj-schema-field-input" value={heal.dismiss_reason ?? ''}
               onChange={e => set(['heal', 'dismiss_reason'], e.target.value)} />
           </label>
+
+          {/* 实时预览 */}
+          <div className="pj-rules-preview">
+            <div className="pj-rules-preview-label">规则效果预览</div>
+            <div className="pj-rules-preview-text">{describeRule(form)}</div>
+            {emit.agent_role && (
+              <div className="pj-rules-preview-meta">
+                面向角色：{emit.agent_role}
+                {emit.category && ` · 卡片类型：${CATEGORY_LABELS[emit.category] ?? emit.category}`}
+              </div>
+            )}
+          </div>
 
           {/* 高级字段（折叠） */}
           <button type="button" className="pj-rules-collapse" onClick={() => setAdvancedOpen(v => !v)}>
