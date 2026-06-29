@@ -1,0 +1,629 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>灵境Core - Operations Workspace 参考页</title>
+
+    <!-- 此处使用技能包仓库内的示例路径；若落到调用方项目，请先放入项目自己的样式目录再回写引用 -->
+    <!-- 本模板作为 b_system_operations_workspace 的最小骨架参考实现，强调共享上下文、多作业流并列与联动处置 -->
+
+    <link rel="stylesheet" href="../../components/dist/lingjing-core-b-system.css">
+    <script src="../../scripts/lucide-umd-500.js"></script>
+</head>
+<body>
+    <div class="b-layout-sidebar">
+        <aside class="b-sidebar" id="sidebar">
+            <div class="b-sidebar-header">
+                <div class="b-sidebar-logo">
+                    <img src="../../assets/logo-flat.png" alt="灵境" height="32">
+                </div>
+                <span class="b-sidebar-brand">灵境作业台</span>
+            </div>
+
+            <nav class="b-sidebar-nav b-scrollable">
+                <ul class="b-sidebar-nav-list">
+                    <li class="b-sidebar-nav-item">
+                        <a href="#shared-context" class="b-sidebar-nav-link active">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="panels-top-left"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">共享上下文</span>
+                        </a>
+                    </li>
+                    <li class="b-sidebar-nav-item">
+                        <a href="#intake-queue" class="b-sidebar-nav-link">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="inbox"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">待处理批次</span>
+                        </a>
+                    </li>
+                    <li class="b-sidebar-nav-item">
+                        <a href="#dispatch-board" class="b-sidebar-nav-link">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="git-branch-plus"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">派工调度</span>
+                        </a>
+                    </li>
+                    <li class="b-sidebar-nav-item">
+                        <a href="#risk-alerts" class="b-sidebar-nav-link">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="triangle-alert"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">风险告警</span>
+                        </a>
+                    </li>
+                    <li class="b-sidebar-nav-item">
+                        <a href="#adjustment-center" class="b-sidebar-nav-link">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="sliders-horizontal"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">计划调整</span>
+                        </a>
+                    </li>
+                    <li class="b-sidebar-nav-item">
+                        <a href="#linked-actions" class="b-sidebar-nav-link">
+                            <span class="b-sidebar-nav-icon">
+                                <i data-lucide="zap"></i>
+                            </span>
+                            <span class="b-sidebar-nav-text">联动动作区</span>
+                        </a>
+                    </li>
+                </ul>
+            </nav>
+
+            <div class="b-sidebar-footer">
+                <button class="b-sidebar-toggle" id="sidebarToggle" aria-label="折叠侧边栏">
+                    <i data-lucide="chevrons-left"></i>
+                </button>
+            </div>
+        </aside>
+
+        <main class="b-main">
+            <header class="b-header">
+                <div class="b-header-left">
+                    <div class="b-breadcrumb">
+                        <div class="b-breadcrumb-item">
+                            <span class="b-breadcrumb-current">生产协同工作台</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="b-header-right">
+                    <select class="filter-select" aria-label="选择班次">
+                        <option selected>白班 08:00-20:00</option>
+                        <option>夜班 20:00-08:00</option>
+                    </select>
+                    <select class="filter-select" aria-label="选择时间窗口">
+                        <option>未来 4 小时</option>
+                        <option selected>当前班次</option>
+                        <option>今日全量</option>
+                    </select>
+                    <button class="btn-outline">
+                        <i data-lucide="refresh-cw"></i>
+                        同步状态
+                    </button>
+                    <button class="btn-primary-enhanced">
+                        <i data-lucide="siren"></i>
+                        发起联动处置
+                    </button>
+                    <button class="btn-icon-enhanced" id="themeToggle" aria-label="切换主题">
+                        <i data-lucide="sun" id="themeIcon"></i>
+                    </button>
+                </div>
+            </header>
+
+            <div class="b-content">
+                <section class="content-card" id="shared-context">
+                    <div class="card-header">
+                        <div>
+                            <span class="card-label primary">Shared Context</span>
+                            <h2 class="card-title">共享上下文条</h2>
+                            <p class="text-secondary m-0">所有作业流共享同一班次、产线、区域和优先级口径，避免各区独立筛选后失联。</p>
+                        </div>
+                        <div class="action-buttons">
+                            <button class="btn-outline">
+                                <i data-lucide="map-pinned"></i>
+                                切换区域
+                            </button>
+                            <button class="btn-secondary-enhanced">
+                                <i data-lucide="users-round"></i>
+                                呼叫支援组
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="filter-bar">
+                        <div class="filter-bar-main">
+                            <select class="filter-select" aria-label="选择产线">
+                                <option selected>产线 A - 包装组</option>
+                                <option>产线 B - 装配组</option>
+                                <option>产线 C - 质检组</option>
+                            </select>
+                            <select class="filter-select" aria-label="选择区域">
+                                <option selected>华东二厂</option>
+                                <option>华南联动仓</option>
+                            </select>
+                            <select class="filter-select" aria-label="选择状态口径">
+                                <option>全部状态</option>
+                                <option selected>仅显示需处置项</option>
+                                <option>仅显示阻塞项</option>
+                            </select>
+                        </div>
+                        <div class="filter-bar-extra">
+                            <button class="btn-outline">重置口径</button>
+                            <button class="btn-primary">应用上下文</button>
+                        </div>
+                    </div>
+
+                    <div class="grid-cols-3">
+                        <div class="content-card" data-surface="success">
+                            <div class="card-header">
+                                <h3 class="card-title">班次状态</h3>
+                                <span class="badge badge-success">运行中</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">当前主任务</label>
+                                <p class="m-0">包装批次 B-240605-17 进入冲刺窗口，需在 19:40 前完成复核与出库确认。</p>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">共享约束</label>
+                                <p class="m-0 text-secondary">质检资源固定 2 组，设备 E-14 处于降速运行，计划调整需同步刷新派工区。</p>
+                            </div>
+                        </div>
+
+                        <div class="content-card" data-surface="warning">
+                            <div class="card-header">
+                                <h3 class="card-title">联动阈值</h3>
+                                <span class="badge badge-warning">需关注</span>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">升级条件</label>
+                                <p class="m-0">当阻塞批次 >= 2、设备稼动率低于 82%、风险告警未在 15 分钟内响应时，自动进入联合处置。</p>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">当前状态</label>
+                                <p class="m-0 text-secondary">已触发 1 个黄灯联动，等待派工区确认增援人员。</p>
+                            </div>
+                        </div>
+
+                        <div class="content-card" data-surface="info">
+                            <div class="card-header">
+                                <h3 class="card-title">快捷动作</h3>
+                                <span class="badge badge-info">可执行</span>
+                            </div>
+                            <div class="grid-cols-2">
+                                <button class="btn-primary-enhanced">
+                                    <i data-lucide="move-right"></i>
+                                    批量转派
+                                </button>
+                                <button class="btn-outline">
+                                    <i data-lucide="shield-alert"></i>
+                                    升级告警
+                                </button>
+                                <button class="btn-outline">
+                                    <i data-lucide="calendar-sync"></i>
+                                    重排节拍
+                                </button>
+                                <button class="btn-ghost-enhanced">
+                                    <i data-lucide="clipboard-list"></i>
+                                    导出处置单
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <div class="grid-cols-2">
+                    <section class="content-card" id="intake-queue">
+                        <div class="card-header">
+                            <div>
+                                <span class="card-label warning">Workstream A</span>
+                                <h2 class="card-title">待处理批次</h2>
+                                <p class="text-secondary m-0">聚焦进入当前共享口径后的处理队列，强调优先级、阻塞原因和立即动作。</p>
+                            </div>
+                            <button class="btn-outline">
+                                <i data-lucide="funnel"></i>
+                                只看高优先级
+                            </button>
+                        </div>
+
+                        <div class="data-table-container">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>批次</th>
+                                        <th>状态</th>
+                                        <th>阻塞点</th>
+                                        <th>建议动作</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            <strong>B-240605-17</strong>
+                                            <div class="text-secondary">包装线 A / 订单 1287</div>
+                                        </td>
+                                        <td><span class="badge badge-warning">待复核</span></td>
+                                        <td>质检复核排队 18 分钟</td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="指派复核">
+                                                    <i data-lucide="user-round-plus"></i>
+                                                </button>
+                                                <button class="btn-icon" title="加入联动">
+                                                    <i data-lucide="link-2"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <strong>B-240605-21</strong>
+                                            <div class="text-secondary">包装线 A / 订单 1294</div>
+                                        </td>
+                                        <td><span class="badge badge-danger">已阻塞</span></td>
+                                        <td>标签机离线，等待调机</td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="升级告警">
+                                                    <i data-lucide="triangle-alert"></i>
+                                                </button>
+                                                <button class="btn-icon" title="转派备用机">
+                                                    <i data-lucide="shuffle"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <strong>B-240605-24</strong>
+                                            <div class="text-secondary">包装线 A / 订单 1302</div>
+                                        </td>
+                                        <td><span class="badge badge-success">处理中</span></td>
+                                        <td>物料齐套，等待出库确认</td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="查看详情">
+                                                    <i data-lucide="eye"></i>
+                                                </button>
+                                                <button class="btn-icon" title="催办出库">
+                                                    <i data-lucide="send"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="content-card" id="dispatch-board">
+                        <div class="card-header">
+                            <div>
+                                <span class="card-label info">Workstream B</span>
+                                <h2 class="card-title">派工调度</h2>
+                                <p class="text-secondary m-0">根据共享上下文刷新设备、人力与节拍，形成能立即执行的调度主链。</p>
+                            </div>
+                            <button class="btn-primary">
+                                <i data-lucide="workflow"></i>
+                                生成增援建议
+                            </button>
+                        </div>
+
+                        <ul class="status-timeline">
+                            <li class="status-timeline-item completed">
+                                <div class="status-timeline-dot"></div>
+                                <div class="status-timeline-content">
+                                    <span class="status-timeline-title">设备 E-08 已接管批次 B-240605-17</span>
+                                    <span class="status-timeline-time">18:12</span>
+                                    <span class="status-timeline-meta">包装组长确认切换完成，预计节省 12 分钟。</span>
+                                </div>
+                            </li>
+                            <li class="status-timeline-item active">
+                                <div class="status-timeline-dot"></div>
+                                <div class="status-timeline-content">
+                                    <span class="status-timeline-title">质检二组准备进入高优先级批次支援</span>
+                                    <span class="status-timeline-time">当前进行中</span>
+                                    <span class="status-timeline-meta">等待风险区确认标签机恢复时间，确认后自动刷新批次排序。</span>
+                                </div>
+                            </li>
+                            <li class="status-timeline-item pending">
+                                <div class="status-timeline-dot"></div>
+                                <div class="status-timeline-content">
+                                    <span class="status-timeline-title">夜班预备班次待命</span>
+                                    <span class="status-timeline-time">19:10</span>
+                                    <span class="status-timeline-meta">若当前黄灯升级为红灯，则提前 30 分钟切入。</span>
+                                </div>
+                            </li>
+                        </ul>
+
+                        <div class="table-toolbar">
+                            <div class="table-toolbar-meta">当前可调度资源：设备 3 台 / 人员 6 人 / 备用工位 2 个</div>
+                            <div class="table-toolbar-actions">
+                                <button class="btn-outline btn-sm">
+                                    <i data-lucide="users"></i>
+                                    调整人力
+                                </button>
+                                <button class="btn-outline btn-sm">
+                                    <i data-lucide="cpu"></i>
+                                    切换设备
+                                </button>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="content-card" id="risk-alerts">
+                        <div class="card-header">
+                            <div>
+                                <span class="card-label warning">Workstream C</span>
+                                <h2 class="card-title">风险告警</h2>
+                                <p class="text-secondary m-0">突出需要与批次区、调度区联动的告警，不做独立监控看板。</p>
+                            </div>
+                            <button class="btn-outline">
+                                <i data-lucide="shield-check"></i>
+                                标记已响应
+                            </button>
+                        </div>
+
+                        <div class="data-table-container">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>告警</th>
+                                        <th>影响范围</th>
+                                        <th>级别</th>
+                                        <th>联动</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>
+                                            <strong>标签机 E-14 降速</strong>
+                                            <div class="text-secondary">连续 9 分钟低于标准节拍</div>
+                                        </td>
+                                        <td>影响批次 17 / 21 / 24</td>
+                                        <td><span class="badge badge-warning">黄灯</span></td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="同步调度区">
+                                                    <i data-lucide="arrow-right-left"></i>
+                                                </button>
+                                                <button class="btn-icon" title="升级为红灯">
+                                                    <i data-lucide="siren"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <strong>缓冲区待检箱超阈值</strong>
+                                            <div class="text-secondary">当前堆积 38 箱，超过安全线</div>
+                                        </td>
+                                        <td>影响质检与出库复核</td>
+                                        <td><span class="badge badge-danger">红灯</span></td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="发起清线">
+                                                    <i data-lucide="scan-line"></i>
+                                                </button>
+                                                <button class="btn-icon" title="加入联动处置">
+                                                    <i data-lucide="link"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            <strong>班次交接资料缺失</strong>
+                                            <div class="text-secondary">夜班预排资料仍缺 1 项确认</div>
+                                        </td>
+                                        <td>影响后续节拍重排</td>
+                                        <td><span class="badge badge-info">提醒</span></td>
+                                        <td>
+                                            <div class="action-buttons">
+                                                <button class="btn-icon" title="催办确认">
+                                                    <i data-lucide="message-square-warning"></i>
+                                                </button>
+                                                <button class="btn-icon" title="查看交接清单">
+                                                    <i data-lucide="list-checks"></i>
+                                                </button>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+
+                    <section class="content-card" id="adjustment-center">
+                        <div class="card-header">
+                            <div>
+                                <span class="card-label primary">Workstream D</span>
+                                <h2 class="card-title">计划调整</h2>
+                                <p class="text-secondary m-0">计划调整作为并列作业流之一存在，不再吞并整页主体结构。</p>
+                            </div>
+                            <button class="btn-primary">
+                                <i data-lucide="calendar-range"></i>
+                                提交调整方案
+                            </button>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label">当前调整建议</label>
+                            <p class="m-0">将批次 B-240605-21 转移至备用包装线 B，并把夜班预排批次顺延 20 分钟，以换取质检区恢复窗口。</p>
+                        </div>
+
+                        <div class="grid-cols-2">
+                            <div class="content-card" data-surface="warning">
+                                <div class="card-header">
+                                    <h3 class="card-title">调整影响</h3>
+                                    <span class="badge badge-warning">待确认</span>
+                                </div>
+                                <ul class="status-timeline">
+                                    <li class="status-timeline-item completed">
+                                        <div class="status-timeline-dot"></div>
+                                        <div class="status-timeline-content">
+                                            <span class="status-timeline-title">派工区已接收设备切换建议</span>
+                                            <span class="status-timeline-time">18:16</span>
+                                        </div>
+                                    </li>
+                                    <li class="status-timeline-item active">
+                                        <div class="status-timeline-dot"></div>
+                                        <div class="status-timeline-content">
+                                            <span class="status-timeline-title">批次区等待更新优先级队列</span>
+                                            <span class="status-timeline-time">进行中</span>
+                                        </div>
+                                    </li>
+                                    <li class="status-timeline-item pending">
+                                        <div class="status-timeline-dot"></div>
+                                        <div class="status-timeline-content">
+                                            <span class="status-timeline-title">夜班排程待确认交接</span>
+                                            <span class="status-timeline-time">待执行</span>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="content-card" data-surface="subtle">
+                                <div class="card-header">
+                                    <h3 class="card-title">处置准则</h3>
+                                    <span class="badge badge-secondary">规则</span>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">允许自动调整</label>
+                                    <p class="m-0">只允许调整未开工批次，且总延迟不超过 30 分钟。</p>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label">必须人工确认</label>
+                                    <p class="m-0">涉及红灯告警、跨班次资源借调或影响承诺交付时间时，必须升级到联动动作区。</p>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="content-card" id="linked-actions">
+                    <div class="card-header">
+                        <div>
+                            <span class="card-label success">Action Dock</span>
+                            <h2 class="card-title">联动动作区</h2>
+                            <p class="text-secondary m-0">统一承接多作业流的共同处置动作，形成跨区状态闭环，而不是孤立的快捷入口。</p>
+                        </div>
+                        <div class="action-buttons">
+                            <button class="btn-outline">
+                                <i data-lucide="file-output"></i>
+                                生成交接单
+                            </button>
+                            <button class="btn-primary-enhanced">
+                                <i data-lucide="rocket"></i>
+                                执行联合方案
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid-cols-3">
+                        <div class="content-card" data-surface="warning">
+                            <div class="card-header">
+                                <h3 class="card-title">受影响批次</h3>
+                                <span class="badge badge-warning">3 个</span>
+                            </div>
+                            <p class="m-0">B-240605-17、B-240605-21、B-240605-24 已纳入同一联动处置单，状态刷新需同步回写四个作业流。</p>
+                        </div>
+                        <div class="content-card" data-surface="info">
+                            <div class="card-header">
+                                <h3 class="card-title">处置责任人</h3>
+                                <span class="badge badge-info">2 组</span>
+                            </div>
+                            <p class="m-0">包装组长、质检二组、设备维护值班员共同签收，任何一个环节未确认都不能关闭联动单。</p>
+                        </div>
+                        <div class="content-card" data-surface="success">
+                            <div class="card-header">
+                                <h3 class="card-title">关闭条件</h3>
+                                <span class="badge badge-success">闭环</span>
+                            </div>
+                            <p class="m-0">阻塞批次清零、红黄灯告警清除、调整方案回写到下一班次交接清单后，才允许一键关闭。</p>
+                        </div>
+                    </div>
+
+                    <div class="table-toolbar">
+                        <div class="table-toolbar-meta">最近一次联动刷新：18:18，由系统根据共享上下文自动重算影响范围。</div>
+                        <div class="table-toolbar-actions">
+                            <button class="btn-outline btn-sm">
+                                <i data-lucide="history"></i>
+                                查看历史联动
+                            </button>
+                            <button class="btn-outline btn-sm">
+                                <i data-lucide="bell-ring"></i>
+                                通知责任人
+                            </button>
+                            <button class="btn-primary btn-sm">
+                                <i data-lucide="check-check"></i>
+                                确认闭环
+                            </button>
+                        </div>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        const html = document.documentElement;
+        const themeToggle = document.getElementById('themeToggle');
+        const themeIcon = document.getElementById('themeIcon');
+        const sidebar = document.getElementById('sidebar');
+        const sidebarToggle = document.getElementById('sidebarToggle');
+        const navLinks = document.querySelectorAll('.b-sidebar-nav-link');
+
+        const savedTheme = localStorage.getItem('theme') || 'light';
+        html.setAttribute('data-theme', savedTheme);
+
+        function refreshIcons() {
+            lucide.createIcons();
+        }
+
+        function updateThemeIcon(theme) {
+            themeIcon.setAttribute('data-lucide', theme === 'dark' ? 'moon' : 'sun');
+            refreshIcons();
+        }
+
+        function setActiveNav(hash) {
+            navLinks.forEach(function(link) {
+                link.classList.toggle('active', link.getAttribute('href') === hash);
+            });
+        }
+
+        updateThemeIcon(savedTheme);
+
+        sidebarToggle.addEventListener('click', function() {
+            sidebar.classList.toggle('collapsed');
+            const toggleIcon = sidebarToggle.querySelector('i');
+            toggleIcon.setAttribute('data-lucide', sidebar.classList.contains('collapsed') ? 'chevrons-right' : 'chevrons-left');
+            refreshIcons();
+        });
+
+        themeToggle.addEventListener('click', function() {
+            const currentTheme = html.getAttribute('data-theme');
+            const newTheme = currentTheme === 'light' ? 'dark' : 'light';
+            html.setAttribute('data-theme', newTheme);
+            localStorage.setItem('theme', newTheme);
+            updateThemeIcon(newTheme);
+        });
+
+        navLinks.forEach(function(link) {
+            link.addEventListener('click', function() {
+                setActiveNav(link.getAttribute('href'));
+            });
+        });
+
+        window.addEventListener('hashchange', function() {
+            setActiveNav(window.location.hash || '#shared-context');
+        });
+
+        setActiveNav(window.location.hash || '#shared-context');
+        refreshIcons();
+    </script>
+</body>
+</html>

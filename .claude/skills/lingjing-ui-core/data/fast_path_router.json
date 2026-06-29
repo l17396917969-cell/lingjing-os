@@ -1,0 +1,798 @@
+{
+  "version": "0.4.1",
+  "purpose_zh": "高频场景快路由入口。命中后 AI 直接从条目内联的 page_type / frame_shell / layout_rule / module_contract 判定生成方向，无需读取 scene_coverage_matrix.yml / playbook / 模板 HTML。模板引用降级为可选参照，不是默认答案。",
+  "entry_schema_zh": {
+    "desc": "每条路由条目的核心字段规范，所有新增条目必须遵循此结构",
+    "required_fields": {
+      "scene": "场景标识符",
+      "task_id": "任务唯一 ID，供 AI 命中匹配",
+      "page_type": "单值字符串，本条目覆盖的页面类型；多值场景用 page_types 数组",
+      "page_type_def": "一句话定义，回答「这是什么页 / 不是什么页」，AI 从此判断需求是否匹配，不读 matrix",
+      "frame_shell": "必须保留的骨架类组合（字符串）；stop_condition 中必须写出完整值",
+      "style_entry": "主 CSS 入口路径",
+      "layout_rule": "核心布局约束，3-5 条，直接约束生成行为",
+      "required_modules": "必须全部出现的模块类名列表；缺一即为结构错误",
+      "forbidden": "禁止写法列表（最高价值的误判拦截，优先写最高频误判）",
+      "deep_path_triggers": "触发升级到 Deep Path 的条件；命中任意一条即停止 Fast Path"
+    },
+    "optional_fields": {
+      "match_signals": "触发本路由的需求关键词 / 信号，提升命中率",
+      "modules_one_of": "N 个模块中必须出现恰好一个（互斥二选一）；数组，每个元素是一个合法类名",
+      "modules_min_one_of": "N 个模块中必须至少出现一个（可共存）；数组，每个元素是一个合法类名",
+      "optional_modules": "可按需出现的模块列表；缺席不报错，但至少出现一个时才算结构完整",
+      "module_choice_rule": "纯文字说明，解释 modules_one_of / modules_min_one_of / optional_modules 的选择逻辑",
+      "reclassify_to": "本页型判定失败时应改判的目标 task_id；括号内注明方向（升级 / 降级）",
+      "template_ref": "合法实现示例路径；这是参照物，不是默认答案，AI 不应机械复刻其视觉结构",
+      "status": "active / limited / deprecated",
+      "template_grade": "canonical / candidate / limited"
+    },
+    "removed_fields": {
+      "initial_read_set": "已废除；该字段导致 AI 在 Fast Path 命中后仍优先读模板文件",
+      "fallback_to": "已废除；统一改用 reclassify_to",
+      "escalate_to": "已废除；统一改用 reclassify_to（值内括号注明方向）",
+      "downgrade_to": "已废除；统一改用 reclassify_to",
+      "required_modules_any_of": "已废除；改用 modules_one_of",
+      "required_modules_min_one_of": "已废除；改用 modules_min_one_of",
+      "deep_path_triggers_zh": "已废除；改用 deep_path_triggers（去掉 _zh 后缀）",
+      "shared_frame_shell": "已废除；改用 frame_shell"
+    }
+  },
+  "default_read_order": [
+    "SKILL.md",
+    "data/fast_path_router.json",
+    "调用方项目结构文件"
+  ],
+  "deep_path_authorities": [
+    "scene_coverage_matrix.yml",
+    "data/class_registry.json",
+    "scripts/skill-audit.js",
+    "docs/operations/EXTENSION_GUARD.md"
+  ],
+  "stop_rule_zh": {
+    "description": "Fast Path Stop Rule —— 命中快链后，当以下所有条件同时满足时，立即停止继续深读，直接进入 PRE-GEN 产出阶段。",
+    "global_conditions": [
+      "scene 已命中当前路由条目",
+      "task_id 已命中当前路由条目",
+      "frame_shell 已明确（见路由条目 frame_shell 字段）",
+      "style_entry 已明确（见路由条目 style_entry 字段）",
+      "调用方项目落点已确认",
+      "未触发路由条目中任何 deep_path_triggers"
+    ],
+    "next_action": "直接输出 PRE-GEN，禁止继续读取 scene_coverage_matrix.yml、data/class_registry.json、b-system-layout-playbook.md、ue5-overlay-layout-playbook.md；class_registry 类名校验后置到生成后 skill-audit.js 阶段。",
+    "exceptions_zh": [
+      "需求明确要求验证 / 回归 / 对标 / 审计取证 → 仍进入 Deep Path",
+      "框架层出现争议或模板无法稳定命中 → 升级到 Deep Path",
+      "触发路由条目中任何一条 deep_path_triggers → 立即升级"
+    ]
+  },
+  "routes": [
+    {
+      "scene": "ai_assistant",
+      "task_id": "ai_assistant_workspace",
+      "page_types": [
+        "assistant_workspace"
+      ],
+      "pilot_role": "stable_fast_path",
+      "status": "active",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "primary_templates": [
+        "examples/b-system/b-system-ai-assistant.html"
+      ],
+      "required_companion_resources": [
+        {
+          "path": "examples/b-system/pj-b-system-ai.css",
+          "required": true,
+          "role_zh": "assistant_workspace 模板 companion CSS",
+          "required_for_zh": [
+            "左侧 AI 主区固定与满高锁定",
+            "ai-workspace / assistant-sidebar overflow 锁定链",
+            "内部滚动收口（仅 chat-messages 承接滚动）"
+          ],
+          "note_zh": "该文件不是普通可选项目级样式；若未同时复用此文件或等价实现，不应轻易声称已复现 assistant_workspace 模板关键空间形态。"
+        }
+      ],
+      "minimal_execution_pack_zh": {
+        "goal": "快速复用 AI-first 首页骨架",
+        "preferred_first_pass": [
+          "examples/b-system/b-system-ai-assistant.html",
+          "examples/b-system/pj-b-system-ai.css",
+          "调用方项目落点"
+        ],
+        "skip_on_first_pass": [
+          "scene_coverage_matrix.yml",
+          "无关 scene 模板"
+        ],
+        "dual_pack_handoff": "双包场景下，UX 允许先提供 minimal ux_spec，UI 可据此立即启动 ai-workspace 主壳搭建。"
+      },
+      "template_grade": "limited",
+      "frame_shell": "ai-workspace + left_ai_dock(assistant-sidebar) + right_business_context",
+      "minimum_redlines_zh": [
+        "必须保留 ai-workspace 一级主壳，禁止先套 b-layout-sidebar 再把 AI 区塞进 b-content",
+        "左侧 AI 区必须是首页一级核心区，不能退化为普通内容卡片",
+        "仅当 task_id = ai_assistant_workspace 时允许使用该 limited 模板"
+      ],
+      "deep_path_triggers": [
+        "需求不是 AI-first 首页，而是普通 dashboard/list/detail/workspace",
+        "需要扩写 assistant_workspace 之外的新 page_type",
+        "需求涉及验证、回归、对标、资源归位或审计取证",
+        "出现框架层争议，无法稳定保持 left_ai_dock + right_business_context"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = ai_assistant 命中",
+          "task_id = ai_assistant_workspace 命中",
+          "frame_shell = ai-workspace + left_ai_dock(assistant-sidebar) + right_business_context 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 的首轮读取，进入代码产出；class_registry 类名校验后置到 skill-audit.js 阶段"
+      },
+      "authority_refs": [
+        "scene_coverage_matrix.yml.scene_coverage.ai_assistant",
+        "scene_coverage_matrix.yml.shell_consistency.ai_assistant",
+        "data/task_router.json#ai_assistant_workspace",
+        "data/template_router.json#examples/b-system/b-system-ai-assistant.html"
+      ],
+      "page_type_def": "AI-first 首页壳，左侧 AI 主区为一级核心区，右侧承载业务支撑；不是普通 dashboard，不是 b-layout-sidebar 下的内容区块。"
+    },
+    {
+      "scene": "presentation",
+      "task_id": "presentation_product_story",
+      "page_types": [
+        "product_presentation",
+        "business_report"
+      ],
+      "disallowed_page_types": [
+        "planning_proposal",
+        "work_report",
+        "minimal_presentation"
+      ],
+      "pilot_role": "controlled_fast_path",
+      "status": "active",
+      "style_entry": "components/dist/lingjing-core-presentation.css",
+      "primary_templates": [
+        "examples/presentation/presentation-product.html",
+        "examples/presentation/presentation-business.html"
+      ],
+      "template_grade": "candidate",
+      "frame_shell": "presentation-slide + slide-title + presentation-slide-indicators",
+      "minimum_redlines_zh": [
+        "首轮只允许 product_presentation 与 business_report 两类 page_type 进入 Fast Path",
+        "不得使用 presentation-work-report.html 与 presentation-minimal.html，它们属于 anti_pattern/forbidden",
+        "若需求已超出单页叙事型演示骨架，应升级到 Deep Path，而不是强行套 candidate 模板"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = presentation 命中",
+          "task_id = presentation_product_story 命中",
+          "page_type ∈ {product_presentation, business_report} 已确认",
+          "frame_shell = presentation-slide + slide-title + presentation-slide-indicators 已明确",
+          "style_entry = lingjing-core-presentation.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 的首轮读取，进入代码产出；class_registry 类名校验后置到 skill-audit.js 阶段"
+      },
+      "authority_refs": [
+        "scene_coverage_matrix.yml.scene_coverage.presentation",
+        "data/task_router.json#presentation_product_story",
+        "data/template_router.json#examples/presentation/presentation-product.html",
+        "data/template_router.json#examples/presentation/presentation-business.html"
+      ],
+      "deep_path_triggers": [
+        "命中 planning_proposal、work_report、minimal_presentation 或未登记 page_type",
+        "需求包含验证、回归、对标、模板资产归位或 canonical 晋级判断",
+        "出现多场景混合、复杂导航、非单页叙事结构或模板边界不清",
+        "需要判断 candidate 模板是否合法晋级或需要补充 matrix/validation 证据"
+      ],
+      "page_type_def": "单页叙事型演示 / 汇报，仅覆盖 product_presentation 与 business_report；不覆盖工作汇报、最简演示或多场景复合结构。"
+    },
+    {
+      "_comment": "高层任务单元 / page group pattern —— 不是新 scene，不扩展双试点范围，仅作为 ai_assistant 快链下的多页原型任务调度器",
+      "scene": "ai_assistant",
+      "task_id": "ai_first_exception_prototype",
+      "pilot_role": "prototype_page_group",
+      "status": "active",
+      "description_zh": "基于 PRD 的 AI-first 异常闭环原型组：首页 assistant_workspace + 后续 2–4 页承接详情 / 处理 / 反馈的轻量流程页。适用于「读 PRD → 产出 3–5 页原型 → 静态页面落地」类任务。",
+      "page_group_pattern_zh": "首页 assistant_workspace（ai_assistant 场景主页）+ N 页 exception_flow_continuation（详情/处理/反馈，共享同一 ai-workspace 框架壳）",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "primary_templates": [
+        "examples/b-system/b-system-ai-assistant.html"
+      ],
+      "template_grade": "limited",
+      "ux_handoff_mode_zh": "minimal_spec_first：UX 先产出最小 ux_spec（pages / flows / navigation / dev_handoff 骨架），UI 即可并行启动框架层，无需等待 ux-spec-lint 全量通过后再启动",
+      "minimum_redlines_zh": [
+        "首页必须是 ai_assistant_workspace，保留 ai-workspace 一级主壳",
+        "后续页共享同一 ai-workspace 框架壳，不得切换成 b-layout-sidebar",
+        "左侧 AI 区在全部页面中保持一级核心区语义，即使后续页面右侧承接详情/处理/反馈",
+        "原型页组不超过 5 页；超出即升级到 Deep Path",
+        "不涉及 UE5 / presentation / b_system 导航结构"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "task_id = ai_first_exception_prototype 命中（PRD 为 3–5 页 AI-first 原型组）",
+          "frame_shell = ai-workspace + left_ai_dock(assistant-sidebar) + right_business_context 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "UX 已产出 minimal ux_spec（或 PRD 信息已足够直接产出 pages 骨架）",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "UX 产出 minimal ux_spec 后，UI 立即并行启动框架层，不等 ux-spec-lint 全量通过；class_registry 类名校验后置到各页 skill-audit.js 阶段；不读取 scene_coverage_matrix.yml / playbook / validation"
+      },
+      "authority_refs": [
+        "data/fast_path_router.json#ai_assistant_workspace（继承其所有约束）",
+        "scene_coverage_matrix.yml.scene_coverage.ai_assistant",
+        "examples/b-system/b-system-ai-assistant.html"
+      ],
+      "deep_path_triggers": [
+        "PRD 要求超过 5 页",
+        "需要 UE5 Overlay / presentation / 完整 B 端后台导航",
+        "需要正式交付审计证据链（验证 / 回归 / 对标）",
+        "框架层出现争议或页面结构无法稳定共享 ai-workspace 壳",
+        "需要 canonical 晋级判断或 class_registry 深度查表"
+      ],
+      "frame_shell": "ai-workspace + left_ai_dock(assistant-sidebar) + right_business_context",
+      "page_type_def": "基于 PRD 的 AI-first 多页原型组（3-5 页），首页为 assistant_workspace，后续页共享同一 ai-workspace 框架壳；不适用于独立 B 端后台或 UE5 场景。"
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_dashboard",
+      "page_type": "dashboard",
+      "page_type_def": "以 KPI、趋势、告警和总览为主的首页 / 仪表盘，不以单实体或计划编排为主线。",
+      "status": "active",
+      "match_signals": [
+        "仪表盘",
+        "总览",
+        "首页",
+        "KPI",
+        "运营大盘",
+        "dashboard",
+        "overview",
+        "指标卡",
+        "stats"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-main > (b-header + b-content)，b-content 为业务内容唯一挂载点",
+        "b-content 直接子节点顺序：stats-grid → charts-grid（或 content-card）",
+        "stats-grid 承载 KPI 指标卡，charts-grid 承载图表卡片，两者均为 b-content 一级子节点",
+        "图表卡片必须包含 id + ECharts 初始化脚本 + 语义色 token，禁止纯占位",
+        "search-bar / filter-bar / data-table-container 禁止作为 b-content 直接子节点",
+        "禁止使用 stats-grid / charts-grid 之外的自定义网格容器替代一级板块壳"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "stats-grid",
+        "content-card"
+      ],
+      "forbidden": [
+        "b-content 直接子节点出现裸 div / section",
+        "stats-grid 或 charts-grid 嵌套在 content-card 内部作为二级容器",
+        "使用 b-system-production-plan.html 或 b-system-saas.html 作为 dashboard fallback",
+        "图表卡片缺少 ECharts 初始化脚本（reject_placeholder_only = true）",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位"
+      ],
+      "reclassify_to": [
+        {
+          "condition": "计划编制 / 排程",
+          "target": "b_system_planning"
+        },
+        {
+          "condition": "单实体详情",
+          "target": "b_system_detail_page"
+        },
+        {
+          "condition": "多作业流 + 状态联动",
+          "target": "b_system_operations_workspace"
+        }
+      ],
+      "template_ref": "examples/b-system/b-system-complete.html（canonical，参照物，不得机械复刻）",
+      "template_grade": "canonical",
+      "deep_path_triggers": [
+        "需求主线是计划编制 / 排程 → 改用 b_system_planning",
+        "需求主线是单实体详情 → 改用 b_system_detail_page",
+        "需求要求并列多作业流 + 状态联动 → 改用 b_system_operations_workspace",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_dashboard 命中",
+          "page_type = dashboard 已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      }
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_list_page",
+      "page_type": "list",
+      "page_type_def": "以记录查询、筛选、表格浏览、批量操作为主；默认使用顶部筛选条，不默认升级为左侧常驻筛选面板。",
+      "status": "active",
+      "match_signals": [
+        "列表",
+        "台账",
+        "记录",
+        "工单列表",
+        "查询",
+        "筛选",
+        "filter",
+        "list",
+        "表格",
+        "批量操作",
+        "搜索"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-main > (b-header + b-content)，b-content 为业务内容唯一挂载点",
+        "b-content 直接子节点顺序：content-card（内含 search-bar/filter-bar + data-table-container）",
+        "search-bar 或 filter-bar 必须作为 content-card 内部结构，禁止作为 b-content 直接子节点",
+        "data-table-container 是表格的必要包裹容器（overflow-x: auto），禁止裸 table 直接挂在 b-content 下",
+        "data-table-container > table.data-table > thead + tbody，DOM 链不得断裂",
+        "筛选条件较少时默认顶部 filter-bar；仅当 PRD 明确要求常驻侧栏时才升级到 b_system_advanced_list",
+        "filter-bar-main 内的 input（日期、文本、数字）必须加 filter-input 类；裸 input 或 form-input 在 flex 容器内会触发 width:100% 导致字段独占一行"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "content-card",
+        "data-table-container",
+        "data-table"
+      ],
+      "modules_one_of": [
+        "search-bar",
+        "filter-bar"
+      ],
+      "module_choice_rule": "search-bar 与 filter-bar 二选一，均可满足筛选条件；筛选项较少时默认 search-bar，多字段联合筛选时用 filter-bar",
+      "forbidden": [
+        "filter-bar / search-bar 作为 b-content 直接子节点",
+        "data-table-container 缺失（裸 table 直接置于 content-card 或 b-content 下）",
+        "table 缺少 thead + tbody 结构",
+        "擅自升级为左侧常驻筛选面板（应路由到 b_system_advanced_list）",
+        "使用 stats-grid / charts-grid 作为列表页主体",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位",
+        "filter-bar-main 内使用裸 input 或 form-input 而不加 filter-input 类（会导致筛选字段竖向堆叠错乱）"
+      ],
+      "template_ref": "examples/b-system/b-system-task-list-top-filters.html（candidate，参照物，不得机械复刻）",
+      "template_grade": "candidate",
+      "deep_path_triggers": [
+        "PRD 明确要求左侧常驻筛选面板 → 改用 b_system_advanced_list",
+        "需求主线是单实体详情 → 改用 b_system_detail_page",
+        "需求主线是仪表盘 / KPI 总览 → 改用 b_system_dashboard",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_list_page 命中",
+          "page_type = list 已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      },
+      "reclassify_to": [
+        {
+          "condition": "PRD 明确要求常驻侧栏筛选",
+          "target": "b_system_advanced_list"
+        }
+      ]
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_advanced_list",
+      "page_type": "advanced_list",
+      "page_type_def": "左侧常驻筛选面板 + 右侧表格主区；仅当 PRD 明确要求常驻侧栏筛选时成立，不因筛选项多就自动升级。",
+      "status": "active",
+      "match_signals": [
+        "左侧筛选",
+        "侧栏筛选",
+        "常驻筛选面板",
+        "filter panel",
+        "advanced list",
+        "高级筛选",
+        "filter-panel"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main) > b-main > (b-header + b-content)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-content 直接子节点：advanced-data-table（左右分栏壳），内含 advanced-data-table-side（左侧面板）+ 右侧表格区",
+        "advanced-data-table 最小宽度 1200px，必须置于 data-table-container 内（overflow-x: auto）",
+        "filter-panel 只能作为 advanced-data-table-side 的内部结构，禁止上浮为 b-content 直接子节点",
+        "data-table-container > table.data-table > thead + tbody，DOM 链不得断裂",
+        "命中本条目的前提是 PRD 明确要求常驻侧栏；若 PRD 无此要求，降级到 b_system_list_page"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "advanced-data-table",
+        "advanced-data-table-side",
+        "filter-panel",
+        "data-table-container",
+        "data-table"
+      ],
+      "forbidden": [
+        "filter-panel 作为 b-content 直接子节点（必须在 advanced-data-table-side 内部）",
+        "advanced-data-table 缺少 data-table-container 包裹（min-width 1200px + overflow-x: auto 必须存在）",
+        "PRD 未明确要求常驻侧栏时擅自使用本模板（应降级到 b_system_list_page）",
+        "table 缺少 thead + tbody 结构",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位"
+      ],
+      "reclassify_to": "b_system_list_page（PRD 无常驻侧栏明确要求时，应降级而非默认使用 advanced_list）",
+      "template_ref": "examples/b-system/b-system-advanced-list-with-left-filter-panel.html（candidate，参照物，不得机械复刻）",
+      "template_grade": "candidate",
+      "deep_path_triggers": [
+        "PRD 未明确要求常驻侧栏 → 降级到 b_system_list_page",
+        "需求主线是仪表盘 / KPI → 改用 b_system_dashboard",
+        "需求主线是单实体详情 → 改用 b_system_detail_page",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_advanced_list 命中",
+          "page_type = advanced_list 已确认",
+          "PRD 明确要求常驻侧栏筛选已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) > b-main > (b-header + b-content) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      }
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_detail_page",
+      "page_type": "detail",
+      "page_type_def": "围绕单一主实体展开，重点是基本信息、时间线、关联记录；不是多任务工作台，不以 KPI 总览为主线。",
+      "status": "active",
+      "match_signals": [
+        "详情",
+        "详情页",
+        "工单详情",
+        "单实体",
+        "基本信息",
+        "时间线",
+        "关联记录",
+        "detail",
+        "order detail",
+        "审批详情"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-main > (b-header + b-content)，b-content 为业务内容唯一挂载点",
+        "b-content 直接子节点顺序：content-card（基本信息区）→ content-card（时间线 / 关联记录）",
+        "双栏信息组使用 grid-cols-2，其直接子项以 content-card 为主",
+        "主从布局使用 grid-master-detail，主区承载核心实体信息，从区承载关联记录",
+        "stats-grid 和 charts-grid 禁止作为详情页主体壳；如确需整体 KPI，应拆分为 dashboard + detail 两页",
+        "时间线结构置于 content-card 内部，不得上浮为 b-content 直接子节点"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "content-card"
+      ],
+      "module_choice_rule": "双栏基本信息用 grid-cols-2；主从关联结构用 grid-master-detail；两者可共存于同一页，至少出现其一",
+      "forbidden": [
+        "stats-grid 或 charts-grid 作为详情页一级主体壳（KPI 大盘壳禁止入侵详情页）",
+        "将详情页当作多任务工作台使用（多作业流并列应回退到 b_system_operations_workspace）",
+        "data-table-container 缺失（若含关联记录表格，必须有 overflow-x: auto 包裹）",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位"
+      ],
+      "reclassify_to": [
+        {
+          "condition": "KPI 总览为主线",
+          "target": "b_system_dashboard"
+        },
+        {
+          "condition": "多作业流并列",
+          "target": "b_system_operations_workspace"
+        }
+      ],
+      "template_ref": "examples/b-system/b-system-detail-order.html（candidate，参照物，不得机械复刻）",
+      "template_grade": "candidate",
+      "deep_path_triggers": [
+        "需求强调整体 KPI 总览 → 拆分为 dashboard + detail，或单独用 b_system_dashboard",
+        "需求要求并列多作业流 + 状态联动 → 升级到 deep_path（b_system_operations_workspace）",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_detail_page 命中",
+          "page_type = detail 已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      },
+      "modules_min_one_of": [
+        "grid-cols-2",
+        "grid-master-detail"
+      ]
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_planning",
+      "page_type": "planning",
+      "page_type_def": "主任务流围绕计划编制、排程、产能协调或阶段推进；核心是调度计划主链，不是查询记录、查看单实体或展示 KPI 总览。",
+      "status": "active",
+      "match_signals": [
+        "计划管理",
+        "生产计划",
+        "排程",
+        "排产",
+        "批次推进",
+        "阶段计划",
+        "产能协调",
+        "计划编制",
+        "时间推进",
+        "planning"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-main > (b-header + b-content)，b-content 为业务内容唯一挂载点",
+        "当前 Phase 1 规范下，b-content 的一级主体壳默认使用 advanced-data-table，承载计划主表区 + 当前计划上下文区",
+        "advanced-data-table-main 承载计划主表、批次推进、批量调整等主链；advanced-data-table-side 承载筛选条件、当前阶段详情、检查项等上下文区",
+        "计划主链中的时间轴、阶段卡片、检查项等都应置于 advanced-data-table 内部，不得上浮为 b-content 直接子节点",
+        "stats-grid / charts-grid 不得成为 b-content 的第一级主体壳；若页面主视觉更像 KPI 大盘，应改判为 b_system_dashboard"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "advanced-data-table"
+      ],
+      "forbidden": [
+        "主体是顶部筛选条 + 数据表格（这是 b_system_list_page，不是 planning）",
+        "主体是单实体基本信息 + 时间线（这是 b_system_detail_page，不是 planning）",
+        "stats-grid / charts-grid 作为 b-content 第一级主体壳（KPI 大盘结构不是计划页主链）",
+        "单页并列承载 2 个及以上独立作业流（如同时出现待处理区、设备监控区、人员调度区、告警区等），应升级到 Deep Path / b_system_operations_workspace，不得强行归入 planning",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位"
+      ],
+      "reclassify_to": [
+        {
+          "condition": "主体是记录查询 / 顶部筛选表格",
+          "target": "b_system_list_page"
+        },
+        {
+          "condition": "主体是单实体详情与时间线",
+          "target": "b_system_detail_page"
+        },
+        {
+          "condition": "主体是 KPI 总览 / 趋势看板",
+          "target": "b_system_dashboard"
+        }
+      ],
+      "template_ref": "examples/b-system/b-system-production-plan.html（limited，过渡参照物，含 deprecated 类，不得机械复刻）",
+      "template_grade": "limited",
+      "deep_path_triggers": [
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中",
+        "同时命中 planning 与 dashboard 的 match_signals，且无法从需求描述中稳定判定主任务 → 升级 Deep Path 并 stop&ask",
+        "模板含 deprecated 类，需要类名合规审计后再落地"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_planning 命中",
+          "page_type = planning 已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      }
+    },
+    {
+      "scene": "b_system",
+      "task_id": "b_system_operations_workspace",
+      "page_type": "operations_workspace",
+      "page_type_def": "单页内并列承载 2 个及以上持续作业流，要求共享上下文、状态联动与快捷处置；不是普通 dashboard、列表页或单实体详情页。",
+      "status": "active",
+      "match_signals": [
+        "作业工作台",
+        "运营工作台",
+        "处理工作台",
+        "多任务协同",
+        "值班工作台",
+        "运维工作台",
+        "operations workspace"
+      ],
+      "frame_shell": "b-layout-sidebar > (b-sidebar + b-main)",
+      "style_entry": "components/dist/lingjing-core-b-system.css",
+      "layout_rule": [
+        "b-main > (b-header + b-content)，b-content 为业务内容唯一挂载点",
+        "当前 Phase 1 规范下，b-content 建议至少包含 3 段一级主体：content-card（共享上下文）→ grid-cols-2 / grid-master-detail（并列作业流主区）→ content-card（联动动作区）",
+        "并列作业流主区的直接子项以 content-card 为主，每个作业流都应围绕共享口径进行刷新，不得退化为互不关联的卡片拼贴",
+        "workspace 不以 stats-grid / charts-grid 为首页一级主体壳；若首屏更像 KPI 大盘或趋势看板，应改判为 b_system_dashboard"
+      ],
+      "required_modules": [
+        "b-sidebar",
+        "b-header",
+        "content-card"
+      ],
+      "modules_min_one_of": [
+        "grid-cols-2",
+        "grid-master-detail"
+      ],
+      "forbidden": [
+        "普通 dashboard 加一张表或一组任务卡后直接宣称为 operations_workspace",
+        "单实体 detail 或普通 list 误升级为 operations_workspace",
+        "stats-grid / charts-grid 作为 b-content 第一级主体壳",
+        "将 AI 主导首页误判为 operations_workspace（若左侧固定 AI 助手区是一级主入口，应改判为 ai_assistant_workspace）",
+        "使用 b-system-saas.html 作为其他 b_system 页型的默认 fallback",
+        "导航链接使用 href='#' / 'javascript:void(0)' 等空占位"
+      ],
+      "reclassify_to": [
+        {
+          "condition": "主体是 KPI 总览 / 趋势看板",
+          "target": "b_system_dashboard"
+        },
+        {
+          "condition": "主体是记录查询 / 顶部筛选表格",
+          "target": "b_system_list_page"
+        },
+        {
+          "condition": "主体是单实体详情与时间线",
+          "target": "b_system_detail_page"
+        },
+        {
+          "condition": "主任务流围绕计划编制 / 排程推进 / 阶段调整",
+          "target": "b_system_planning"
+        },
+        {
+          "condition": "主链是围绕当前异常 / 对象持续与 AI 协作，且左侧固定 AI 区是一级结构",
+          "target": "ai_assistant_workspace"
+        }
+      ],
+      "template_ref": "examples/b-system/b-system-saas.html（limited，限域参考，不得机械复刻）",
+      "template_grade": "limited",
+      "deep_path_triggers": [
+        "需求不足以证明存在 2 个及以上持续作业流 + 共享上下文 + 状态联动",
+        "同时命中 operations_workspace 与 ai_assistant_workspace 的 match_signals，且首页主入口无法稳定判定",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = b_system 命中",
+          "task_id = b_system_operations_workspace 命中",
+          "page_type = operations_workspace 已确认",
+          "frame_shell = b-layout-sidebar > (b-sidebar + b-main) 已明确",
+          "style_entry = lingjing-core-b-system.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 scene_coverage_matrix.yml / class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      }
+    },
+    {
+      "scene": "ue5_overlay",
+      "task_id": "ue5_overlay_shared_skeleton",
+      "page_type": "overlay_dashboard",
+      "page_type_def": "叠加于 UE5 三维视口之上的 Web Overlay；外层三层骨架固定，功能模块按需配置；不是独立 B 端页面，不区分固定 Mode 编号。",
+      "status": "active",
+      "match_signals": [
+        "overlay",
+        "UE5",
+        "叠加层",
+        "HUD",
+        "数字孪生",
+        "告警中心",
+        "世界标记",
+        "world marker",
+        "ue5-overlay"
+      ],
+      "frame_shell": "ue5-overlay-root（7个绝对定位平级子元素: background / scene-canvas / viewport / grid / center-guard / system-bar / safe-area；viewport 不是 safe-area 的父容器）",
+      "style_entry": "components/dist/lingjing-core-ue5-overlay.css",
+      "layout_rule": [
+        "ue5-overlay-safe-area 是三列网格（左 / 中 / 右），所有面板和标注层必须置于此网格内",
+        "仅有 ue5-overlay-system-bar 是强制存在的结构元素；HUD / alert-center / detail-panel / world-marker / bottom-dock 全部按需可选",
+        "charts-grid 在 safe-area 内必须叠加 charts-grid--single，禁止默认双列",
+        "主题通过 html[data-theme='dark'|'light'] 切换",
+        "ue5-overlay-safe-area--with-hud 的 grid-template-rows 首行固定 156px，仅在页面含 topbar-hud 时使用该变体"
+      ],
+      "required_modules": [
+        "ue5-overlay-root",
+        "ue5-overlay-system-bar"
+      ],
+      "modules_min_one_of": [],
+      "forbidden": [
+        "使用 overlay-main / overlay-root-custom / custom-overlay 替代官方三层骨架",
+        "在 ue5-overlay-safe-area 外部绝对定位新建分区",
+        "detail-panel 或 alert-center 直接挂在 ue5-overlay-root 下",
+        "charts-grid 在 safe-area 内未叠加 charts-grid--single",
+        "world-marker 附加任何 -demo- 修饰符类名"
+      ],
+      "template_ref": "docs/operations/ue5-overlay-layout-playbook.md（canonical 真值源，先判 Mode 再选对应模板；不得把 dashboard 当作共享骨架默认答案）",
+      "template_grade": "canonical",
+      "deep_path_triggers": [
+        "需要区分 engine_test / dashboard / sidepanel_dock 等模板身份的差异化 slot 分配",
+        "需要 cockpit_dashboard 等专属入口",
+        "需要验证 / 回归 / 对标 / 审计取证",
+        "框架层出现争议或页型无法稳定命中"
+      ],
+      "stop_condition_zh": {
+        "conditions": [
+          "scene = ue5_overlay 命中",
+          "task_id = ue5_overlay_shared_skeleton 命中",
+          "page_type = overlay_dashboard 已确认",
+          "frame_shell = ue5-overlay-root 平级子元素骨架已明确",
+          "style_entry = lingjing-core-ue5-overlay.css 已明确",
+          "调用方项目落点已确认",
+          "未触发任何 deep_path_triggers"
+        ],
+        "next_action": "直接输出 PRE-GEN，跳过 class_registry.json / playbook 首轮读取；class_registry 类名校验后置到 skill-audit.js 阶段"
+      }
+    },
+    {
+      "scene": "data_viz",
+      "task_id": "data_viz_screen",
+      "page_type": "data_viz_screen",
+      "page_type_def": "全屏沉浸式可视化大屏 / 数据驾驶舱（监控大屏、态势大屏、指挥中心）。不是 b_system 办公页，不是 ue5_overlay 三维叠加层。",
+      "frame_shell": "dv-screen-root",
+      "style_entry": "components/dist/lingjing-core-data-viz.css",
+      "design_philosophy": "组件驱动（非模板驱动）：唯一结构约束是框架壳 dv-screen-root，内部布局自由组合 dv-card / dv-panel，不存在合法/非法布局之分。",
+      "layout_rule": [
+        "唯一框架壳：<div class=\"dv-screen-root\">（100vw×100vh，全屏固定）",
+        "所有颜色/间距/字号必须走 --dv-* Token，禁止硬编码",
+        "dv-card 内部结构固定为 corner+title+body，但卡片数量/位置/栏数自由",
+        "卡片标题图标按 assets/data-viz/icon-semantic-map.json 自动匹配",
+        "图表统一 LingJingChart.init(el, \"data_viz\")，禁止裸 echarts.init()"
+      ],
+      "required_modules": [
+        "dv-screen-root"
+      ],
+      "optional_modules": [
+        "dv-topbar",
+        "dv-card",
+        "dv-panel",
+        "dv-stat",
+        "dv-list",
+        "dv-chart-container",
+        "dv-map-container",
+        "dv-progress"
+      ],
+      "module_choice_rule": "除框架壳 dv-screen-root 外全部按需选配；布局参考配方 A/B/C/D 见 spec §三，仅作引导不强制。",
+      "forbidden": [
+        "禁止硬编码颜色/间距/字号（必须用 --dv-* Token）",
+        "禁止裸 echarts.init()（必须 LingJingChart.init(el,\"data_viz\")）",
+        "禁止为本场景引入 template-map / layout_mode / page_type_boundaries / required_dom_chains（spec §八永久禁止）"
+      ],
+      "match_signals": [
+        "大屏",
+        "可视化大屏",
+        "驾驶舱",
+        "监控大屏",
+        "态势大屏",
+        "数据驾驶舱",
+        "指挥中心"
+      ],
+      "deep_path_triggers": [],
+      "special_note": "本场景永久轻量：命中即产出，不读 scene_coverage_matrix.yml / template-map / playbook。遇 edge case 时补 Token 族或组件修饰符，不动布局约束层。",
+      "template_ref": "examples/data-viz/data-viz-flight-situation.html",
+      "status": "active",
+      "template_grade": "canonical"
+    }
+  ]
+}

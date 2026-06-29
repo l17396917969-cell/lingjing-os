@@ -1,0 +1,77 @@
+{
+  "_meta": {
+    "auditor": "skill-audit.js v1.3.0",
+    "skill_version": "3.1.0"
+  },
+  "file": "examples/website/website-feature-solution.html",
+  "page_path": "C:\\Users\\houyn\\Desktop\\UI规范skill迭代\\lingjing-ui-core\\examples\\website\\website-feature-solution.html",
+  "scene": "website",
+  "task_id": null,
+  "audit_command": "node scripts/skill-audit.js \"examples/website/website-feature-solution.html\" --scene website",
+  "timestamp": "2026-04-16T14:25:01.992Z",
+  "pass": true,
+  "summary": {
+    "total_classes": 35,
+    "unknown_classes": 0,
+    "demo_only_classes": 0,
+    "alias_not_normalized": 0,
+    "candidate_classes": 0,
+    "project_scoped_classes": 2,
+    "style_tag_violations": 0,
+    "inline_style_violations": 0,
+    "demo_modifier_leaks": 0,
+    "table_overflow_issues": 0,
+    "frame_shell_missing": "N/A",
+    "frame_shell_valid": "N/A",
+    "navigation_closure_valid": "N/A",
+    "delivery_boundary_valid": "N/A",
+    "section_rhythm_valid": "N/A",
+    "ai_first_workspace_valid": "N/A",
+    "ai_workspace_origin_valid": "N/A",
+    "ai_first_workspace_violations": "N/A",
+    "ai_workspace_origin_errors": "N/A",
+    "implemented_page_count": "N/A",
+    "future_page_count": "N/A",
+    "planned_page_count": "MANUAL_REQUIRED",
+    "delivered_page_count": "MANUAL_REQUIRED",
+    "core_page_count": "MANUAL_REQUIRED",
+    "delivery_scope": "partial",
+    "delivery_scope_basis": "machine_lower_bound_only",
+    "style_integrity_valid": true,
+    "broken_resource_refs": 0,
+    "resource_closure_ok": true,
+    "official_resource_source_valid": true,
+    "official_resource_required": [
+      "lingjing-core-website.css"
+    ],
+    "official_resource_verified": [
+      "../../components/dist/lingjing-core-website.css"
+    ],
+    "official_resource_missing": [],
+    "official_resource_unverified": [],
+    "bare_echarts_init": 0,
+    "audit_exit_code": 1,
+    "blocking_error_checks": [],
+    "warning_checks": [
+      "project_scoped_classes"
+    ],
+    "template_grade": "candidate",
+    "template_categories": [
+      "candidate"
+    ],
+    "template_scene_from_registry": "website",
+    "template_allowed_tasks": []
+  },
+  "fail_items": [
+    {
+      "check": "project_scoped_classes",
+      "severity": "WARN",
+      "count": 2,
+      "detail": [
+        "pj-website-product-features (pj-* 项目前缀类，§2.6 允许；确认已使用 CSS token，无硬编码值)",
+        "pj-website-cta-content (pj-* 项目前缀类，§2.6 允许；确认已使用 CSS token，无硬编码值)"
+      ]
+    }
+  ],
+  "delivery_gate": "PASS — 可继续交付"
+}

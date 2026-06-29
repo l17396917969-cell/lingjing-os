@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>可视化大屏模板 B · 地图浮层</title>
+  <!--
+    ★ data_viz_screen 场景参考页 · 全屏地图浮层配方（隐性基准，人工验收后方可复用）
+    ───────────────────────────────────────────────────────────────────────
+    场景: data_viz_screen
+    框架壳: dv-screen-root.dv-screen-root--overlay（地图铺底，卡片浮层）
+    布局: 全屏地图底图 + 左右双侧浮列（指挥中心式）
+      - 底层 .dv-map-bg：地图填满 100vw×100vh
+      - 浮层 .dv-overlay：左列 KPI/趋势，右列 告警/占比/进度，中间露出大片地图
+    约束:
+      1. 所有颜色/间距/字号走 token，禁止硬编码
+      2. 图表用 LingJingChart.init(el, 'data_viz')，禁止裸 echarts.init
+      3. 浮卡比贴底卡更透 + 模糊更重，让地图透出来
+    资源落地: 同三栏页，调用方复制到 assets/lingjing/data-viz/ 并改 CSS 内路径
+    ───────────────────────────────────────────────────────────────────────
+  -->
+  <link rel="stylesheet" href="../../components/dist/lingjing-core-data-viz.css">
+</head>
+<body data-theme="dark">
+<div class="dv-screen-root dv-screen-root--overlay">
+
+  <!-- ── 全屏地图底图 ───────────────────────────────────────────────────── -->
+  <div class="dv-map-bg" id="chartMap"></div>
+
+  <!-- ── 顶部栏（浮于地图与浮层之上） ───────────────────────────────────── -->
+  <header class="dv-topbar">
+    <div class="dv-topbar__bg"></div>
+    <h1 class="dv-topbar__title">可视化大屏模板 B — 地图浮层</h1>
+    <div class="dv-topbar__time" id="dvTime">2026/06/21 14:30:00</div>
+  </header>
+
+  <!-- ── 浮层：左右双侧浮列 ─────────────────────────────────────────────── -->
+  <div class="dv-overlay">
+
+    <!-- 左列：KPI 指标 + 飞行趋势 -->
+    <aside class="dv-overlay__col">
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">今日飞行指标</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-metric-grid">
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/旗帜.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">计划架次</span>
+                <span class="dv-metric__value dv-metric__value--primary">128</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/靶子.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">已完成</span>
+                <span class="dv-metric__value dv-metric__value--success">112</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/报警灯.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">延误</span>
+                <span class="dv-metric__value dv-metric__value--warning">9</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/基础数据.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">取消</span>
+                <span class="dv-metric__value dv-metric__value--danger">2</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">近 7 日飞行趋势</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-chart-container" id="chartTrend"></div>
+        </div>
+      </section>
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">枢纽机场运行明细</span>
+        </div>
+        <div class="dv-card-body">
+          <!-- 固定表头 -->
+          <table class="dv-table dv-table--head-only">
+            <colgroup><col class="dv-col--40"><col class="dv-col--18"><col class="dv-col--18"><col class="dv-col--24"></colgroup>
+            <thead>
+              <tr>
+                <th>机场</th>
+                <th class="dv-table__num">在飞</th>
+                <th class="dv-table__num">计划</th>
+                <th>气象</th>
+              </tr>
+            </thead>
+          </table>
+          <!-- 轮播 tbody（内容复制两份实现无缝循环） -->
+          <div class="dv-marquee" style="--dv-marquee-duration:14s">
+            <div class="dv-marquee__track">
+              <!-- 第一份 -->
+              <table class="dv-table dv-table--body-only">
+                <colgroup><col class="dv-col--40"><col class="dv-col--18"><col class="dv-col--18"><col class="dv-col--24"></colgroup>
+                <tbody>
+                  <tr><td>上海浦东</td><td class="dv-table__num">12</td><td class="dv-table__num">15</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>良好</span></td></tr>
+                  <tr><td>北京大兴</td><td class="dv-table__num">10</td><td class="dv-table__num">12</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>多云</span></td></tr>
+                  <tr><td>西安咸阳</td><td class="dv-table__num">8</td><td class="dv-table__num">9</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>良好</span></td></tr>
+                  <tr><td>成都双流</td><td class="dv-table__num">6</td><td class="dv-table__num">9</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>侧风</span></td></tr>
+                  <tr><td>乌鲁木齐</td><td class="dv-table__num">3</td><td class="dv-table__num">7</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--danger"></span>低能见</span></td></tr>
+                </tbody>
+              </table>
+              <!-- 第二份（无缝衔接） -->
+              <table class="dv-table dv-table--body-only" aria-hidden="true">
+                <colgroup><col class="dv-col--40"><col class="dv-col--18"><col class="dv-col--18"><col class="dv-col--24"></colgroup>
+                <tbody>
+                  <tr><td>上海浦东</td><td class="dv-table__num">12</td><td class="dv-table__num">15</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>良好</span></td></tr>
+                  <tr><td>北京大兴</td><td class="dv-table__num">10</td><td class="dv-table__num">12</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>多云</span></td></tr>
+                  <tr><td>西安咸阳</td><td class="dv-table__num">8</td><td class="dv-table__num">9</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>良好</span></td></tr>
+                  <tr><td>成都双流</td><td class="dv-table__num">6</td><td class="dv-table__num">9</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>侧风</span></td></tr>
+                  <tr><td>乌鲁木齐</td><td class="dv-table__num">3</td><td class="dv-table__num">7</td><td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--danger"></span>低能见</span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+    <aside class="dv-overlay__col">
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">实时告警</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-marquee" style="--dv-marquee-duration:16s">
+            <div class="dv-marquee__track">
+              <!-- 第一份 -->
+              <ul class="dv-list dv-list--flow">
+                <li class="dv-list__item dv-list__item--danger">
+                  <span class="dv-list__name">B-2098 偏离预定航线</span>
+                  <span class="dv-list__badge">14:28</span>
+                </li>
+                <li class="dv-list__item dv-list__item--warning">
+                  <span class="dv-list__name">CA1858 高度告警</span>
+                  <span class="dv-list__badge">14:21</span>
+                </li>
+                <li class="dv-list__item dv-list__item--warning">
+                  <span class="dv-list__name">成都站侧风超限</span>
+                  <span class="dv-list__badge">14:05</span>
+                </li>
+                <li class="dv-list__item">
+                  <span class="dv-list__name">B-919A 完成试飞科目</span>
+                  <span class="dv-list__badge">13:52</span>
+                </li>
+                <li class="dv-list__item dv-list__item--success">
+                  <span class="dv-list__name">西安站气象转好</span>
+                  <span class="dv-list__badge">13:40</span>
+                </li>
+              </ul>
+              <!-- 第二份（无缝衔接） -->
+              <ul class="dv-list dv-list--flow" aria-hidden="true">
+                <li class="dv-list__item dv-list__item--danger">
+                  <span class="dv-list__name">B-2098 偏离预定航线</span>
+                  <span class="dv-list__badge">14:28</span>
+                </li>
+                <li class="dv-list__item dv-list__item--warning">
+                  <span class="dv-list__name">CA1858 高度告警</span>
+                  <span class="dv-list__badge">14:21</span>
+                </li>
+                <li class="dv-list__item dv-list__item--warning">
+                  <span class="dv-list__name">成都站侧风超限</span>
+                  <span class="dv-list__badge">14:05</span>
+                </li>
+                <li class="dv-list__item">
+                  <span class="dv-list__name">B-919A 完成试飞科目</span>
+                  <span class="dv-list__badge">13:52</span>
+                </li>
+                <li class="dv-list__item dv-list__item--success">
+                  <span class="dv-list__name">西安站气象转好</span>
+                  <span class="dv-list__badge">13:40</span>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">试飞机型占比</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-chart-container" id="chartPie"></div>
+        </div>
+      </section>
+
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">试飞科目进度</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-marquee" style="--dv-marquee-duration:18s">
+            <div class="dv-marquee__track">
+              <!-- 第一份 -->
+              <div class="dv-marquee__progress-set">
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>失速特性</span><span>92%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:92%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>颤振试飞</span><span>78%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:78%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>高温高湿</span><span>54%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:54%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>结冰试飞</span><span>31%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:31%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>自然结冰</span><span>18%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:18%"></div></div>
+                </div>
+              </div>
+              <!-- 第二份（无缝衔接） -->
+              <div class="dv-marquee__progress-set" aria-hidden="true">
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>失速特性</span><span>92%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:92%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>颤振试飞</span><span>78%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:78%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>高温高湿</span><span>54%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:54%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>结冰试飞</span><span>31%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:31%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>自然结冰</span><span>18%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:18%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+
+  </div>
+</div>
+
+<script src="../../scripts/echarts.min.js"></script>
+<script src="../../scripts/echarts-theme-lingjing.js"></script>
+<script>
+  // 顶部时间
+  function tickTime() {
+    var d = new Date();
+    var p = function (n) { return String(n).padStart(2, '0'); };
+    document.getElementById('dvTime').textContent =
+      d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) +
+      ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+  tickTime();
+  setInterval(tickTime, 1000);
+
+  // 场景色板（从主题取，禁止硬编码）
+  var T = LingJingChart.getTokens('data_viz');
+
+  // ① 近 7 日飞行趋势（折线）
+  LingJingChart.init('#chartTrend', 'data_viz').setOption({
+    grid: { left: 8, right: 12, top: 16, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: ['6-15','6-16','6-17','6-18','6-19','6-20','6-21'] },
+    yAxis: { type: 'value' },
+    series: [{
+      type: 'line', smooth: true, areaStyle: { opacity: 0.12 }, symbol: 'none',
+      data: [86, 94, 88, 102, 97, 118, 112]
+    }]
+  });
+
+  // ② 试飞机型占比（环形）
+  LingJingChart.init('#chartPie', 'data_viz').setOption({
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie', radius: ['45%', '70%'], center: ['50%', '44%'],
+      label: { show: false },
+      data: [
+        { value: 48, name: 'C919' },
+        { value: 32, name: 'ARJ21' },
+        { value: 20, name: 'C929' },
+        { value: 12, name: '公务机' }
+      ]
+    }]
+  });
+
+  // ③ 全国航线态势（全屏底图：geo 省级底图 + 城市散点 + 三档飞线）
+  var hubs = [
+    { name: '上海', value: [121.47, 31.23, 60] },
+    { name: '西安', value: [108.95, 34.27, 48] },
+    { name: '成都', value: [104.07, 30.67, 42] },
+    { name: '北京', value: [116.40, 39.90, 55] },
+    { name: '广州', value: [113.26, 23.13, 38] },
+    { name: '乌鲁木齐', value: [87.62, 43.82, 22] }
+  ];
+  // 航线三档（对齐 FOC ROUTE_TIER：在飞 / 计划 / 已完成）
+  var routes = [
+    { coords: [[121.47,31.23],[108.95,34.27]], status: 'flying' },
+    { coords: [[121.47,31.23],[104.07,30.67]], status: 'flying' },
+    { coords: [[116.40,39.90],[108.95,34.27]], status: 'planned' },
+    { coords: [[108.95,34.27],[87.62,43.82]], status: 'planned' },
+    { coords: [[121.47,31.23],[113.26,23.13]], status: 'completed' }
+  ];
+
+  // 读 Token 色板用于底图描边/填充（禁止硬编码）
+  function dvCssVar(name, fallback) {
+    var v = getComputedStyle(document.documentElement).getPropertyValue(name);
+    return (v && v.trim()) || fallback;
+  }
+
+  // ③ 枢纽机场运行明细用 dv-table 表格直出（纯 HTML，无需 JS）
+
+  fetch('../assets/maps/china_provinces.json')
+    .then(function (r) { return r.json(); })
+    .then(function (geoJson) {
+      echarts.registerMap('china_dv', geoJson);
+
+      var blueRgb = dvCssVar('--color-aero-blue-rgb', '0,132,255');
+      var cyan    = dvCssVar('--theme-secondary', '#00E5FF');
+      var accent  = dvCssVar('--theme-accent', '#00FFC8');
+      var amber   = dvCssVar('--warning-base', '#FFB020');
+
+      // 飞线三档（对齐 FOC ROUTE_TIER）：半透明常驻底弧 + 一道流光拖尾沿弧跑过
+      // lineStyle.color 走起点→终点渐变（不发光，保持线条干净）
+      var tier = {
+        flying:    { c1: cyan,    c2: accent, base: 0.42, width: 1.6, period: 4, trail: 0.7, sym: 5 },
+        planned:   { c1: amber,   c2: cyan,   base: 0.32, width: 1.2, period: 6, trail: 0.5, sym: 4 },
+        completed: { c1: T.series[2] || '#6688aa', c2: cyan, base: 0.22, width: 0.8, period: 9, trail: 0.4, sym: 3 }
+      };
+      function lineGradient(c1, c2) {
+        return new echarts.graphic.LinearGradient(0, 0, 1, 0, [
+          { offset: 0, color: c1 }, { offset: 1, color: c2 }
+        ]);
+      }
+      var lineSeries = ['flying', 'planned', 'completed'].map(function (st) {
+        var c = tier[st];
+        return {
+          type: 'lines', coordinateSystem: 'geo', zlevel: 2, polyline: false,
+          data: routes.filter(function (r) { return r.status === st; })
+                      .map(function (r) { return { coords: r.coords }; }),
+          lineStyle: { color: lineGradient(c.c1, c.c2), width: c.width, opacity: c.base, curveness: 0.22 },
+          effect: { show: true, period: c.period, trailLength: c.trail, symbol: 'circle', symbolSize: c.sym, color: c.c2, constantSpeed: 0 }
+        };
+      });
+
+      // 全屏底图：地图占满容器，layoutCenter/Size 让中国居中铺大
+      LingJingChart.init('#chartMap', 'data_viz').setOption({
+        tooltip: { trigger: 'item', formatter: function (p) { return p.name || ''; } },
+        geo: {
+          map: 'china_dv',
+          roam: false,
+          layoutCenter: ['50%', '62%'],
+          layoutSize: '92%',
+          label: { show: false },
+          itemStyle: {
+            // 区域线性渐变（顶亮→底暗）假体积感；不用 shadowBlur（35 省辉光叠加会糊成雾）
+            areaColor: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(' + blueRgb + ', 0.28)' },
+              { offset: 1, color: 'rgba(' + blueRgb + ', 0.08)' }
+            ]),
+            borderColor: 'rgba(' + blueRgb + ', 0.55)',
+            borderWidth: 1
+          },
+          emphasis: {
+            label: { show: false },
+            itemStyle: {
+              areaColor: 'rgba(' + blueRgb + ', 0.32)',
+              borderColor: accent,
+              borderWidth: 1.4
+            }
+          }
+        },
+        series: lineSeries.concat([
+          {
+            type: 'effectScatter', coordinateSystem: 'geo', zlevel: 3,
+            data: hubs,
+            symbolSize: function (v) { return v[2] / 5; },
+            rippleEffect: { scale: 2.8, brushType: 'stroke', period: 3.5 },
+            itemStyle: { color: cyan },
+            label: { show: true, formatter: '{b}', position: 'right', fontSize: 11, color: T.textSecond }
+          }
+        ])
+      });
+    })
+    .catch(function (e) {
+      console.error('[data_viz] china.json 加载失败，地图无底图', e);
+    });
+
+  // resize 防抖：窗口连续 resize 时只在停下 200ms 后重绘一次，避免高频 resizeAll 卡顿
+  var dvResizeTimer;
+  window.addEventListener('resize', function () {
+    clearTimeout(dvResizeTimer);
+    dvResizeTimer = setTimeout(function () { LingJingChart.resizeAll(); }, 200);
+  });
+</script>
+</body>
+</html>

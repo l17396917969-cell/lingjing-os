@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>UE5 Overlay · 航空总装协同视图</title>
+  <link rel="stylesheet" href="../../components/dist/lingjing-core-ue5-overlay.css">
+  <script src="../../scripts/lucide-umd-500.js"></script>
+</head>
+<body>
+  <main class="ue5-overlay-root">
+    <div class="ue5-overlay-background"></div>
+    <canvas class="ue5-overlay-scene-canvas"></canvas>
+    <div class="ue5-overlay-viewport"></div>
+    <div class="ue5-overlay-grid"></div>
+    <div class="ue5-overlay-center-guard"></div>
+
+    <header class="ue5-overlay-system-bar">
+      <div class="ue5-overlay-system-bar__brand">
+        <span class="ue5-overlay-system-bar__brand-mark" aria-hidden="true"></span>
+        <div class="ue5-overlay-system-bar__brand-copy">
+          <span class="ue5-overlay-system-bar__brand-name">C919 总装协同总览</span>
+          <span class="ue5-overlay-system-bar__brand-subtitle">当前班次主任务、对象状态与图层提示统一叠加在三维场景中</span>
+        </div>
+      </div>
+      <nav class="ue5-overlay-system-bar__nav" aria-label="场景导航">
+        <span class="ue5-overlay-system-bar__nav-item is-active">全局总览</span>
+        <span class="ue5-overlay-system-bar__nav-item">质量追踪</span>
+        <span class="ue5-overlay-system-bar__nav-item">工艺联动</span>
+      </nav>
+      <div class="ue5-overlay-system-bar__meta">
+        <span class="ue5-overlay-system-bar__meta-item"><span class="ue5-overlay-system-bar__meta-dot" aria-hidden="true"></span>双向同步已连接</span>
+        <span class="ue5-overlay-system-bar__meta-item">阴天 · 6℃</span>
+        <span class="ue5-overlay-system-bar__meta-item">2026/03/23 · 11:52</span>
+      </div>
+    </header>
+
+    <section class="ue5-overlay-safe-area ue5-overlay-safe-area--context-locked">
+      <div class="topbar-hud topbar-hud--context-locked ue5-overlay-panel ue5-overlay-layer ue5-overlay-layer--hud">
+        <div class="topbar-hud__headline">
+          <h1 class="topbar-hud__title">总装协同视图</h1>
+          <p class="topbar-hud__subtitle">聚焦当前阻塞点、处置窗口与并行稳定度。</p>
+        </div>
+        <div class="topbar-hud__summary">
+          <div class="topbar-hud__stat topbar-hud__stat--critical">
+            <span class="topbar-hud__stat-label">阻塞放行</span>
+            <span class="topbar-hud__stat-value">01<span>处</span></span>
+            <span class="topbar-hud__stat-meta">S4 翼身对接复核待闭环</span>
+          </div>
+          <div class="topbar-hud__stat topbar-hud__stat--warning">
+            <span class="topbar-hud__stat-label">处置窗口</span>
+            <span class="topbar-hud__stat-value">10<span>min</span></span>
+            <span class="topbar-hud__stat-meta">超窗后转入复测重排</span>
+          </div>
+          <div class="topbar-hud__stat topbar-hud__stat--success">
+            <span class="topbar-hud__stat-label">稳定工位</span>
+            <span class="topbar-hud__stat-value">12<span>处</span></span>
+            <span class="topbar-hud__stat-meta">其余作业流保持连续</span>
+          </div>
+        </div>
+        <div class="topbar-hud__actions">
+          <span class="topbar-hud__status"><span class="topbar-hud__status-dot" aria-hidden="true"></span>当前焦点：S4 翼身对接</span>
+          <div class="topbar-hud__context-list" aria-label="当前上下文信息">
+            <div class="topbar-hud__context-item">
+              <span class="topbar-hud__context-label">同步链路</span>
+              <span class="topbar-hud__context-value">镜头 · 工艺卡 · 门禁</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <aside class="alert-center ue5-overlay-panel ue5-overlay-layer ue5-overlay-layer--detail" aria-label="事件与处置">
+        <div class="alert-center__header">
+          <div class="alert-center__heading">
+            <h2 class="alert-center__title">任务队列</h2>
+            <p class="alert-center__summary">按优先级、处置时限与联动范围排列当前班次任务。</p>
+          </div>
+          <span class="alert-center__badge"><i data-lucide="bell-ring"></i><span class="alert-center__badge-label">待处理</span><span class="alert-center__badge-value">04</span></span>
+        </div>
+        <div class="alert-center__list">
+          <details class="alert-center__drawer alert-center__drawer--critical" open>
+            <summary class="alert-center__drawer-summary">
+              <span class="alert-center__severity alert-center__severity--critical" aria-hidden="true"></span>
+              <div class="alert-center__drawer-headline">
+                <strong class="alert-center__item-title">S4 翼身对接复核超窗</strong>
+                <div class="alert-center__item-meta">
+                  <span>S4 工位</span>
+                  <span>持续 06 分钟</span>
+                  <span>责任班组 T2</span>
+                </div>
+              </div>
+              <span class="alert-center__drawer-state">展开</span>
+            </summary>
+            <div class="alert-center__drawer-content">
+              <p class="alert-center__item-copy">当前镜头、工艺卡与质量门禁已锁定当前对象，建议先完成人工复核，再恢复后续放行判断。</p>
+              <div class="alert-center__actions">
+                <button class="alert-center__action alert-center__action--danger" type="button">发起复核</button>
+                <button class="alert-center__action" type="button">通知班组</button>
+              </div>
+            </div>
+          </details>
+
+          <details class="alert-center__drawer alert-center__drawer--warning">
+            <summary class="alert-center__drawer-summary">
+              <span class="alert-center__severity alert-center__severity--warning" aria-hidden="true"></span>
+              <div class="alert-center__drawer-headline">
+                <strong class="alert-center__item-title">密封胶固化窗口剩余 12 分钟</strong>
+                <div class="alert-center__item-meta">
+                  <span>左前舱段</span>
+                  <span>预计 12:03 到窗</span>
+                  <span>责任班组 B1</span>
+                </div>
+              </div>
+              <span class="alert-center__drawer-state">折叠</span>
+            </summary>
+            <div class="alert-center__drawer-content">
+              <p class="alert-center__item-copy">若主任务闭环继续延后，需要同步调整复测与采样窗口，避免后续节点串扰。</p>
+            </div>
+          </details>
+
+          <details class="alert-center__drawer alert-center__drawer--info">
+            <summary class="alert-center__drawer-summary">
+              <span class="alert-center__severity alert-center__severity--info" aria-hidden="true"></span>
+              <div class="alert-center__drawer-headline">
+                <strong class="alert-center__item-title">AGV-07 路径重算完成</strong>
+                <div class="alert-center__item-meta">
+                  <span>南侧通道</span>
+                  <span>预计 11:56 到位</span>
+                </div>
+              </div>
+              <span class="alert-center__drawer-state">折叠</span>
+            </summary>
+            <div class="alert-center__drawer-content">
+              <p class="alert-center__item-copy">运输链路已避让 S4 工位，当前保留提示即可，不需要打断主任务处置。</p>
+            </div>
+          </details>
+
+          <details class="alert-center__drawer alert-center__drawer--info">
+            <summary class="alert-center__drawer-summary">
+              <span class="alert-center__severity alert-center__severity--info" aria-hidden="true"></span>
+              <div class="alert-center__drawer-headline">
+                <strong class="alert-center__item-title">质量门禁回写待确认</strong>
+                <div class="alert-center__item-meta">
+                  <span>Q-Bridge</span>
+                  <span>最后回写 11:49</span>
+                </div>
+              </div>
+              <span class="alert-center__drawer-state">折叠</span>
+            </summary>
+            <div class="alert-center__drawer-content">
+              <p class="alert-center__item-copy">复核闭环后需要同步回写质量门禁与工艺卡状态，确保下一节点判断一致。</p>
+            </div>
+          </details>
+        </div>
+        <div class="alert-center__footer">
+          <div class="alert-center__summary-card alert-center__summary-card--critical">
+            <span class="alert-center__summary-label">P1 主任务</span>
+            <span class="alert-center__summary-value">01</span>
+          </div>
+          <div class="alert-center__summary-card alert-center__summary-card--info">
+            <span class="alert-center__summary-label">联动对象</span>
+            <span class="alert-center__summary-value">28</span>
+          </div>
+        </div>
+      </aside>
+
+      <aside class="detail-panel detail-panel--pinned ue5-overlay-panel ue5-overlay-layer ue5-overlay-layer--detail" aria-label="工位核心指标卡">
+        <div class="detail-panel__header">
+          <div class="detail-panel__title-group">
+            <h2 class="detail-panel__title">S4 翼身对接工位</h2>
+            <div class="detail-panel__meta">
+              <span>批次 24A</span>
+              <span>编号 SN-LJ-C919-08</span>
+              <span>11:51:42 刷新</span>
+            </div>
+          </div>
+          <span class="detail-panel__status">P1 待复核</span>
+
+        </div>
+
+        <div class="detail-panel__body">
+          <section class="detail-panel__section">
+            <h3 class="detail-panel__section-title">对象状态</h3>
+            <div class="detail-panel__metrics">
+              <div class="detail-panel__metric detail-panel__metric--critical">
+                <div class="detail-panel__metric-copy">
+                  <span class="detail-panel__metric-label">未放行项</span>
+                  <span class="detail-panel__metric-meta">质量门禁待释放</span>
+                </div>
+                <span class="detail-panel__metric-value">01<span>项</span></span>
+              </div>
+              <div class="detail-panel__metric detail-panel__metric--warning">
+                <div class="detail-panel__metric-copy">
+                  <span class="detail-panel__metric-label">处置时限</span>
+                  <span class="detail-panel__metric-meta">距放行窗口结束</span>
+                </div>
+                <span class="detail-panel__metric-value">10<span>min</span></span>
+              </div>
+              <div class="detail-panel__metric detail-panel__metric--brand">
+                <div class="detail-panel__metric-copy">
+                  <span class="detail-panel__metric-label">联动覆盖</span>
+                  <span class="detail-panel__metric-meta">镜头、工艺卡与门禁同步</span>
+                </div>
+                <span class="detail-panel__metric-value">92<span>%</span></span>
+              </div>
+              <div class="detail-panel__metric detail-panel__metric--success">
+                <div class="detail-panel__metric-copy">
+                  <span class="detail-panel__metric-label">并行稳定工位</span>
+                  <span class="detail-panel__metric-meta">其余作业流保持连续，不被异常打断</span>
+                </div>
+                <span class="detail-panel__metric-value">12<span>处</span></span>
+              </div>
+            </div>
+            <p class="detail-panel__assist">当前对象已设为主焦点，复核完成后自动推进门禁释放与下一节点复测判断。</p>
+          </section>
+
+          <section class="detail-panel__section">
+            <h3 class="detail-panel__section-title">协同路径</h3>
+            <div class="detail-panel__list">
+              <div class="detail-panel__list-row">
+                <span class="detail-panel__list-label">责任班组</span>
+                <span class="detail-panel__list-value">T2 · 机翼对接班</span>
+              </div>
+              <div class="detail-panel__list-row">
+                <span class="detail-panel__list-label">下一节点</span>
+                <span class="detail-panel__list-value">翼身缝隙复测 / 11:58</span>
+              </div>
+              <div class="detail-panel__list-row">
+                <span class="detail-panel__list-label">联动对象</span>
+                <span class="detail-panel__list-value">主镜头 · 工艺卡 · 质量门禁 · AGV-07</span>
+              </div>
+              <div class="detail-panel__list-row">
+                <span class="detail-panel__list-label">通知状态</span>
+                <span class="detail-panel__list-value">班组长、质量员已签收</span>
+              </div>
+            </div>
+          </section>
+
+          <details class="detail-panel__fold">
+            <summary class="detail-panel__fold-summary">更多操作</summary>
+            <div class="detail-panel__fold-body">
+              <div class="detail-panel__footer">
+                <button class="detail-panel__footer-action detail-panel__footer-action--primary" type="button">查看工艺卡</button>
+                <button class="detail-panel__footer-action" type="button">查看门禁链路</button>
+              </div>
+            </div>
+          </details>
+        </div>
+      </aside>
+
+      <div class="ue5-overlay-layer ue5-overlay-layer--marker" aria-label="三维对象标注">
+        <article class="world-marker world-marker--critical world-marker--selected" style="--ue5-overlay-marker-top: 42%; --ue5-overlay-marker-left: 46%;">
+          <div class="world-marker__label">
+            <div class="world-marker__label-top">
+              <span class="world-marker__icon" aria-hidden="true"><i data-lucide="triangle-alert"></i></span>
+              <span class="world-marker__title">S4 对接工位</span>
+              <span class="world-marker__status">P1</span>
+            </div>
+            <div class="world-marker__label-bottom">复核超窗，当前阻塞放行判断。</div>
+          </div>
+          <span class="world-marker__line" aria-hidden="true"></span>
+          <span class="world-marker__anchor" aria-hidden="true"></span>
+        </article>
+        <article class="world-marker world-marker--warning world-marker--collapsed" style="--ue5-overlay-marker-top: 63%; --ue5-overlay-marker-left: 61%;">
+          <div class="world-marker__label">
+            <div class="world-marker__label-top">
+              <span class="world-marker__icon" aria-hidden="true"><i data-lucide="clock-3"></i></span>
+              <span class="world-marker__title">密封胶窗口</span>
+              <span class="world-marker__status">P2</span>
+            </div>
+          </div>
+          <span class="world-marker__line" aria-hidden="true"></span>
+          <span class="world-marker__anchor" aria-hidden="true"></span>
+        </article>
+        <article class="world-marker world-marker--info world-marker--collapsed" style="--ue5-overlay-marker-top: 31%; --ue5-overlay-marker-left: 80%;">
+          <div class="world-marker__label">
+            <div class="world-marker__label-top">
+              <span class="world-marker__icon" aria-hidden="true"><i data-lucide="git-merge"></i></span>
+              <span class="world-marker__title">门禁回写</span>
+              <span class="world-marker__status">SYNC</span>
+            </div>
+          </div>
+          <span class="world-marker__line" aria-hidden="true"></span>
+          <span class="world-marker__anchor" aria-hidden="true"></span>
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <script>
+    if (window.lucide) {
+      window.lucide.createIcons();
+    }
+  </script>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://esm.sh/three@0.160.0",
+      "three/addons/": "https://esm.sh/three@0.160.0/examples/jsm/"
+    }
+  }
+  </script>
+  <script type="module">
+    import { initScene } from './ue5-overlay-scene-init.js';
+    initScene(document.querySelector('.ue5-overlay-scene-canvas'));
+  </script>
+</body>
+</html>

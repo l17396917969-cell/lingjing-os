@@ -1,0 +1,145 @@
+/**
+ * Toolbar Combo
+ * 顶部筛选区作为组合组件统一治理：
+ * - `search-bar` 用于轻量查询
+ * - `filter-bar` 用于多字段筛选，支持 main / extra 双区
+ */
+
+.filter-bar,
+.search-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--toolbar-gap);
+  padding: 0;
+  margin: 0;
+}
+
+.filter-bar-main,
+.search-bar-main,
+.search-bar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--toolbar-gap);
+  min-width: 0;
+}
+
+.filter-bar-extra,
+.search-bar-extra {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--toolbar-action-gap);
+  min-width: 0;
+}
+
+.filter-bar-extra {
+  margin-inline-start: auto;
+}
+
+.filter-bar .search-input,
+.search-bar .search-input {
+  flex: 2 1 var(--toolbar-search-basis);
+  min-width: min(100%, var(--toolbar-search-min));
+  max-width: min(100%, var(--toolbar-search-max));
+  width: auto;
+}
+
+.filter-bar .filter-select,
+.search-bar .filter-select {
+  flex: 0 1 var(--toolbar-filter-basis);
+  min-width: min(100%, var(--toolbar-field-min));
+  max-width: var(--toolbar-field-max);
+  width: auto;
+}
+
+.filter-bar .filter-input,
+.search-bar .filter-input,
+.filter-bar input[type="text"]:not(.search-input),
+.search-bar input[type="text"]:not(.search-input),
+.filter-bar input[type="date"],
+.search-bar input[type="date"],
+.filter-bar input[type="datetime-local"],
+.search-bar input[type="datetime-local"],
+.filter-bar input[type="month"],
+.search-bar input[type="month"],
+.filter-bar input[type="number"],
+.search-bar input[type="number"],
+.filter-bar .form-input,
+.search-bar .form-input {
+  flex: 1 1 var(--toolbar-field-basis);
+  min-width: min(100%, var(--toolbar-field-min));
+  max-width: var(--toolbar-field-max);
+  width: auto;
+}
+
+.filter-bar :is(.btn-primary, .btn-outline, .btn-ghost, .btn-text, .btn-icon),
+.search-bar :is(.btn-primary, .btn-outline, .btn-ghost, .btn-text, .btn-icon),
+.filter-bar-extra :is(.btn-primary, .btn-outline, .btn-ghost, .btn-text, .btn-icon),
+.search-bar-extra :is(.btn-primary, .btn-outline, .btn-ghost, .btn-text, .btn-icon) {
+  flex-shrink: 0;
+}
+
+@media (max-width: 1024px) {
+  .filter-bar,
+  .search-bar,
+  .filter-bar-main,
+  .search-bar-main {
+    gap: var(--spacing-sm);
+  }
+
+  .filter-bar-extra,
+  .search-bar-extra {
+    gap: var(--spacing-xs);
+  }
+}
+
+@media (max-width: 768px) {
+  .filter-bar-main,
+  .search-bar-main,
+  .filter-bar-extra,
+  .search-bar-extra {
+    width: 100%;
+  }
+
+  .filter-bar-extra,
+  .search-bar-extra {
+    justify-content: flex-start;
+    margin-inline-start: 0;
+  }
+
+  .filter-bar .search-input,
+  .search-bar .search-input,
+  .filter-bar .filter-select,
+  .search-bar .filter-select,
+  .filter-bar .filter-input,
+  .search-bar .filter-input,
+  .filter-bar input[type="text"]:not(.search-input),
+  .search-bar input[type="text"]:not(.search-input),
+  .filter-bar input[type="date"],
+  .search-bar input[type="date"],
+  .filter-bar input[type="datetime-local"],
+  .search-bar input[type="datetime-local"],
+  .filter-bar input[type="month"],
+  .search-bar input[type="month"],
+  .filter-bar input[type="number"],
+  .search-bar input[type="number"],
+  .filter-bar .form-input,
+  .search-bar .form-input {
+    flex: 1 1 100%;
+    min-width: 100%;
+    max-width: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .search-bar :is(.btn-primary, .btn-outline, .btn-ghost),
+  .filter-bar-extra :is(.btn-primary, .btn-outline, .btn-ghost),
+  .search-bar-extra :is(.btn-primary, .btn-outline, .btn-ghost) {
+    width: 100%;
+  }
+}

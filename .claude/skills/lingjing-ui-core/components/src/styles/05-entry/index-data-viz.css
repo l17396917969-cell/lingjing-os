@@ -1,0 +1,20 @@
+/**
+ * Lingjing Core - data_viz_screen 可视化大屏 / 数据驾驶舱入口
+ *
+ * @version 1.0.0
+ * @description 适用于全屏展示型大屏：监控大屏、飞行态势、数据驾驶舱、指挥中心
+ * 不依赖 b_system / ue5_overlay 入口，独立引用此文件即可
+ */
+
+/* Foundation */
+@import '../01-foundation/variables.css';
+@import '../01-foundation/token-aliases.css';
+@import '../01-foundation/scrollbar.css';
+@import '../01-foundation/states.css';
+@import '../01-foundation/utilities.css';
+
+/* Glass effects（毛玻璃卡片背景） */
+@import '../01-foundation/glass-effects.css';
+
+/* Scene */
+@import '../../../../scenes/data-viz/css/data-viz-screen.css';

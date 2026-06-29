@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>可视化大屏模板 A · 多图表监控</title>
+  <!--
+    ★ data_viz_screen 场景参考页（隐性基准）
+    场景: data_viz_screen
+    人格: 运营分析师/管理层 — 纯数据驱动，无地图
+    布局: 三栏配方（左 25% | 中 50% | 右 25%）
+    特征: 指标含昨日环比、图表是独立主角、异常用轮播列表
+  -->
+  <link rel="stylesheet" href="../../components/dist/lingjing-core-data-viz.css">
+</head>
+<body data-theme="dark">
+<div class="dv-screen-root dv-screen-root--dense">
+
+  <!-- ── 顶部栏 ─────────────────────────────────────────────────────── -->
+  <header class="dv-topbar">
+    <div class="dv-topbar__bg"></div>
+    <h1 class="dv-topbar__title">可视化大屏模板 A — 多图表监控</h1>
+    <div class="dv-topbar__time" id="dvTime">2026/06/22 09:00:00</div>
+  </header>
+
+  <!-- ── 三栏主体 ───────────────────────────────────────────────────── -->
+  <div class="dv-panels">
+
+    <!-- ── 左栏：KPI 环比 + 近7日完成率 ─────────────────────────────── -->
+    <aside class="dv-panel dv-panel--left">
+
+      <!-- 当日核心 KPI（含昨日环比） -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">当日运营指标</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-metric-grid">
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/旗帜.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">当日架次</span>
+                <span class="dv-metric__value">128</span>
+                <span class="dv-metric__delta dv-metric__delta--up">↑ 6 较昨日</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/靶子.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">完成率</span>
+                <span class="dv-metric__value dv-metric__value--success">87.5%</span>
+                <span class="dv-metric__delta dv-metric__delta--up">↑ 2.3%</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/报警灯.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">异常架次</span>
+                <span class="dv-metric__value dv-metric__value--warning">9</span>
+                <span class="dv-metric__delta dv-metric__delta--down">↓ 3 较昨日</span>
+              </span>
+            </div>
+            <div class="dv-metric">
+              <span class="dv-metric__icon-wrap">
+                <img class="dv-metric__icon" src="../assets/icons/监控.webp" alt="">
+              </span>
+              <span class="dv-metric__copy">
+                <span class="dv-metric__label">在飞架次</span>
+                <span class="dv-metric__value">14</span>
+                <span class="dv-metric__delta">实时</span>
+              </span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 近 7 日完成率小折线 -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">近 7 日完成率</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-chart-container" id="chartCompletion"></div>
+        </div>
+      </section>
+
+    </aside>
+
+    <!-- ── 中栏：近30日趋势主图 + 机型进度排行 ──────────────────────── -->
+    <section class="dv-panel dv-panel--center">
+
+      <!-- 近 30 日试飞架次趋势（主图） -->
+      <section class="dv-card dv-card--primary">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">近 30 日试飞架次趋势</span>
+        </div>
+        <div class="dv-card-body">
+          <!-- 顶部重点指标行 -->
+          <div class="dv-stat-row">
+            <div class="dv-stat">
+              <span class="dv-stat__value">3,842</span>
+              <span class="dv-stat__label">累计架次</span>
+            </div>
+            <div class="dv-stat">
+              <span class="dv-stat__value">85.3%</span>
+              <span class="dv-stat__label">月均完成率</span>
+            </div>
+            <div class="dv-stat">
+              <span class="dv-stat__value">128</span>
+              <span class="dv-stat__label">峰值架次</span>
+            </div>
+            <div class="dv-stat">
+              <span class="dv-stat__value">94</span>
+              <span class="dv-stat__label">月均计划</span>
+            </div>
+          </div>
+          <div class="dv-chart-container" id="chartMain"></div>
+        </div>
+      </section>
+
+      <!-- 各机型试飞进度排行（轮播） -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">各机型试飞进度排行</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-marquee" style="--dv-marquee-duration:24s">
+            <div class="dv-marquee__track">
+              <div class="dv-marquee__progress-set">
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>C919</span><span>96%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:96%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>ARJ21</span><span>82%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:82%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>C929</span><span>61%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:61%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>AG600</span><span>38%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:38%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>MA700</span><span>24%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:24%"></div></div>
+                </div>
+              </div>
+              <div class="dv-marquee__progress-set" aria-hidden="true">
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>C919</span><span>96%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:96%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>ARJ21</span><span>82%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:82%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>C929</span><span>61%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:61%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>AG600</span><span>38%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:38%"></div></div>
+                </div>
+                <div class="dv-progress">
+                  <div class="dv-progress__header"><span>MA700</span><span>24%</span></div>
+                  <div class="dv-progress__track"><div class="dv-progress__fill" style="--dv-progress-value:24%"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </section>
+
+    <!-- ── 右栏：异常播报 + 值班表 + 跑道占用率 ──────────────────────── -->
+    <aside class="dv-panel dv-panel--right">
+
+      <!-- 实时异常播报（轮播表格） -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">实时异常播报</span>
+        </div>
+        <div class="dv-card-body">
+          <!-- 固定表头 -->
+          <table class="dv-table dv-table--head-only">
+            <colgroup><col class="dv-col--40"><col class="dv-col--30"><col class="dv-col--30"></colgroup>
+            <thead>
+              <tr>
+                <th>飞机/航段</th>
+                <th>异常类型</th>
+                <th>处理状态</th>
+              </tr>
+            </thead>
+          </table>
+          <div class="dv-marquee" style="--dv-marquee-duration:18s">
+            <div class="dv-marquee__track">
+              <table class="dv-table dv-table--body-only">
+                <colgroup><col class="dv-col--40"><col class="dv-col--30"><col class="dv-col--30"></colgroup>
+                <tbody>
+                  <tr>
+                    <td>B-2098</td>
+                    <td><span class="dv-badge dv-badge--danger">航线偏离</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>处置中</span></td>
+                  </tr>
+                  <tr>
+                    <td>CA1858</td>
+                    <td><span class="dv-badge dv-badge--warning">高度告警</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>确认中</span></td>
+                  </tr>
+                  <tr>
+                    <td>B-919A</td>
+                    <td><span class="dv-badge dv-badge--warning">侧风超限</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>已处置</span></td>
+                  </tr>
+                  <tr>
+                    <td>C-FLTX</td>
+                    <td><span class="dv-badge dv-badge--danger">通信中断</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>处置中</span></td>
+                  </tr>
+                  <tr>
+                    <td>B-001C</td>
+                    <td><span class="dv-badge dv-badge--info">计划变更</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>已处置</span></td>
+                  </tr>
+                </tbody>
+              </table>
+              <table class="dv-table dv-table--body-only" aria-hidden="true">
+                <colgroup><col class="dv-col--40"><col class="dv-col--30"><col class="dv-col--30"></colgroup>
+                <tbody>
+                  <tr>
+                    <td>B-2098</td>
+                    <td><span class="dv-badge dv-badge--danger">航线偏离</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>处置中</span></td>
+                  </tr>
+                  <tr>
+                    <td>CA1858</td>
+                    <td><span class="dv-badge dv-badge--warning">高度告警</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>确认中</span></td>
+                  </tr>
+                  <tr>
+                    <td>B-919A</td>
+                    <td><span class="dv-badge dv-badge--warning">侧风超限</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>已处置</span></td>
+                  </tr>
+                  <tr>
+                    <td>C-FLTX</td>
+                    <td><span class="dv-badge dv-badge--danger">通信中断</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--warning"></span>处置中</span></td>
+                  </tr>
+                  <tr>
+                    <td>B-001C</td>
+                    <td><span class="dv-badge dv-badge--info">计划变更</span></td>
+                    <td><span class="dv-table__status"><span class="dv-table__dot dv-table__dot--success"></span>已处置</span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 试飞员值班表（环形图 + 统计） -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">试飞员值班分布</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-chart-container" id="chartPilot"></div>
+        </div>
+      </section>
+
+      <!-- 跑道占用率（三独立 gauge） -->
+      <section class="dv-card">
+        <div class="dv-card-title">
+          <span class="dv-card-title__text">跑道占用率</span>
+        </div>
+        <div class="dv-card-body">
+          <div class="dv-chart-row">
+            <div class="dv-chart-container" id="chartRunway0"></div>
+            <div class="dv-chart-container" id="chartRunway1"></div>
+            <div class="dv-chart-container" id="chartRunway2"></div>
+          </div>
+        </div>
+      </section>
+
+    </aside>
+
+  </div>
+</div>
+
+<script src="../../scripts/echarts.min.js"></script>
+<script src="../../scripts/echarts-theme-lingjing.js"></script>
+<script>
+  // 顶部时间
+  function tickTime() {
+    var d = new Date(), p = function(n){ return String(n).padStart(2,'0'); };
+    document.getElementById('dvTime').textContent =
+      d.getFullYear()+'/'+p(d.getMonth()+1)+'/'+p(d.getDate())+
+      ' '+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds());
+  }
+  tickTime(); setInterval(tickTime, 1000);
+
+  // ① 近 7 日完成率（柱状图）
+  LingJingChart.init('#chartCompletion', 'data_viz').setOption({
+    grid: { left: 8, right: 12, top: 12, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'axis', formatter: function(p){ return p[0].axisValue+' '+p[0].value+'%'; } },
+    xAxis: { type: 'category', data: ['6-15','6-16','6-17','6-18','6-19','6-20','6-21'], axisTick:{ show:false } },
+    yAxis: { type: 'value', min: 70, max: 100, axisLabel:{ formatter:'{value}%' } },
+    series: [{
+      type: 'bar', barWidth: '55%',
+      itemStyle: { borderRadius: [2,2,0,0] },
+      data: [81.2, 85.6, 83.0, 88.4, 84.7, 85.2, 87.5]
+    }]
+  });
+
+  // ② 近 30 日试飞架次趋势（计划线 + 实际线 + 面积，双语义色）
+  var days30 = [];
+  for (var i = 30; i >= 1; i--) {
+    var d = new Date(); d.setDate(d.getDate() - i);
+    days30.push((d.getMonth()+1)+'-'+(d.getDate()));
+  }
+  var plan30 = days30.map(function(){ return Math.round(115 + Math.random()*20); });
+  var actual30 = plan30.map(function(v){ return Math.round(v * (0.78 + Math.random()*0.18)); });
+
+  LingJingChart.init('#chartMain', 'data_viz').setOption({
+    grid: { left: 16, right: 24, top: 48, bottom: 8, containLabel: true },
+    tooltip: { trigger: 'axis' },
+    legend: { top: 8, data: ['计划架次','实际架次'] },
+    xAxis: { type: 'category', boundaryGap: false, data: days30,
+      axisLabel: { interval: 4 } },
+    yAxis: { type: 'value', name: '架次' },
+    series: [
+      {
+        name: '计划架次', type: 'line', smooth: true, symbol: 'none',
+        lineStyle: { width: 1.5, type: 'dashed' },
+        data: plan30
+      },
+      {
+        name: '实际架次', type: 'line', smooth: true, symbol: 'none',
+        areaStyle: { opacity: 0.16 },
+        data: actual30,
+        markLine: { symbol: 'none', data: [{ type: 'average', name: '均值' }] }
+      }
+    ]
+  });
+
+  // ③ 试飞员值班分布（环形图）
+  LingJingChart.init('#chartPilot', 'data_viz').setOption({
+    tooltip: { trigger: 'item' },
+    legend: { bottom: 0, textStyle: { fontSize: 11 } },
+    series: [{
+      type: 'pie', radius: ['42%', '66%'], center: ['50%', '42%'],
+      label: { show: false },
+      data: [
+        { value: 8, name: '主飞值班' },
+        { value: 5, name: '副飞值班' },
+        { value: 3, name: '即将结班', itemStyle: { opacity: 0.65 } },
+        { value: 4, name: '待命' }
+      ]
+    }]
+  });
+
+  // ④ 跑道占用率（三独立 gauge，每个独立容器撑满自己 1/3）
+  var T = LingJingChart.getTokens('data_viz');
+  [
+    { id: '#chartRunway0', value: 72, name: '起飞滑跑', color: T.primary },
+    { id: '#chartRunway1', value: 58, name: '降落滑行', color: T.primary },
+    { id: '#chartRunway2', value: 41, name: '维护占用', color: T.primary }
+  ].forEach(function(cfg) {
+    LingJingChart.init(cfg.id, 'data_viz').setOption({
+      series: [{
+        type: 'gauge',
+        center: ['50%', '55%'], radius: '82%',
+        startAngle: 210, endAngle: -30, min: 0, max: 100,
+        pointer: { show: false },
+        progress: { show: true, overlap: false, roundCap: true, width: 8,
+          itemStyle: { color: cfg.color } },
+        axisLine: { lineStyle: { width: 8, color: [[1, 'rgba(255,255,255,0.08)']] } },
+        axisTick: { show: false }, splitLine: { show: false }, axisLabel: { show: false },
+        detail: { valueAnimation: true, fontSize: 16, fontWeight: 700,
+          offsetCenter: [0, '8%'], formatter: '{value}%', color: cfg.color },
+        title: { offsetCenter: [0, '42%'], fontSize: 11, color: T.textSecond },
+        data: [{ value: cfg.value, name: cfg.name }]
+      }]
+    });
+  });
+
+  // resize 防抖
+  var dvResizeTimer;
+  window.addEventListener('resize', function() {
+    clearTimeout(dvResizeTimer);
+    dvResizeTimer = setTimeout(function(){ LingJingChart.resizeAll(); }, 200);
+  });
+</script>
+</body>
+</html>

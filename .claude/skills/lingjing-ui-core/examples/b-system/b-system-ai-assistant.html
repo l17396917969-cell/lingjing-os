@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>灵境智能排产助手 — AI 协同工作台</title>
+  <!--
+    AI 协同工作台母版（scene = ai_assistant / page_type = assistant_workspace）
+    布局目标：
+    - 左侧：AI 会话主链（当前焦点 / 工具执行 / 会话 / 输入区）
+    - 右侧：服务 AI 判断的业务证据操作面（对象 / 证据源 / 趋势 / 问题表）
+    - 顶部：轻量状态层
+
+    ⚠ use_scope = limited：
+    - 仅在 PRD 明确需要“AI 对话作为首页主入口、右侧证据区辅助决策”的 assistant_workspace 场景下使用
+    - 不用于普通 b_system dashboard / list / detail / form / planning 页
+    - 若去掉左侧 AI 主链后页面仍可完整成立，应回退到 b_system 或 ue5_overlay 模板族
+
+    CSS：lingjing-core-b-system.css + pj-b-system-ai.css
+
+    交互逻辑（demo-only）：
+    · 点击右侧对象 / 证据源 / 表格按钮，可切换左侧分析焦点并注入输入框
+    · 右侧模块只作为 AI 的可点击输入面，不承担独立 dashboard 首页角色
+    · JS 仅用于展示 assistant_workspace 的首页承接关系，不代表所有项目必须复刻完全一致的业务流程
+  -->
+  <link rel="stylesheet" href="../../components/dist/lingjing-core-b-system.css">
+  <link rel="stylesheet" href="pj-b-system-ai.css">
+  <script src="../../scripts/lucide-umd-500.js"></script>
+</head>
+<body>
+<div class="pj-b-ai-shell-wrap">
+  <div class="pj-b-ai-main-area">
+    <header class="b-header pj-b-ai-topbar">
+      <div class="b-header-left">
+        <div class="pj-b-ai-topbar-brand" aria-label="系统品牌">
+          <img src="../../assets/logo-flat.png" alt="灵境" class="pj-b-ai-topbar-logo">
+          <span class="pj-b-ai-topbar-brand-name">灵境智能排产助手</span>
+        </div>
+        <nav class="b-breadcrumb" aria-label="页面路径">
+          <div class="b-breadcrumb-item">
+            <span class="b-breadcrumb-current">AI 协同工作台</span>
+          </div>
+        </nav>
+        <div class="pj-b-ai-topbar-meta">
+          <span class="badge badge-info">assistant_workspace</span>
+          <span class="badge badge-primary">limited</span>
+        </div>
+      </div>
+
+      <div class="b-header-right pj-b-ai-topbar-actions">
+        <span class="pj-b-ai-topbar-status-item">
+          <span class="status-dot status-dot-success"></span>系统正常
+        </span>
+        <span class="pj-b-ai-topbar-status-item">证据刷新 <span id="refreshTime">--:--:--</span></span>
+        <button class="btn-icon" id="themeToggleBtn" onclick="toggleTheme()" title="切换明暗主题">
+          <i data-lucide="moon" id="iconThemeMoon" style="width:14px;height:14px;"></i>
+          <i data-lucide="sun" id="iconThemeSun" style="width:14px;height:14px;display:none;"></i>
+        </button>
+        <span class="pj-b-ai-topbar-user">张明远</span>
+      </div>
+    </header>
+
+    <div class="ai-workspace">
+      <aside class="pj-b-ai-left-dock assistant-sidebar" aria-label="AI 协作主链">
+
+
+        <div class="pj-b-ai-chat-header">
+          <div class="pj-b-ai-chat-header-title">
+            <i data-lucide="bot" style="width:16px;height:16px;"></i>
+            灵境排产 AI
+            <span class="pj-b-ai-chat-header-badge">GPT-4o</span>
+          </div>
+          <div class="pj-b-ai-chat-header-status">
+            <span class="status-dot status-dot-success"></span>
+            在线协同中
+          </div>
+        </div>
+
+        <div class="chat-messages" id="chatMessages">
+          <div class="message-bubble message-bubble-ai">
+            <div class="message-avatar message-avatar-ai">
+              <i data-lucide="cpu" style="width:16px;height:16px;"></i>
+            </div>
+            <div class="message-content">
+              <div class="message-text">
+                已锁定 <strong>CNC-03 / AS-403 协同异常</strong> 作为当前主问题。你可以直接发问，或点击右侧证据对象把上下文送入当前会话。<br><br>
+                我会优先串联：设备状态异常、工序交付风险、备件缺口，再给出处置摘要与待办建议。
+              </div>
+            </div>
+          </div>
+
+          <div class="message-bubble message-bubble-user">
+            <div class="message-avatar message-avatar-user">
+              <i data-lucide="user" style="width:16px;height:16px;"></i>
+            </div>
+            <div class="message-content">
+              <div class="message-text">
+                CNC-03 主轴振动超标（当前 8.2mm/s，阈值 6.0mm/s），已影响 AS-403 工序进度，如何处理？
+              </div>
+            </div>
+          </div>
+
+          <div class="tool-call-card">
+            <span class="tool-call-status tool-call-status-success"></span>
+            <i data-lucide="search" style="width:12px;height:12px;opacity:0.6;"></i>
+            <span>查询设备档案 · CNC-03 — 已完成</span>
+          </div>
+          <div class="tool-call-card">
+            <span class="tool-call-status tool-call-status-success"></span>
+            <i data-lucide="database" style="width:12px;height:12px;opacity:0.6;"></i>
+            <span>检索历史振动超标案例 · 找到 12 条相似记录</span>
+          </div>
+
+          <div class="message-bubble message-bubble-ai">
+            <div class="message-avatar message-avatar-ai">
+              <i data-lucide="cpu" style="width:16px;height:16px;"></i>
+            </div>
+            <div class="message-content">
+              <div class="message-text">
+                根据 CNC-03 设备档案及历史数据，振动超标原因大概率为 <strong>主轴轴承磨损</strong>（置信度 87%）。建议按以下步骤处置：
+                <div class="pj-b-ai-solution-steps">
+                  <div class="pj-b-ai-solution-step">
+                    <span class="pj-b-ai-step-num">1</span>
+                    <span>立即降速运行（转速降至 70%），减少振动冲击，避免次生损伤。</span>
+                  </div>
+                  <div class="pj-b-ai-solution-step">
+                    <span class="pj-b-ai-step-num">2</span>
+                    <span>派维修人员做频谱分析，确认是否为轴承内圈缺陷频率（BPFI ≈ 147Hz）。</span>
+                  </div>
+                  <div class="pj-b-ai-solution-step">
+                    <span class="pj-b-ai-step-num">3</span>
+                    <span>若确认，申请型号 <code>SKF-6209</code> 备件，计划利用周末窗口期更换，预计停机 4h。</span>
+                  </div>
+                  <div class="pj-b-ai-solution-step">
+                    <span class="pj-b-ai-step-num">4</span>
+                    <span>AS-403 工序临时调配给 CNC-05 承接，优先把交期风险压回安全区间。</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+
+        </div>
+
+        <div class="chat-input-area">
+          <div class="chat-input-wrapper">
+            <textarea class="chat-input" id="chatInput" placeholder="描述问题、点击右侧对象，或让我先整理当前证据主线…" rows="2"></textarea>
+            <div class="chat-input-actions">
+              <div style="display:flex;gap:2px;">
+                <button class="btn-ghost" title="附件">
+                  <i data-lucide="paperclip" style="width:12px;height:12px;"></i>附件
+                </button>
+                <button class="btn-ghost" title="快速模板">
+                  <i data-lucide="sparkles" style="width:12px;height:12px;"></i>模板
+                </button>
+              </div>
+              <button class="btn-primary pj-b-ai-send-btn" id="sendBtn" onclick="sendMessage()">
+                <i data-lucide="send" style="width:15px;height:15px;"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <main class="pj-b-ai-workspace-main">
+        <section class="pj-b-ai-current-focus pj-b-ai-current-focus--surface">
+          <div class="pj-b-ai-focus-head">
+            <div>
+              <div class="pj-b-ai-focus-label">当前分析焦点</div>
+              <div class="pj-b-ai-focus-title" id="focusIssueTitle">CNC-03 主轴振动超标，影响 AS-403 工序追回</div>
+              <div class="pj-b-ai-focus-meta" id="focusIssueMeta">设备异常 / 产能影响 / 需要维修与排产协同</div>
+            </div>
+            <div class="pj-b-ai-focus-chip-group">
+              <span class="badge badge-primary">对话优先</span>
+              <span class="badge badge-warning" id="focusProgressStatus">处理中</span>
+            </div>
+          </div>
+          <div class="pj-b-ai-focus-compact-row">
+            <div class="pj-b-ai-focus-compact-item">
+              <span class="pj-b-ai-focus-compact-label">引用对象</span>
+              <strong id="focusEvidenceTitle">CNC-03 / AS-403 协同异常</strong>
+            </div>
+            <div class="pj-b-ai-focus-compact-item">
+              <span class="pj-b-ai-focus-compact-label">当前状态</span>
+              <strong>处理中 · 等待维修确认</strong>
+            </div>
+          </div>
+          <div class="pj-b-ai-focus-nextline">
+            <span class="pj-b-ai-focus-nextline-label">下一步</span>
+            <strong id="focusIssueNext">先确认根因，再判断是否需要临时转移产能与备件加急。</strong>
+          </div>
+          <div class="pj-b-ai-focus-actions">
+            <button class="pj-b-ai-link-btn" onclick="fillPrompt('请围绕当前分析焦点，整理一份给班组长的处置摘要。')">
+              <i data-lucide="file-text" style="width:12px;height:12px;"></i>生成摘要
+            </button>
+            <button class="pj-b-ai-link-btn" onclick="fillPrompt('请把当前焦点转换成待办清单，并按先后顺序排列。')">
+              <i data-lucide="list-todo" style="width:12px;height:12px;"></i>整理待办
+            </button>
+          </div>
+
+        </section>
+
+        <section class="content-card">
+          <div class="card-header">
+            <span class="card-title">
+              <i data-lucide="cpu" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;"></i>
+              可点击对象池
+            </span>
+            <span class="pj-b-ai-header-tip">点击卡片即可切换左侧分析焦点</span>
+          </div>
+          <div class="pj-b-ai-device-matrix">
+            <div class="pj-b-ai-device-card" data-issue-id="cnc03" onclick="focusIssue('cnc03')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">CNC-01</span>
+                <span class="status-dot status-dot-success"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">主轴 2840rpm</div>
+              <div class="pj-b-ai-device-metric">负荷 91%</div>
+            </div>
+            <div class="pj-b-ai-device-card" data-issue-id="cnc03" onclick="focusIssue('cnc03')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">CNC-02</span>
+                <span class="status-dot status-dot-success"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">主轴 2760rpm</div>
+              <div class="pj-b-ai-device-metric">负荷 85%</div>
+            </div>
+            <div class="pj-b-ai-device-card pj-b-ai-device-card--error is-active" data-issue-id="cnc03" onclick="focusIssue('cnc03')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">CNC-03</span>
+                <span class="status-dot status-dot-error"></span>
+              </div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">振动 8.2mm/s</div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">已影响排产</div>
+            </div>
+            <div class="pj-b-ai-device-card" data-issue-id="as403" onclick="focusIssue('as403')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">CNC-04</span>
+                <span class="status-dot status-dot-success"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">主轴 2900rpm</div>
+              <div class="pj-b-ai-device-metric">负荷 72%</div>
+            </div>
+            <div class="pj-b-ai-device-card" data-issue-id="cnc03" onclick="focusIssue('cnc03')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">CNC-05</span>
+                <span class="status-dot status-dot-success"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">可临时承接任务</div>
+              <div class="pj-b-ai-device-metric">负荷 62%</div>
+            </div>
+            <div class="pj-b-ai-device-card pj-b-ai-device-card--error" data-issue-id="hyd01" onclick="focusIssue('hyd01')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">HYD-01</span>
+                <span class="status-dot status-dot-error"></span>
+              </div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">压力 18.2MPa</div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">低于下限 22min</div>
+            </div>
+            <div class="pj-b-ai-device-card pj-b-ai-device-card--warning" data-issue-id="hyd01" onclick="focusIssue('hyd01')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">HYD-02</span>
+                <span class="status-dot status-dot-warning"></span>
+              </div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--warning">压力 20.1MPa</div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--warning">接近下限</div>
+            </div>
+            <div class="pj-b-ai-device-card pj-b-ai-device-card--error" data-issue-id="agv07" onclick="focusIssue('agv07')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">AGV-07</span>
+                <span class="status-dot status-dot-error"></span>
+              </div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">导航故障</div>
+              <div class="pj-b-ai-device-metric pj-b-ai-device-metric--error">安全停车</div>
+            </div>
+            <div class="pj-b-ai-device-card" data-issue-id="fpy" onclick="focusIssue('fpy')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">WELD-01</span>
+                <span class="status-dot status-dot-success"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">焊接中</div>
+              <div class="pj-b-ai-device-metric">负荷 78%</div>
+            </div>
+            <div class="pj-b-ai-device-card pj-b-ai-device-card--offline" data-issue-id="skf" onclick="focusIssue('skf')">
+              <div class="pj-b-ai-device-row">
+                <span class="pj-b-ai-device-name">TEST-01</span>
+                <span class="status-dot"></span>
+              </div>
+              <div class="pj-b-ai-device-metric">计划维护</div>
+              <div class="pj-b-ai-device-metric">恢复 14:00</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="pj-b-ai-evidence-grid">
+          <div class="content-card">
+            <div class="pj-b-ai-section-head">
+              <div>
+                <div class="pj-b-ai-section-title">
+                  <i data-lucide="target" style="width:14px;height:14px;"></i>
+                  最值得先送入 AI 的问题对象
+                </div>
+                <div class="pj-b-ai-section-desc">这些对象跨越设备、质量、排产或供应证据，适合作为左侧会话的下一轮追问入口。</div>
+              </div>
+              <span class="badge badge-info">证据 → 对话</span>
+            </div>
+            <div class="pj-b-ai-signal-grid">
+              <div class="pj-b-ai-signal-card is-active" data-issue-id="cnc03">
+                <div class="pj-b-ai-signal-top">
+                  <div>
+                    <div class="pj-b-ai-signal-name">CNC-03 异常</div>
+                    <div class="pj-b-ai-signal-type">设备 / 排产联动</div>
+                  </div>
+                  <span class="badge badge-error">高优先级</span>
+                </div>
+                <div class="pj-b-ai-signal-desc">主轴振动超标并影响 AS-403 交付节点，需要设备根因与产能转移协同判断。</div>
+                <div class="pj-b-ai-signal-meta">证据源：设备档案、历史案例、备件库存、排产主计划</div>
+                <div class="pj-b-ai-signal-actions">
+                  <button class="pj-b-ai-focus-action" onclick="focusIssue('cnc03')"><i data-lucide="crosshair" style="width:11px;height:11px;"></i>设为焦点</button>
+                  <button class="pj-b-ai-ask-btn" id="btn-cnc03" onclick="askAI(this, 'cnc03', 'CNC-03 主轴振动超标（当前 8.2mm/s，阈值 6.0mm/s），已影响 AS-403 工序进度，如何处理？')"><i data-lucide="bot" style="width:11px;height:11px;"></i>问AI</button>
+                </div>
+              </div>
+              <div class="pj-b-ai-signal-card" data-issue-id="hyd01">
+                <div class="pj-b-ai-signal-top">
+                  <div>
+                    <div class="pj-b-ai-signal-name">HYD-01 压力异常</div>
+                    <div class="pj-b-ai-signal-type">设备 / 工序阻断</div>
+                  </div>
+                  <span class="badge badge-warning">待评估</span>
+                </div>
+                <div class="pj-b-ai-signal-desc">液压压力连续低于下限，可能阻断 AS-404 工序，需要判断是补油还是阀件失效。</div>
+                <div class="pj-b-ai-signal-meta">证据源：压力趋势、维护记录、备用回路、工序排程</div>
+                <div class="pj-b-ai-signal-actions">
+                  <button class="pj-b-ai-focus-action" onclick="focusIssue('hyd01')"><i data-lucide="crosshair" style="width:11px;height:11px;"></i>设为焦点</button>
+                  <button class="pj-b-ai-ask-btn" id="btn-hyd01" onclick="askAI(this, 'hyd01', 'HYD-01 液压压力低于下限（当前 18.2 MPa，正常范围 20–25 MPa），持续 22 分钟，影响 AS-404 发动机短舱集成工序，如何处置？')"><i data-lucide="bot" style="width:11px;height:11px;"></i>问AI</button>
+                </div>
+              </div>
+              <div class="pj-b-ai-signal-card" data-issue-id="as403">
+                <div class="pj-b-ai-signal-top">
+                  <div>
+                    <div class="pj-b-ai-signal-name">AS-403 滞后</div>
+                    <div class="pj-b-ai-signal-type">排产 / 交付兑现</div>
+                  </div>
+                  <span class="badge badge-warning">交付风险</span>
+                </div>
+                <div class="pj-b-ai-signal-desc">主起落架舱安装工序滞后 3 天，需要把设备、物料与班次资源重新协调。</div>
+                <div class="pj-b-ai-signal-meta">证据源：主计划、工序负荷、设备状态、物料到货</div>
+                <div class="pj-b-ai-signal-actions">
+                  <button class="pj-b-ai-focus-action" onclick="focusIssue('as403')"><i data-lucide="crosshair" style="width:11px;height:11px;"></i>设为焦点</button>
+                  <button class="pj-b-ai-ask-btn" id="btn-as403" onclick="askAI(this, 'as403', 'AS-403 主起落架舱安装工序进度滞后 3 天，当前完成 78%，计划节点已过，如何优化排产以追回进度？')"><i data-lucide="bot" style="width:11px;height:11px;"></i>问AI</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="content-card">
+            <div class="pj-b-ai-section-head">
+              <div>
+                <div class="pj-b-ai-section-title">
+                  <i data-lucide="database-zap" style="width:14px;height:14px;"></i>
+                  建议优先证据源
+                </div>
+                <div class="pj-b-ai-section-desc">把不同来源证据送入左侧会话，帮助 AI 完成根因判断、风险验证与动作编排。</div>
+              </div>
+            </div>
+
+            <div class="pj-b-ai-source-grid">
+              <div class="pj-b-ai-source-card">
+                <div class="pj-b-ai-source-head">
+                  <span class="pj-b-ai-source-title">设备档案</span>
+                  <span class="badge badge-error">根因</span>
+                </div>
+                <div class="pj-b-ai-source-desc">优先核对 CNC-03 维修记录、振动频谱与相似历史案例。</div>
+                <div class="pj-b-ai-source-actions">
+                  <button class="pj-b-ai-link-btn" onclick="injectEvidence('cnc03', '请先读取 CNC-03 设备档案与历史维修记录，并判断主轴轴承磨损的概率。')">
+                    <i data-lucide="bot" style="width:12px;height:12px;"></i>加入会话
+                  </button>
+                </div>
+              </div>
+
+              <div class="pj-b-ai-source-card">
+                <div class="pj-b-ai-source-head">
+                  <span class="pj-b-ai-source-title">历史案例</span>
+                  <span class="badge badge-warning">对标</span>
+                </div>
+                <div class="pj-b-ai-source-desc">对比过往振动超标与液压异常案例，判断当前问题是否可沿用既有处置路径。</div>
+                <div class="pj-b-ai-source-actions">
+                  <button class="pj-b-ai-link-btn" onclick="injectEvidence('cnc03', '请从历史案例中找出与 CNC-03 最接近的 3 条记录，并提炼可复用动作。')">
+                    <i data-lucide="bot" style="width:12px;height:12px;"></i>加入会话
+                  </button>
+                </div>
+              </div>
+
+              <div class="pj-b-ai-source-card">
+                <div class="pj-b-ai-source-head">
+                  <span class="pj-b-ai-source-title">排产系统</span>
+                  <span class="badge badge-info">兑现</span>
+                </div>
+                <div class="pj-b-ai-source-desc">联动 AS-403 当前负荷、替代设备与班次资源，验证是否需要临时转移产能。</div>
+                <div class="pj-b-ai-source-actions">
+                  <button class="pj-b-ai-link-btn" onclick="injectEvidence('as403', '请结合排产系统判断，若 CNC-03 无法立即恢复，AS-403 应如何进行临时产能转移。')">
+                    <i data-lucide="bot" style="width:12px;height:12px;"></i>加入会话
+                  </button>
+                </div>
+              </div>
+            </div>
+        
+
+          </div>
+        </section>
+
+        <div class="pj-b-ai-monitor-charts">
+          <div class="b-chart-card">
+            <div class="b-chart-header">
+              <span class="b-chart-title">近 7 日问题趋势</span>
+              <button class="pj-b-ai-chart-action" onclick="fillPrompt('请结合近 7 日问题趋势，说明当前哪些异常值得优先送入会话分析。')">归纳趋势</button>
+            </div>
+            <div class="b-chart-body">
+              <div id="chartTrend" style="height:140px;"></div>
+            </div>
+          </div>
+          <div class="b-chart-card">
+            <div class="b-chart-header">
+              <span class="b-chart-title">问题类型分布</span>
+              <button class="pj-b-ai-chart-action" onclick="fillPrompt('请结合问题类型分布，判断当前最需要优先分析的是设备、工序还是供应问题。')">送入 AI</button>
+            </div>
+            <div class="b-chart-body">
+              <div id="chartDist" style="height:140px;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div class="card-header">
+            <span class="card-title">
+              <i data-lucide="alert-octagon" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--error-base,#ef4444);"></i>
+              等待 AI 串联的紧急问题
+            </span>
+            <span class="badge badge-error">3 条未处置</span>
+          </div>
+          <div class="pj-b-ai-card-body">
+            <div class="data-table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>问题描述</th>
+                    <th>设备</th>
+                    <th>工序</th>
+                    <th>持续时间</th>
+                    <th>超限程度</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="pj-b-ai-issue-row--critical">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">主轴振动超标（8.2mm/s）</div>
+                      <div class="pj-b-ai-issue-desc-sub">阈值 6.0mm/s，超出 37%</div>
+                    </td>
+                    <td><span class="badge badge-error">CNC-03</span></td>
+                    <td>AS-403</td>
+                    <td><span class="pj-b-ai-duration-tag pj-b-ai-duration-tag--long">72 min</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--error" style="width:65%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">137%</span>
+                      </div>
+                    </td>
+                    <td><span class="pj-b-ai-resolved-mark" id="status-cnc03"><i data-lucide="check-circle" style="width:12px;height:12px;"></i>已问AI</span></td>
+                  </tr>
+                  <tr class="pj-b-ai-issue-row--critical">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">液压压力低于下限（18.2 MPa）</div>
+                      <div class="pj-b-ai-issue-desc-sub">正常范围 20–25 MPa</div>
+                    </td>
+                    <td><span class="badge badge-error">HYD-01</span></td>
+                    <td>AS-404</td>
+                    <td><span class="pj-b-ai-duration-tag pj-b-ai-duration-tag--long">22 min</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--error" style="width:36%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">91%</span>
+                      </div>
+                    </td>
+                    <td>
+                      <button class="pj-b-ai-ask-btn" id="btn-hyd01-table" onclick="askAI(this, 'hyd01', 'HYD-01 液压压力低于下限（当前 18.2 MPa，正常范围 20–25 MPa），持续 22 分钟，影响 AS-404 发动机短舱集成工序，如何处置？')">
+                        <i data-lucide="bot" style="width:11px;height:11px;"></i>问AI
+                      </button>
+                    </td>
+                  </tr>
+                  <tr class="pj-b-ai-issue-row--critical">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">AGV-07 导航偏差超限</div>
+                      <div class="pj-b-ai-issue-desc-sub">路径偏差 ±12cm，已触发安全停车</div>
+                    </td>
+                    <td><span class="badge badge-error">AGV-07</span></td>
+                    <td>物料配送</td>
+                    <td><span class="pj-b-ai-duration-tag pj-b-ai-duration-tag--long">48 min</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--error" style="width:80%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">240%</span>
+                      </div>
+                    </td>
+                    <td>
+                      <button class="pj-b-ai-ask-btn" id="btn-agv07" onclick="askAI(this, 'agv07', 'AGV-07 导航偏差超限（±12cm），已触发安全停车，物料配送中断，影响 4 条装配线，请提供快速恢复方案。')">
+                        <i data-lucide="bot" style="width:11px;height:11px;"></i>问AI
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="content-card">
+          <div class="card-header">
+            <span class="card-title">
+              <i data-lucide="alert-triangle" style="width:14px;height:14px;vertical-align:middle;margin-right:4px;color:var(--warning-base,#f59e0b);"></i>
+              可继续补给 AI 的观察项
+            </span>
+            <span class="badge badge-warning">7 条监控中</span>
+          </div>
+          <div class="pj-b-ai-card-body">
+            <div class="data-table-container">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>问题描述</th>
+                    <th>来源</th>
+                    <th>持续时间</th>
+                    <th>偏差进度</th>
+                    <th>状态</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr class="pj-b-ai-issue-row--warning">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">AS-403 工序进度滞后 3 天</div>
+                      <div class="pj-b-ai-issue-desc-sub">计划节点：2026-03-23，当前完成 78%</div>
+                    </td>
+                    <td>排产系统</td>
+                    <td><span class="pj-b-ai-duration-tag pj-b-ai-duration-tag--long">3d</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--warning" style="width:55%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">78%</span>
+                      </div>
+                    </td>
+                    <td><span class="status-dot" style="margin-right:4px;"></span>观察中</td>
+                    <td>
+                      <button class="pj-b-ai-ask-btn" id="btn-as403-table" onclick="askAI(this, 'as403', 'AS-403 主起落架舱安装工序进度滞后 3 天，当前完成 78%，计划节点已过，如何优化排产以追回进度？')">
+                        <i data-lucide="bot" style="width:11px;height:11px;"></i>问AI
+                      </button>
+                    </td>
+                  </tr>
+                  <tr class="pj-b-ai-issue-row--warning">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">FPY 一次合格率偏低</div>
+                      <div class="pj-b-ai-issue-desc-sub">当前 96.8%，目标 ≥97%，连续 3 日低于目标</div>
+                    </td>
+                    <td>质量系统</td>
+                    <td><span class="pj-b-ai-duration-tag">3d</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--warning" style="width:40%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">−0.2%</span>
+                      </div>
+                    </td>
+                    <td><span class="status-dot" style="margin-right:4px;"></span>观察中</td>
+                    <td>
+                      <button class="pj-b-ai-ask-btn" id="btn-fpy" onclick="askAI(this, 'fpy', 'FPY 一次合格率连续 3 天低于目标（当前 96.8%，目标 ≥97%），请分析可能原因并给出提升方案。')">
+                        <i data-lucide="bot" style="width:11px;height:11px;"></i>问AI
+                      </button>
+                    </td>
+                  </tr>
+                  <tr class="pj-b-ai-issue-row--warning">
+                    <td>
+                      <div class="pj-b-ai-issue-desc">SKF-6209 轴承备件库存不足</div>
+                      <div class="pj-b-ai-issue-desc-sub">当前库存 0 件，预计需求 2 件（CNC-03 维修）</div>
+                    </td>
+                    <td>物料系统</td>
+                    <td><span class="pj-b-ai-duration-tag">1d</span></td>
+                    <td>
+                      <div class="pj-b-ai-overrun-bar">
+                        <div class="pj-b-ai-overrun-track">
+                          <div class="pj-b-ai-overrun-fill pj-b-ai-overrun-fill--warning" style="width:100%;"></div>
+                        </div>
+                        <span class="pj-b-ai-overrun-pct">缺货</span>
+                      </div>
+                    </td>
+                    <td><span class="status-dot" style="margin-right:4px;"></span>待采购</td>
+                    <td>
+                      <button class="pj-b-ai-ask-btn" id="btn-skf" onclick="askAI(this, 'skf', 'SKF-6209 轴承备件库存为 0，CNC-03 维修需要 2 件，请提供紧急采购建议和替代方案。')">
+                        <i data-lucide="bot" style="width:11px;height:11px;"></i>问AI
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+</div>
+
+<script src="../../scripts/echarts.min.js"></script>
+<script src="../../scripts/echarts-theme-lingjing.js"></script>
+<script>
+/* =======================================================================
+   [DEMO NOTICE] 本脚本仅用于模拟“AI 对话优先”的首页交互：
+   - 左侧为 assistant_workspace 主链；右侧为证据对象、证据源与问题入口
+   - 点击右侧对象可切换焦点、注入输入框或触发追问
+   - 生成新页面时，应参考结构承接关系，而不是照抄示例文案或行业实体
+   ======================================================================= */
+
+var trendChart = null;
+var distChart = null;
+
+function syncThemeIcons(theme) {
+  var moon = document.getElementById('iconThemeMoon');
+  var sun = document.getElementById('iconThemeSun');
+  if (moon) moon.style.display = theme === 'dark' ? 'none' : '';
+  if (sun) sun.style.display = theme === 'dark' ? '' : 'none';
+}
+
+function toggleTheme() {
+  var html = document.documentElement;
+  var nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  html.setAttribute('data-theme', nextTheme);
+  localStorage.setItem('theme', nextTheme);
+  syncThemeIcons(nextTheme);
+  initCharts();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}
+
+
+var ISSUE_CONTEXTS = {
+  cnc03: {
+    title: 'CNC-03 主轴振动超标，影响 AS-403 工序追回',
+    meta: '设备异常 / 产能影响 / 需要维修与排产协同',
+    next: '下一步：先确认根因，再判断是否需要临时转移产能与备件加急。',
+    evidenceTitle: 'CNC-03 / AS-403 协同异常',
+    evidenceMeta: '设备状态异常 + 工序交付风险 + 备件缺口',
+    evidenceReason: '当前优先分析原因：它同时影响设备健康、排产兑现与供应协同，是最典型的“需要 AI 串联多证据源”的对象。',
+    evidenceSources: '设备档案 / 历史案例 / 排产系统',
+    evidenceAction: '先确认根因，再判断是否需要临时转移产能',
+    question: 'CNC-03 主轴振动超标（当前 8.2mm/s，阈值 6.0mm/s），已影响 AS-403 工序进度，如何处理？'
+  },
+  hyd01: {
+    title: 'HYD-01 压力异常可能阻断 AS-404 集成工序',
+    meta: '液压系统 / 工序连续性 / 需要确认是否启用备用回路',
+    next: '下一步：判断是补油可恢复还是阀件失效，并评估 AS-404 是否需要短暂停机。',
+    evidenceTitle: 'HYD-01 / AS-404 压力异常',
+    evidenceMeta: '设备状态异常 + 工序交付风险 + 备用回路待确认',
+    evidenceReason: '该对象兼具设备健康判断与工序连续性判断两条线，需要 AI 把维修、工艺与生产调度串在一起。',
+    evidenceSources: '压力趋势 / 维护记录 / 备用回路',
+    evidenceAction: '先判断补油与减压阀两类根因，再决定工序是否短暂停止',
+    question: 'HYD-01 液压压力低于下限（当前 18.2 MPa，正常范围 20–25 MPa），持续 22 分钟，影响 AS-404 发动机短舱集成工序，如何处置？'
+  },
+  as403: {
+    title: 'AS-403 工序滞后 3 天，需要重排资源与产能',
+    meta: '排产兑现 / 设备协同 / 物料补位',
+    next: '下一步：先识别关键路径与阻塞节点，再决定调机、加班或物料加急策略。',
+    evidenceTitle: 'AS-403 交付风险焦点',
+    evidenceMeta: '工序交付风险 + 设备停机影响 + 物料延迟约束',
+    evidenceReason: '该对象更接近 AI 协同分析台首页的典型任务：不是单点查看，而是围绕交付目标做多证据源统筹。',
+    evidenceSources: '主计划 / 工序负荷 / 物料到货',
+    evidenceAction: '先确认关键路径，再给出追回计划与资源重排建议',
+    question: 'AS-403 主起落架舱安装工序进度滞后 3 天，当前完成 78%，计划节点已过，如何优化排产以追回进度？'
+  },
+  agv07: {
+    title: 'AGV-07 导航故障导致多线物料配送中断',
+    meta: '物流中断 / 安全停车 / 需要恢复与替代路径判断',
+    next: '下一步：先确认磁条与传感器问题，再安排临时人工配送兜底。',
+    evidenceTitle: 'AGV-07 导航偏差超限',
+    evidenceMeta: '设备状态异常 + 配送链中断 + 临时替代需求',
+    evidenceReason: '这类对象说明右侧证据区并不限于设备 KPI，而是可作为 AI 首页里的故障对象池与快速下钻入口。',
+    evidenceSources: '轨迹日志 / 导航磁条 / 配送计划',
+    evidenceAction: '先恢复运输，再决定是否需要替代路径',
+    question: 'AGV-07 导航偏差超限（±12cm），已触发安全停车，物料配送中断，影响 4 条装配线，请提供快速恢复方案。'
+  },
+  fpy: {
+    title: 'FPY 连续 3 天偏低，质量波动需要归因',
+    meta: '质量偏差 / 工位训练 / 来料核验',
+    next: '下一步：先确认不合格来源聚集工位，再判断是人员、工艺还是来料问题。',
+    evidenceTitle: 'FPY 一次合格率异常',
+    evidenceMeta: '质量系统偏差 + 连续性波动 + 工位聚集风险',
+    evidenceReason: '它说明 AI 首页右侧证据区也可以承接质量异常，并通过对象入口把问题送入左侧工作舱。',
+    evidenceSources: '质量检验记录 / 工位产出 / 来料批次',
+    evidenceAction: '先定位主要工位，再决定复训与加严检策略',
+    question: 'FPY 一次合格率连续 3 天低于目标（当前 96.8%，目标 ≥97%），请分析可能原因并给出提升方案。'
+  },
+  skf: {
+    title: 'SKF-6209 备件缺货影响设备维修闭环',
+    meta: '供应风险 / 维修依赖 / 需要替代采购策略',
+    next: '下一步：确认最快供货路径，并评估兼容替代型号与安全库存策略。',
+    evidenceTitle: 'SKF-6209 备件短缺',
+    evidenceMeta: '备件缺口 + 维修依赖 + 安全库存缺口',
+    evidenceReason: '它补充了证据区不只看状态，还要给 AI 提供供应与履约层证据的承接能力。',
+    evidenceSources: '供应商库 / 替代型号 / 库存阈值',
+    evidenceAction: '先锁定到货方案，再决定替代与补库策略',
+    question: 'SKF-6209 轴承备件库存为 0，CNC-03 维修需要 2 件，请提供紧急采购建议和替代方案。'
+  }
+};
+
+var AI_REPLIES = {
+  hyd01: {
+    tools: [
+      '查询设备档案 · HYD-01 液压系统 — 已完成',
+      '检索历史压力异常案例 · 找到 8 条相似记录'
+    ],
+    reply: 'HYD-01 液压压力持续偏低，结合历史数据，最可能原因为 <strong>液压油位不足</strong> 或 <strong>减压阀磨损</strong>（置信度 82%）。建议处置步骤：',
+    steps: [
+      '立即检查液压油箱油位，若低于下限，补充 HM46 液压油至正常位。',
+      '检查减压阀设定压力是否漂移，若偏差 > 5%，需重新调定至 22 MPa。',
+      'AS-404 工序暂缓，待压力恢复正常并连续稳定 5 min 后再恢复。',
+      '若补油后仍未恢复，启用备用液压回路并同步申请减压阀维修工单。'
+    ]
+  },
+  agv07: {
+    tools: [
+      '获取 AGV-07 最近轨迹日志 — 已完成',
+      '检查地面导航磁条状态 · 识别到 3 段异常区域'
+    ],
+    reply: 'AGV-07 停车区域的地面磁条在 S7-S9 段存在 <strong>磁条脱落/遮挡</strong>，导致导航传感器丢失信号并触发保护。建议：',
+    steps: [
+      '人工清理 S7-S9 段磁条上方异物，检查磁条是否有翘起。',
+      '若磁条脱落，优先粘贴备用磁条，预计修复时长约 15 分钟。',
+      '恢复后将 AGV-07 牵引至充电站，执行传感器重新校准程序。',
+      '临时由人工配送替代 AGV-07 承担 4 条产线物料配送，预计影响 2 小时。'
+    ]
+  },
+  as403: {
+    tools: [
+      '拉取 AS-403 工序详细排产数据 — 已完成',
+      '分析关键路径影响 · 识别 2 个瓶颈节点'
+    ],
+    reply: 'AS-403 滞后主要由 <strong>CNC-03 设备停机</strong> 与 <strong>液压舱物料延迟到货</strong> 叠加所致。建议追回方案：',
+    steps: [
+      '调配 CNC-05 承接 AS-403 剩余 22% 的加工任务，预计可追回 2 天。',
+      '与供应商确认液压舱物料加急到货，建议加收空运费以压缩等待时间。',
+      '启动周末加班计划，配合 4 名操作工进一步追回 0.5 天。',
+      '综合以上动作，预计可在 2026-03-30 前追平计划节点。'
+    ]
+  },
+  fpy: {
+    tools: [
+      '提取近 3 日质量检验数据 · 1,240 条记录 — 已完成',
+      '识别主要不合格来源 — 完成'
+    ],
+    reply: '近 3 日不合格品集中在 <strong>进气道密封件安装</strong> 工位，占总量 61%，主因为 <strong>操作手法偏差</strong>。建议：',
+    steps: [
+      '对相关工位操作工进行密封件安装规程复训，并在上岗前完成考核。',
+      '对问题工位增加首检与互检频率，本周临时调整为每批次 100% 检验。',
+      '检查密封件批次来料质量证明，排查原材料差异。',
+      '若 3 天内 FPY 未回升至 97%，启动工艺评审会议。'
+    ]
+  },
+  skf: {
+    tools: [
+      '查询 SKF-6209 国内供应商 — 已完成',
+      '检查可替代型号兼容性 — 完成'
+    ],
+    reply: '已识别到可满足当前维修窗口的现货供应商，同时存在兼容替代件方案。建议：',
+    steps: [
+      '优先联系沈阳宏业机械采购 2 件现货，确保次日达。',
+      '并行评估 FAG-6209 作为兼容备份型号，避免单供应商风险。',
+      '备件到货前，CNC-03 以降速 70% 运行，控制振动不继续放大。',
+      '本次事件后将 SKF-6209 的安全库存调整为 2 件。'
+    ]
+  },
+  cnc03: {
+    tools: [
+      '查询设备档案 · CNC-03 — 已完成',
+      '检索历史振动超标案例 · 找到 12 条相似记录'
+    ],
+    reply: '根据 CNC-03 设备档案及历史数据，振动超标原因大概率为 <strong>主轴轴承磨损</strong>（置信度 87%）。建议按以下步骤处置：',
+    steps: [
+      '立即降速运行，减少振动冲击，避免次生损伤。',
+      '安排维修人员做频谱分析，确认是否为轴承内圈缺陷频率。',
+      '确认后申请 SKF-6209 备件，计划在周末窗口期更换。',
+      '同步由 CNC-05 承接 AS-403 剩余加工任务，降低交付风险。'
+    ]
+  }
+};
+
+var isSending = false;
+
+function fillPrompt(text) {
+  var input = document.getElementById('chatInput');
+  input.value = text;
+  input.focus();
+}
+
+function injectEvidence(issueId, prompt) {
+  if (issueId) focusIssue(issueId);
+  if (prompt) fillPrompt(prompt);
+}
+
+function focusIssue(issueId) {
+  var context = ISSUE_CONTEXTS[issueId];
+  if (!context) return;
+
+  document.getElementById('focusIssueTitle').textContent = context.title;
+  document.getElementById('focusIssueMeta').textContent = context.meta;
+  document.getElementById('focusIssueNext').textContent = String(context.next || '').replace(/^下一步[:：]\s*/, '');
+
+  document.getElementById('focusEvidenceTitle').textContent = context.evidenceTitle;
+
+  document.querySelectorAll('[data-issue-id]').forEach(function(node) {
+
+    node.classList.toggle('is-active', node.getAttribute('data-issue-id') === issueId);
+  });
+}
+
+
+function askAI(btn, issueId, question) {
+  focusIssue(issueId);
+  if (btn && btn.classList.contains('sent')) return;
+
+  var input = document.getElementById('chatInput');
+  input.value = question;
+  input.focus();
+
+  setTimeout(function() { sendMessage(issueId); }, 200);
+
+  if (btn) {
+    btn.classList.add('sent');
+    btn.innerHTML = '<i data-lucide="check" style="width:11px;height:11px;"></i>已发送';
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+}
+
+function sendMessage(issueId) {
+  if (isSending) return;
+  var input = document.getElementById('chatInput');
+  var msgs = document.getElementById('chatMessages');
+  var text = input.value.trim();
+  if (!text) return;
+
+  isSending = true;
+  input.value = '';
+  document.getElementById('sendBtn').disabled = true;
+
+  appendMessage('user', text);
+  var thinking = appendThinking();
+  var reply = issueId ? AI_REPLIES[issueId] : null;
+  var delay = reply ? 1100 : 800;
+
+  setTimeout(function() {
+    thinking.remove();
+    if (reply) {
+      reply.tools.forEach(function(t) {
+        appendToolCall(t);
+      });
+      setTimeout(function() {
+        appendAIReply(reply.reply, reply.steps);
+        finish();
+      }, 520);
+    } else {
+      appendMessage('ai', '收到，我会先基于右侧证据对象梳理问题主线，并给出下一步建议。');
+      finish();
+    }
+  }, delay);
+
+  function finish() {
+    isSending = false;
+    document.getElementById('sendBtn').disabled = false;
+    msgs.scrollTop = msgs.scrollHeight;
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
+}
+
+function appendMessage(role, html) {
+  var msgs = document.getElementById('chatMessages');
+  var div = document.createElement('div');
+  var isUser = role === 'user';
+  var bubbleCls = isUser ? 'message-bubble message-bubble-user' : 'message-bubble message-bubble-ai';
+  var avatarCls = isUser ? 'message-avatar message-avatar-user' : 'message-avatar message-avatar-ai';
+  var iconName = isUser ? 'user' : 'cpu';
+  div.className = bubbleCls;
+  div.innerHTML =
+    '<div class="' + avatarCls + '">' +
+      '<i data-lucide="' + iconName + '" style="width:16px;height:16px;"></i>' +
+    '</div>' +
+    '<div class="message-content">' +
+      '<div class="message-text">' + html + '</div>' +
+    '</div>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+function appendAIReply(introHtml, steps) {
+  var msgs = document.getElementById('chatMessages');
+  var stepsHtml = steps.map(function(step, index) {
+    return '<div class="pj-b-ai-solution-step">' +
+      '<span class="pj-b-ai-step-num">' + (index + 1) + '</span>' +
+      '<span>' + step + '</span>' +
+    '</div>';
+  }).join('');
+
+  var div = document.createElement('div');
+  div.className = 'message-bubble message-bubble-ai';
+  div.innerHTML =
+    '<div class="message-avatar message-avatar-ai">' +
+      '<i data-lucide="cpu" style="width:16px;height:16px;"></i>' +
+    '</div>' +
+    '<div class="message-content">' +
+      '<div class="message-text">' + introHtml + '<div class="pj-b-ai-solution-steps">' + stepsHtml + '</div></div>' +
+    '</div>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function appendThinking() {
+  var msgs = document.getElementById('chatMessages');
+  var div = document.createElement('div');
+  div.className = 'agent-thinking';
+  div.innerHTML =
+    '<div class="message-avatar message-avatar-ai" style="width:28px;height:28px;flex-shrink:0;">' +
+      '<i data-lucide="cpu" style="width:12px;height:12px;"></i>' +
+    '</div>' +
+    '<div class="thinking-dots">' +
+      '<div class="thinking-dot"></div>' +
+      '<div class="thinking-dot"></div>' +
+      '<div class="thinking-dot"></div>' +
+    '</div>' +
+    '<span>正在组织证据与行动链…</span>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+function appendToolCall(text) {
+  var msgs = document.getElementById('chatMessages');
+  var div = document.createElement('div');
+  div.className = 'tool-call-card';
+  div.innerHTML =
+    '<span class="tool-call-status tool-call-status-success"></span>' +
+    '<i data-lucide="search" style="width:12px;height:12px;opacity:0.6;"></i>' +
+    '<span>' + text + '</span>';
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+  return div;
+}
+
+function initCharts() {
+  if (typeof echarts === 'undefined' || typeof LingJingChart === 'undefined') return;
+
+  var trendEl = document.getElementById('chartTrend');
+  var distEl = document.getElementById('chartDist');
+  if (!trendEl || !distEl) return;
+
+  if (trendChart && typeof trendChart.dispose === 'function') trendChart.dispose();
+  if (distChart && typeof distChart.dispose === 'function') distChart.dispose();
+
+  var style = getComputedStyle(document.documentElement);
+  var clrErr = (style.getPropertyValue('--error-base') || '#ef4444').trim();
+  var clrWarn = (style.getPropertyValue('--warning-base') || '#f59e0b').trim();
+  var clrText = (style.getPropertyValue('--theme-text-secondary') || '#64748b').trim();
+  var clrTextPrimary = (style.getPropertyValue('--theme-text-primary') || '#0f172a').trim();
+  var clrBorder = (style.getPropertyValue('--theme-border-light') || 'rgba(15,23,42,0.08)').trim();
+  var clrTooltipBg = (style.getPropertyValue('--theme-bg-secondary') || '#ffffff').trim();
+
+  var days = ['03-20','03-21','03-22','03-23','03-24','03-25','03-26'];
+
+  trendChart = LingJingChart.init(trendEl, 'lingjing-b-system');
+  trendChart.setOption({
+    backgroundColor: 'transparent',
+    grid: { top: 12, right: 12, bottom: 24, left: 28 },
+    tooltip: { trigger: 'axis', backgroundColor: clrTooltipBg, borderColor: clrBorder, textStyle: { color: clrTextPrimary, fontSize: 11 } },
+    legend: { bottom: 0, textStyle: { color: clrText, fontSize: 10 }, itemWidth: 8, itemHeight: 8 },
+    xAxis: { data: days, axisLine: { lineStyle: { color: clrBorder } }, axisTick: { show: false }, axisLabel: { color: clrText, fontSize: 10 } },
+    yAxis: { splitLine: { lineStyle: { color: clrBorder, type: 'dashed' } }, axisLabel: { color: clrText, fontSize: 10 } },
+    series: [
+      { name: '紧急', type: 'bar', stack: 't', barWidth: '55%', itemStyle: { color: clrErr, borderRadius: [0, 0, 0, 0] }, data: [1, 2, 1, 3, 2, 3, 3] },
+      { name: '警告', type: 'bar', stack: 't', barWidth: '55%', itemStyle: { color: clrWarn, borderRadius: [3, 3, 0, 0] }, data: [4, 5, 6, 4, 6, 5, 7] }
+    ]
+  });
+
+  distChart = LingJingChart.init(distEl, 'lingjing-b-system');
+  distChart.setOption({
+    backgroundColor: 'transparent',
+    tooltip: { trigger: 'item', backgroundColor: clrTooltipBg, borderColor: clrBorder, textStyle: { color: clrTextPrimary, fontSize: 11 }, formatter: '{b}: {c} ({d}%)' },
+    legend: { orient: 'vertical', right: 8, top: 'center', textStyle: { color: clrText, fontSize: 10 }, itemWidth: 8, itemHeight: 8 },
+    series: [{
+      type: 'pie', radius: ['42%', '68%'], center: ['35%', '50%'], label: { show: false },
+      data: [
+        { value: 3, name: '设备故障', itemStyle: { color: clrErr } },
+        { value: 5, name: '工序超时', itemStyle: { color: clrWarn } },
+        { value: 2, name: '质量偏差', itemStyle: { color: '#8b5cf6' } },
+        { value: 2, name: '物料缺货', itemStyle: { color: '#0ea5e9' } }
+      ]
+    }]
+  });
+}
+
+
+document.addEventListener('DOMContentLoaded', function() {
+  var savedTheme = localStorage.getItem('theme') || 'light';
+  document.documentElement.setAttribute('data-theme', savedTheme);
+  syncThemeIcons(savedTheme);
+
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+  initCharts();
+  focusIssue('cnc03');
+
+  document.getElementById('chatInput').addEventListener('keydown', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  document.querySelectorAll('.pj-b-ai-signal-card[data-issue-id]').forEach(function(card) {
+    card.addEventListener('click', function(e) {
+      if (e.target.closest('button')) return;
+      focusIssue(card.getAttribute('data-issue-id'));
+    });
+  });
+
+  window.addEventListener('resize', function() {
+    if (trendChart && typeof trendChart.resize === 'function') trendChart.resize();
+    if (distChart && typeof distChart.resize === 'function') distChart.resize();
+  });
+
+  function updateTime() {
+    var now = new Date();
+    var pad = function(x) { return String(x).padStart(2, '0'); };
+    var el = document.getElementById('refreshTime');
+    if (el) el.textContent = pad(now.getHours()) + ':' + pad(now.getMinutes()) + ':' + pad(now.getSeconds());
+  }
+  updateTime();
+  setInterval(updateTime, 1000);
+});
+
+</script>
+</body>
+</html>

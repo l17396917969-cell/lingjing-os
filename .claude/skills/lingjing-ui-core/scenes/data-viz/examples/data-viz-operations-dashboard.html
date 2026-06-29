@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>可视化大屏模板 C · 运营分析（含3D环图）</title>
+  <!--
+    ★ data_viz_screen 场景参考页
+    场景: data_viz_screen | 布局: 三栏 左3/中2/右3 | 8 张卡片
+    类型: gauge / line / 横向柱状榜 / 文本列表 / 分组柱(计划vs实际)
+          / 3D环图 / odometer+趋势 / 数据表格
+  -->
+  <link rel="stylesheet" href="../../../components/dist/lingjing-core-data-viz.css">
+  <style>
+    /* 数据表格 */
+    .mini-table { width:100%; border-collapse:collapse; font-size:12px; }
+    .mini-table th { color:#94A3B8; font-weight:500; text-align:left; padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.08); background:rgba(0,229,255,0.06); }
+    .mini-table td { color:#c8d8f0; padding:7px 8px; border-bottom:1px solid rgba(255,255,255,0.03); }
+    .mini-table .tag { display:inline-block; padding:2px 6px; border-radius:3px; font-size:10px; }
+    .mini-table .tag--flying { background:rgba(0,229,255,0.12); color:#00E5FF; }
+    .mini-table .tag--standby { background:rgba(255,176,32,0.10); color:#FFB020; }
+    .mini-table .tag--maintain { background:rgba(148,163,184,0.10); color:#94A3B8; }
+  </style>
+</head>
+<body data-theme="dark">
+<div class="dv-screen-root">
+
+  <header class="dv-topbar">
+    <div class="dv-topbar__bg"></div>
+    <h1 class="dv-topbar__title">可视化大屏模板 C — 运营分析</h1>
+    <div class="dv-topbar__time" id="dvTime">2026/06/25 15:00:00</div>
+  </header>
+
+  <div class="dv-panels">
+
+    <!-- ═══════════════ 左栏 ══════════════ -->
+    <aside class="dv-panel dv-panel--left">
+
+      <!-- 卡 1: gauge — 颜色修正：高值=绿色，低值=红色 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">任务完成率</span></div>
+        <div class="dv-card-body"><div class="dv-chart-container" id="g1"></div></div>
+      </section>
+
+      <!-- 卡 2: line -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">近 7 日架次趋势</span></div>
+        <div class="dv-card-body"><div class="dv-chart-container" id="g2"></div></div>
+      </section>
+
+      <!-- 卡 3: echarts 横向柱状排名 — 带序号 + 渐变色 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">班组工作量排名</span></div>
+        <div class="dv-card-body"><div class="dv-chart-container" id="g5"></div></div>
+      </section>
+
+    </aside>
+
+    <!-- ═══════════════ 中栏 ══════════════ -->
+    <main class="dv-panel dv-panel--center">
+
+      <!-- 卡 4: 异常事件列表 — 圆角卡片式，严重度光晕 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">异常事件追踪</span></div>
+        <div class="dv-card-body">
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(255,77,79,0.14);border-radius:6px;box-shadow:0 0 12px rgba(255,77,79,0.08);">
+              <span style="background:#FF4D4F;color:#fff;font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;min-width:28px;text-align:center;">P0</span>
+              <span style="color:#f0f4f8;flex:1;font-size:12px;">B-8827 左发滑油压力异常</span>
+              <span style="color:#94A3B8;font-size:10px;">14:32</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(255,176,32,0.10);border-radius:6px;">
+              <span style="background:#FFB020;color:#1a0e00;font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;min-width:28px;text-align:center;">P1</span>
+              <span style="color:#e0e8f0;flex:1;font-size:12px;">C919-106 起落架液压波动</span>
+              <span style="color:#94A3B8;font-size:10px;">13:15</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(255,176,32,0.10);border-radius:6px;">
+              <span style="background:#FFB020;color:#1a0e00;font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;min-width:28px;text-align:center;">P1</span>
+              <span style="color:#e0e8f0;flex:1;font-size:12px;">ARJ21-705 航电系统间歇告警</span>
+              <span style="color:#94A3B8;font-size:10px;">11:48</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:rgba(0,229,255,0.08);border-radius:6px;">
+              <span style="background:#00E5FF;color:#001a1f;font-size:10px;font-weight:700;padding:3px 8px;border-radius:4px;min-width:28px;text-align:center;">P2</span>
+              <span style="color:#c8d8f0;flex:1;font-size:12px;">MA700 气象雷达校准偏差</span>
+              <span style="color:#94A3B8;font-size:10px;">09:20</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 卡 5: 雷达图 — 多维度综合评估，大屏常见 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">试飞综合能力评估</span></div>
+        <div class="dv-card-body"><div class="dv-chart-container" id="g3"></div></div>
+      </section>
+
+    </main>
+
+    <!-- ═══════════════ 右栏 ══════════════ -->
+    <aside class="dv-panel dv-panel--right">
+
+      <!-- 卡 6: 3D 环图 -->
+      <section class="dv-card" style="display:flex;flex-direction:column;">
+        <div class="dv-card-title"><span class="dv-card-title__text">取消原因分布</span></div>
+        <div class="dv-card-body" style="flex:1;position:relative;min-height:0;">
+          <div id="chart3D" style="position:absolute;top:0;left:0;width:100%;height:100%;"></div>
+          <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none;z-index:2;">
+            <div style="font-size:26px;font-weight:700;color:#fff;line-height:1;" id="totalNum3D">113</div>
+            <div style="font-size:10px;color:#94A3B8;margin-top:1px;">取消架次</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 卡 7: odometer + 趋势 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">累计统计</span></div>
+        <div class="dv-card-body">
+          <div style="display:flex;gap:12px;margin-bottom:4px;">
+            <div style="flex:1;text-align:center;">
+              <span class="dv-odometer" id="odo1" data-target="5280" style="font-size:20px;">0</span>
+              <div style="font-size:10px;color:#94A3B8;margin-top:2px;">月累计架次</div>
+            </div>
+            <div style="flex:1;text-align:center;">
+              <span class="dv-odometer dv-odometer--success" id="odo2" data-target="486" style="font-size:20px;">0</span>
+              <div style="font-size:10px;color:#94A3B8;margin-top:2px;">安全天数</div>
+            </div>
+          </div>
+          <div class="dv-chart-container" id="g4" style="height:110px;"></div>
+        </div>
+      </section>
+
+      <!-- 卡 8: 数据表格 — 试飞员值班，大屏常见 -->
+      <section class="dv-card">
+        <div class="dv-card-title"><span class="dv-card-title__text">试飞员值班表</span></div>
+        <div class="dv-card-body">
+          <table class="mini-table">
+            <thead><tr><th>姓名</th><th>机型</th><th>状态</th><th>架次</th></tr></thead>
+            <tbody>
+              <tr><td>陈建国</td><td>C919</td><td><span class="tag tag--flying">在飞</span></td><td>312</td></tr>
+              <tr><td>王海东</td><td>ARJ21</td><td><span class="tag tag--standby">待命</span></td><td>287</td></tr>
+              <tr><td>李伟</td><td>C919</td><td><span class="tag tag--flying">在飞</span></td><td>264</td></tr>
+              <tr><td>张明辉</td><td>C929</td><td><span class="tag tag--maintain">休整</span></td><td>198</td></tr>
+              <tr><td>赵宇航</td><td>ARJ21</td><td><span class="tag tag--standby">待命</span></td><td>185</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+    </aside>
+
+  </div>
+
+</div>
+
+<script src="../../../scripts/echarts.min.js"></script>
+<script src="../../../scripts/echarts-theme-lingjing.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/echarts-gl@2.1.0/dist/echarts-gl.min.js"></script>
+<script>
+(function() {
+  "use strict";
+  var T = {};
+  function init(id) {
+    var el = document.getElementById(id); if (!el) return null;
+    var c = LingJingChart.init(el, 'data_viz');
+    if (!T._loaded) { T = LingJingChart.getTokens('data_viz'); T._loaded = true; }
+    return c;
+  }
+
+  try { var te = document.getElementById("dvTime"); if (te) { var n = new Date(); te.textContent = n.getFullYear()+"/"+String(n.getMonth()+1).padStart(2,"0")+"/"+String(n.getDate()).padStart(2,"0")+" "+String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")+":"+String(n.getSeconds()).padStart(2,"0"); } } catch(e) {}
+
+  /* ① gauge — 颜色方向修正：低值红→高值绿 */
+  try { var c = init('g1'); c && c.setOption({ series:[{ type:'gauge', radius:'84%', center:['50%','54%'], startAngle:210,endAngle:-30, min:0,max:100,
+    axisLine:{ lineStyle:{ width:20,
+      color:[[0.30,T.danger],[0.55,T.warning],[0.80,T.success],[1,T.primary]] }},
+    pointer:{ length:'60%', width:5, itemStyle:{ color:'auto' } },
+    axisTick:{ distance:-20, length:5, lineStyle:{ width:2, color:'#0a0e17' } },
+    splitLine:{ distance:-24, length:14, lineStyle:{ width:2, color:'#0a0e17' } },
+    axisLabel:{ distance:28, fontSize:9, color:T.textSecond },
+    anchor:{ show:true, size:12, itemStyle:{ borderWidth:2, borderColor:T.primary } },
+    title:{ offsetCenter:[0,'30%'], fontSize:10, color:T.textSecond },
+    detail:{ valueAnimation:true, fontSize:22, fontWeight:700, offsetCenter:[0,'58%'], formatter:'{value}%', color:'#fff' },
+    data:[{ value:87, name:'完成率' }] }]}); } catch(e) { console.error('g1:',e.message); }
+
+  /* ② line */
+  try { var c = init('g2'); c && c.setOption({ tooltip:{ trigger:'axis' },
+    grid:{ left:12,right:14,top:16,bottom:10,containLabel:true },
+    xAxis:{ type:'category', data:['周一','周二','周三','周四','周五','周六','周日'], axisLabel:{ color:T.textSecond, fontSize:10 } },
+    yAxis:{ type:'value', axisLabel:{ color:T.textSecond, fontSize:10 }, splitLine:{ lineStyle:{ color:T.splitLine } } },
+    series:[{ name:'架次', type:'line', smooth:true, symbol:'none', lineStyle:{ color:T.primary, width:2 },
+      areaStyle:{ color:{ type:'linear', x:0,y:0,x2:0,y2:1, colorStops:[{ offset:0, color:'rgba(0,229,255,0.22)' },{ offset:1, color:'rgba(0,132,255,0.02)' }]}},
+      data:[1420,1380,1560,1620,1480,1550,1642] }] }); } catch(e) { console.error('g2:',e.message); }
+
+  /* ③ 横向柱状排名 */
+  try { var c = init('g5'); c && c.setOption({ tooltip:{ trigger:'axis', axisPointer:{ type:'shadow' } },
+    grid:{ left:12,right:28,top:6,bottom:6,containLabel:true },
+    xAxis:{ type:'value', axisLabel:{ color:T.textSecond, fontSize:10 }, splitLine:{ lineStyle:{ color:T.splitLine } } },
+    yAxis:{ type:'category', inverse:true, data:['保障组','工程组','试飞三队','试飞二队','试飞一队'],
+      axisLabel:{ color:T.textSecond, fontSize:10, formatter:function(v,idx){ return 'No.'+(5-idx)+'  '+v; } } },
+    series:[{ type:'bar', barWidth:'55%',
+      itemStyle:{ borderRadius:[0,3,3,0],
+        color:{ type:'linear', x:0,y:0,x2:1,y2:0,
+          colorStops:[{ offset:0, color:'#0084FF' },{ offset:1, color:'#00E5FF' }]}},
+      data:[78,98,121,142,156],
+      label:{ show:true, position:'right', color:T.textSecond, fontSize:10, formatter:'{c} 架' } }] }); } catch(e) { console.error('g5:',e.message); }
+
+  /* ⑤ 雷达图 — 试飞综合评估 */
+  try { var c = init('g3'); c && c.setOption({ legend:{ bottom:2, textStyle:{ color:T.textSecond, fontSize:10 } },
+    radar:{ center:['50%','48%'], radius:'62%',
+      indicator:[
+        { name:'安全指数', max:100 }, { name:'完成效率', max:100 },
+        { name:'资源利用', max:100 }, { name:'异常响应', max:100 },
+        { name:'人员配备', max:100 }, { name:'设备完好', max:100 }
+      ],
+      axisName:{ color:T.textSecond, fontSize:10 },
+      splitArea:{ areaStyle:{ color:['rgba(0,229,255,0.02)','rgba(0,229,255,0.02)','rgba(0,229,255,0.02)','rgba(0,229,255,0.02)','rgba(0,229,255,0.02)'] } },
+      splitLine:{ lineStyle:{ color:'rgba(255,255,255,0.06)' } },
+      axisLine:{ lineStyle:{ color:'rgba(255,255,255,0.08)' } }
+    },
+    series:[
+      { type:'radar', name:'本月',
+        symbol:'circle', symbolSize:4,
+        lineStyle:{ color:T.primary, width:2 },
+        areaStyle:{ color:'rgba(0,229,255,0.12)' },
+        itemStyle:{ color:T.primary },
+        data:[{ value:[88,82,75,90,78,85], name:'本月' }]
+      },
+      { type:'radar', name:'上月',
+        symbol:'circle', symbolSize:4,
+        lineStyle:{ color:'rgba(148,163,184,0.45)', width:2, type:'dashed' },
+        areaStyle:{ color:'rgba(148,163,184,0.06)' },
+        itemStyle:{ color:'rgba(148,163,184,0.45)' },
+        data:[{ value:[82,78,72,85,80,82], name:'上月' }]
+      }
+    ] }); } catch(e) { console.error('g3:',e.message); }
+
+  /* ⑦ 小趋势 bar */
+  try { var c = init('g4'); c && c.setOption({ tooltip:{ trigger:'axis', formatter:function(p){ return p[0].name+'：'+p[0].value+' 架'; } },
+    grid:{ left:6,right:6,top:4,bottom:4,containLabel:true },
+    xAxis:{ type:'category', data:['1月','2月','3月','4月','5月','6月'], axisTick:{ show:false }, axisLabel:{ color:T.textSecond, fontSize:8, interval:1 } },
+    yAxis:{ type:'value', min:0, axisLabel:{ color:T.textSecond, fontSize:8 }, splitLine:{ lineStyle:{ color:T.splitLine } } },
+    series:[{ name:'架次', type:'bar', barWidth:'40%', itemStyle:{ borderRadius:[2,2,0,0], color:T.primary },
+      data:[780,820,910,880,960,1050] }] }); } catch(e) { console.error('g4:',e.message); }
+
+  /* odometer */
+  var Odom = {
+    _els:{}, init:function(id){this._els[id]=document.getElementById(id);return this._els[id];},
+    to:function(id,t,d){d=d||800;var el=this._els[id]||this.init(id);if(!el||+el.textContent.replace(/,/g,'')===t)return;el.classList.add('dv-odometer--rolling');var s=+el.textContent.replace(/,/g,'')||0,st=null,fm=function(n){return n.toLocaleString();},sp=function(ts){if(!st)st=ts;var p=Math.min((ts-st)/d,1),v=s+(t-s)*(1-Math.pow(1-p,3));el.textContent=fm(Math.round(v));if(p<1)requestAnimationFrame(sp);else el.classList.remove('dv-odometer--rolling');};requestAnimationFrame(sp);},
+    countUp:function(id){var el=this._els[id]||this.init(id),t=+el.getAttribute('data-target');if(t)this.to(id,t);}
+  };
+  setTimeout(function(){Odom.countUp('odo1');},300);
+  setTimeout(function(){Odom.countUp('odo2');},600);
+
+  /* ⑥ 3D 环图 */
+  function ow(sr,er,oR,mZ){var s=er-sr;return{u:{min:sr,max:er,step:s/64},v:{min:0,max:mZ,step:mZ/12},x:function(u){return oR*Math.cos(u);},y:function(u){return oR*Math.sin(u);},z:function(u,v){return v;}};}
+  function iw(sr,er,iR,mZ){var s=er-sr;return{u:{min:sr,max:er,step:s/64},v:{min:0,max:mZ,step:mZ/12},x:function(u){return iR*Math.cos(u);},y:function(u){return iR*Math.sin(u);},z:function(u,v){return v;}};}
+  function tf(sr,er,iR,oR,mZ){var a=er-sr,r=oR-iR;return{u:{min:sr,max:er,step:a/64},v:{min:iR,max:oR,step:r/12},x:function(u,v){return v*Math.cos(u);},y:function(u,v){return v*Math.sin(u);},z:function(){return mZ;}};}
+  function bf(sr,er,iR,oR){var a=er-sr,r=oR-iR;return{u:{min:sr,max:er,step:a/64},v:{min:iR,max:oR,step:r/12},x:function(u,v){return v*Math.cos(u);},y:function(u,v){return v*Math.sin(u);},z:function(){return 0;}};}
+  function sw(r,iR,oR,mZ){var rs=oR-iR;return{u:{min:0,max:mZ,step:mZ/12},v:{min:iR,max:oR,step:rs/12},x:function(u,v){return v*Math.cos(r);},y:function(u,v){return v*Math.sin(r);},z:function(u){return u;}};}
+
+  function getPie3D(data,idr,dh){idr=idr||0.55;dh=dh||16;var sv=data.reduce(function(s,it){return s+it.value;},0);var k=(1-idr)/(1+idr),oR=1+k,iR=1-k,SC=0.4,svl=0,series=[];for(var i=0;i<data.length;i++){var it=data[i],ev=svl+it.value,sr=(svl/sv)*Math.PI*2,er=(ev/sv)*Math.PI*2,mZ=(it.height||dh)*SC,sty=it.itemStyle||{};svl=ev;series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:ow(sr,er,oR,mZ)});series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:iw(sr,er,iR,mZ),tooltip:{show:false}});series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:tf(sr,er,iR,oR,mZ),tooltip:{show:false}});series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:bf(sr,er,iR,oR),tooltip:{show:false}});series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:sw(sr,iR,oR,mZ),tooltip:{show:false}});series.push({name:it.name,type:'surface',parametric:true,wireframe:{show:false},itemStyle:sty,parametricEquation:sw(er,iR,oR,mZ),tooltip:{show:false}});}return series;}
+
+  try {
+    var C3=['#00E5FF','#FF4D4F','#FFB020','#00FFC8','#0084FF'];
+    var RD=[{name:'天气原因',value:42},{name:'设备故障',value:28},{name:'任务取消',value:18},{name:'空域限制',value:17},{name:'其他原因',value:8}];
+    var mV=Math.max.apply(null,RD.map(function(d){return d.value;}));
+    var sD=RD.map(function(it,idx){return{name:it.name,value:it.value,height:0.5+(it.value/mV)*7.5,itemStyle:{color:C3[idx],opacity:0.9}};});
+    var el3=document.getElementById('chart3D');
+    var c3d=echarts.init(el3,null,{renderer:'canvas'});
+    c3d.setOption({
+      tooltip:{trigger:'item',formatter:'{b}：{c} 起'},legend:{show:false},
+      xAxis3D:{min:-1.5,max:1.5,show:false},yAxis3D:{min:-1.5,max:1.5,show:false},zAxis3D:{min:-0.5,max:3.5,show:false},
+      grid3D:{show:false,boxHeight:20,
+        viewControl:{alpha:35,beta:30,distance:130,autoRotate:false},
+        postEffect:{enable:true,SSAO:{enable:true,radius:1,intensity:0.6}},
+        light:{main:{intensity:1.0,shadow:false},ambient:{intensity:0.55}}},
+      series:getPie3D(sD,0.55,16)
+    });
+    window.addEventListener('resize',function(){if(c3d&&!c3d.isDisposed())c3d.resize();});
+  } catch(e) { console.error('3D:',e.message); }
+
+  /* dense */
+  var THR=6;
+  try {
+    var r=document.querySelector('.dv-screen-root');
+    if(r&&r.querySelectorAll('.dv-card').length>THR){r.classList.add('dv-screen-root--dense');console.info('[data_viz] 整屏 '+r.querySelectorAll('.dv-card').length+' 张卡，已自动降级克制款');}
+  } catch(e) { console.error('[data_viz] dense:',e.message); }
+
+})();
+</script>
+</body>
+</html>

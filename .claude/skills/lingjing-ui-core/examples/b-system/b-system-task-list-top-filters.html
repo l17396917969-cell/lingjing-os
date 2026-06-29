@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>B 系统 · 工单列表</title>
+  <link rel="stylesheet" href="../../components/dist/lingjing-core-b-system.css">
+  <script src="../../scripts/lucide-umd-500.js"></script>
+</head>
+<body>
+  <div class="b-layout-sidebar">
+    <aside class="b-sidebar" id="sidebar">
+      <div class="b-sidebar-header">
+        <div class="b-sidebar-logo">
+          <img src="../../assets/logo-flat.png" alt="灵境" height="32">
+        </div>
+        <span class="b-sidebar-brand">工单中心</span>
+      </div>
+
+      <nav class="b-sidebar-nav b-scrollable">
+        <ul class="b-sidebar-nav-list">
+          <li class="b-sidebar-nav-item">
+            <a href="./b-system-complete.html" class="b-sidebar-nav-link" title="总览页">
+              <span class="b-sidebar-nav-icon"><i data-lucide="layout-dashboard"></i></span>
+              <span class="b-sidebar-nav-text">总览页</span>
+            </a>
+          </li>
+          <li class="b-sidebar-nav-item">
+            <a href="./b-system-task-list-top-filters.html" class="b-sidebar-nav-link active" title="工单列表">
+              <span class="b-sidebar-nav-icon"><i data-lucide="list"></i></span>
+              <span class="b-sidebar-nav-text">工单列表</span>
+            </a>
+          </li>
+          <li class="b-sidebar-nav-item">
+            <a href="./b-system-detail-order.html" class="b-sidebar-nav-link" title="工单详情">
+              <span class="b-sidebar-nav-icon"><i data-lucide="file-text"></i></span>
+              <span class="b-sidebar-nav-text">工单详情</span>
+            </a>
+          </li>
+          <li class="b-sidebar-nav-item">
+            <a href="./b-system-production-plan.html" class="b-sidebar-nav-link" title="生产计划">
+              <span class="b-sidebar-nav-icon"><i data-lucide="calendar-range"></i></span>
+              <span class="b-sidebar-nav-text">生产计划</span>
+            </a>
+          </li>
+
+        </ul>
+      </nav>
+
+      <div class="b-sidebar-footer">
+        <button class="b-sidebar-toggle" id="sidebarToggle" onclick="toggleSidebarCollapse()" title="收起侧边栏">
+          <span class="b-sidebar-toggle-icon"><i data-lucide="chevrons-left" id="sidebarToggleIcon"></i></span>
+          <span class="b-sidebar-toggle-text">收起</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="b-sidebar-overlay" id="sidebarOverlay" onclick="toggleSidebar()"></div>
+
+    <main class="b-main">
+      <header class="b-header">
+        <div class="b-header-left">
+          <nav class="b-breadcrumb">
+            <div class="b-breadcrumb-item">
+              <a href="./b-system-complete.html" class="b-breadcrumb-link">总览页</a>
+              <span class="b-breadcrumb-separator">/</span>
+            </div>
+            <div class="b-breadcrumb-item">
+              <span class="b-breadcrumb-current">工单列表</span>
+            </div>
+          </nav>
+        </div>
+        <div class="b-header-right">
+          <button class="btn-icon" onclick="window.Lingjing.toggleTheme()" title="切换主题">
+            <i data-lucide="moon" class="icon-light"></i>
+            <i data-lucide="sun" class="icon-dark hidden"></i>
+          </button>
+          <button class="btn-outline" type="button">
+            <span>导出列表</span>
+          </button>
+          <button class="btn-primary" type="button">
+            <span>新建工单</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="b-content">
+        <section class="content-card">
+          <div class="card-header">
+            <h2 class="card-title">当前班次工单</h2>
+            <button class="btn-outline" type="button">
+              <span>批量分派</span>
+            </button>
+          </div>
+
+          <div class="filter-bar">
+            <div class="filter-bar-main">
+              <input type="text" class="search-input" placeholder="按工单号 / 任务名称搜索">
+              <select class="filter-select">
+                <option>全部状态</option>
+                <option>待开始</option>
+                <option>进行中</option>
+                <option>已完成</option>
+              </select>
+              <select class="filter-select">
+                <option>全部负责人</option>
+                <option>张三</option>
+                <option>李四</option>
+                <option>王五</option>
+              </select>
+              <select class="filter-select">
+                <option>全部优先级</option>
+                <option>P1</option>
+                <option>P2</option>
+                <option>P3</option>
+              </select>
+            </div>
+            <div class="filter-bar-extra">
+              <button class="btn-outline" type="button">重置</button>
+              <button class="btn-primary" type="button">应用筛选</button>
+            </div>
+          </div>
+
+          <div class="data-table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>工单号</th>
+                  <th>任务名称</th>
+                  <th>状态</th>
+                  <th>优先级</th>
+                  <th>负责人</th>
+                  <th>所属产线</th>
+                  <th>计划开始</th>
+                  <th>计划结束</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>WO-202604-001</td>
+                  <td>机翼总装工位点检</td>
+                  <td><span class="badge badge-success">进行中</span></td>
+                  <td>P1</td>
+                  <td>张三</td>
+                  <td>S4 对接工位</td>
+                  <td>2026-04-03 08:00</td>
+                  <td>2026-04-03 10:30</td>
+                  <td><button class="btn-text" type="button">查看详情</button></td>
+                </tr>
+                <tr>
+                  <td>WO-202604-002</td>
+                  <td>前舱段密封抽检</td>
+                  <td><span class="badge badge-warning">待开始</span></td>
+                  <td>P2</td>
+                  <td>李四</td>
+                  <td>密封工位</td>
+                  <td>2026-04-03 09:00</td>
+                  <td>2026-04-03 11:00</td>
+                  <td><button class="btn-text" type="button">查看详情</button></td>
+                </tr>
+                <tr>
+                  <td>WO-202604-003</td>
+                  <td>总装线例行巡检</td>
+                  <td><span class="badge badge-success">已完成</span></td>
+                  <td>P3</td>
+                  <td>王五</td>
+                  <td>总装线 A 区</td>
+                  <td>2026-04-02 14:00</td>
+                  <td>2026-04-02 16:30</td>
+                  <td><button class="btn-text" type="button">查看详情</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="nav-pagination">
+            <button class="nav-pagination-item" type="button" aria-label="上一页" disabled><i data-lucide="chevron-left"></i></button>
+            <button class="nav-pagination-item active" type="button">1</button>
+            <button class="nav-pagination-item" type="button">2</button>
+            <button class="nav-pagination-item" type="button">3</button>
+            <span class="text-secondary text-sm">共 12 页</span>
+            <button class="nav-pagination-item" type="button" aria-label="下一页"><i data-lucide="chevron-right"></i></button>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    function initIcons() {
+      if (typeof lucide !== 'undefined') {
+        lucide.createIcons();
+      }
+    }
+
+    function syncThemeIcons(theme) {
+      var lightIcon = document.querySelector('.icon-light');
+      var darkIcon = document.querySelector('.icon-dark');
+      if (!lightIcon || !darkIcon) return;
+      lightIcon.classList.toggle('hidden', theme === 'dark');
+      darkIcon.classList.toggle('hidden', theme !== 'dark');
+    }
+
+    function toggleSidebar() {
+      var sidebar = document.getElementById('sidebar');
+      var overlay = document.getElementById('sidebarOverlay');
+      sidebar.classList.toggle('active');
+      overlay.classList.toggle('active');
+    }
+
+    var sidebarCollapsed = false;
+
+    function toggleSidebarCollapse() {
+      sidebarCollapsed = !sidebarCollapsed;
+      var sidebar = document.getElementById('sidebar');
+      var icon = document.getElementById('sidebarToggleIcon');
+      var toggleBtn = document.getElementById('sidebarToggle');
+
+      if (sidebarCollapsed) {
+        sidebar.classList.add('collapsed');
+        icon.setAttribute('data-lucide', 'chevrons-right');
+        toggleBtn.title = '展开侧边栏';
+        toggleBtn.querySelector('.b-sidebar-toggle-text').textContent = '展开';
+      } else {
+        sidebar.classList.remove('collapsed');
+        icon.setAttribute('data-lucide', 'chevrons-left');
+        toggleBtn.title = '收起侧边栏';
+        toggleBtn.querySelector('.b-sidebar-toggle-text').textContent = '收起';
+      }
+
+      localStorage.setItem('sidebarCollapsed', sidebarCollapsed ? '1' : '0');
+      initIcons();
+    }
+
+    window.Lingjing = window.Lingjing || {};
+    window.Lingjing.toggleTheme = function() {
+      var html = document.documentElement;
+      var nextTheme = html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      html.setAttribute('data-theme', nextTheme);
+      localStorage.setItem('theme', nextTheme);
+      syncThemeIcons(nextTheme);
+    };
+
+    document.addEventListener('DOMContentLoaded', function() {
+      var savedTheme = localStorage.getItem('theme') || 'light';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      syncThemeIcons(savedTheme);
+
+      if (localStorage.getItem('sidebarCollapsed') === '1') {
+        toggleSidebarCollapse();
+      }
+
+      initIcons();
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,964 @@
+/* data_viz_screen — 可视化大屏 / 数据驾驶舱场景
+ * 框架壳 + 组件结构 CSS
+ * 颜色/字号/间距全部走 variables.css 的 [data-theme="dark"] token，禁止硬编码
+ */
+
+/* ── Token 来源 ────────────────────────────────────────────────────────────
+ * 本场景不定义任何颜色/字号/间距 token，全部继承 variables.css 的
+ * [data-theme="dark"] 全集（真相源：data/design-tokens.csv dark 列）。
+ * 使用约束：.dv-screen-root 必须处于 data-theme="dark" 上下文
+ *           （壳子自身带 data-theme="dark"，或挂在带该属性的祖先下）。
+ * 布局常量（topbar 高度 88px、角标尺寸 14px 等）按场景需要内联具体 px。
+ * 唯一保留的 dv-* 变量是 --dv-progress-value：组件实例值传递（非 token），
+ * 由 HTML 行内 style 设置，不构成颜色真相源。
+ */
+
+/* 资源 url（放 :root 以便调用方/示例页用 :root 覆盖；优先级不被 .dv-screen-root 压过）
+   调用方落地默认值指向 assets/lingjing/data-viz/。切图真相源：FOC foc-system Screen */
+:root {
+  --dv-bg-scene-url: none;
+  --dv-topbar-bg-url: url('data-viz/top-bar.png');
+  --dv-card-title-bg-url: url('data-viz/panel-header-small.png');
+  --dv-card-title-bg-lg-url: url('data-viz/panel-header-large.png');
+  --dv-icon-base-url: url('data-viz/icons/icon-base.webp');
+  --dv-card-title-plain-bg-url: url('data-viz/panel-header-plain-sm.png');
+  --dv-card-title-plain-bg-lg-url: url('data-viz/panel-header-plain-lg.png');
+}
+/* ── 框架壳 ──────────────────────────────────────────────────────────────── */
+
+.dv-screen-root {
+  /* 字体兜底：variables.css 的 --font-* 首选 Source Han / Kingsoft 等需另装的字体，
+     大屏在未装这些字体的机器上会掉到 sans-serif（中文显示为宋体）。
+     此处在场景作用域内补 PingFang SC / 微软雅黑 兜底，与 FOC 大屏一致，不污染其它场景。 */
+  --font-body: 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans SC', sans-serif;
+  --font-h1: 'PingFang SC', 'Microsoft YaHei', 'Source Han Sans SC', 'Noto Sans SC', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Consolas', 'Cascadia Code', 'PingFang SC', 'Microsoft YaHei', monospace;
+
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: var(--theme-bg-base);
+  background-image: var(--dv-bg-scene-url);
+  background-size: cover;
+  background-position: center;
+  font-family: var(--font-body);
+  color: var(--text-primary);
+  box-sizing: border-box;
+  padding: var(--spacing-lg);
+  padding-top: calc(88px + var(--grid-gap-sm));
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+}
+
+/* ── dv-topbar ───────────────────────────────────────────────────────────── */
+
+.dv-topbar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 88px;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.dv-topbar__bg {
+  position: absolute;
+  inset: 0;
+  background-image: var(--dv-topbar-bg-url);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* fallback：无切图时的渐变背景 */
+.dv-topbar__bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg,
+    rgba(var(--color-aero-blue-rgb), 0.35) 0%,
+    rgba(var(--color-aero-blue-rgb), 0.18) 60%,
+    transparent 100%);
+  /* 有切图时被遮盖，无切图时生效 */
+}
+
+.dv-topbar__title {
+  position: relative;
+  z-index: 1;
+  font-family: var(--font-display, var(--font-h1));
+  font-size: var(--font-size-2xl);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--theme-text-primary);
+  text-shadow: 0 0 20px rgba(var(--color-aero-blue-rgb), 0.60),
+               0 0 40px rgba(var(--color-aero-blue-rgb), 0.30);
+}
+
+.dv-topbar__time {
+  position: absolute;
+  right: var(--spacing-lg);
+  z-index: 1;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+}
+
+/* ── dv-panel ────────────────────────────────────────────────────────────── */
+
+.dv-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  min-width: 0;
+  min-height: 0;
+}
+
+/* panel 内多卡等高弹性分配，避免 min-height 累加溢出视口导致截断；内容超出时卡内滚动 */
+.dv-panel > .dv-card {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 三栏配方辅助类 */
+.dv-panel--left  { flex: 0 0 25%; }
+.dv-panel--right { flex: 0 0 25%; }
+.dv-panel--center { flex: 1; }
+
+/* 两栏配方辅助类 */
+.dv-panel--primary   { flex: 0 0 60%; }
+.dv-panel--secondary { flex: 1; }
+
+/* 水平排列容器 */
+.dv-panels {
+  display: flex;
+  gap: var(--spacing-md);
+  flex: 1;
+  min-height: 0;
+}
+
+/* ── 全屏地图浮层配方 ───────────────────────────────────────────────────────
+ * 地图铺满壳体作背景底图，信息卡片做半透明玻璃浮层叠在地图上方（指挥中心式）
+ * 用法：.dv-screen-root.dv-screen-root--overlay > [ .dv-map-bg(全屏地图) + .dv-overlay(浮层层) ]
+ */
+
+/* 浮层壳：清掉三栏配方的 padding/flex，让地图能真正 inset:0 全屏
+   （absolute inset:0 相对 padding box，壳有 padding 时地图填不满，故此处归零） */
+.dv-screen-root--overlay {
+  padding: 0;
+  display: block;
+}
+
+/* 全屏地图底层：铺满壳体（topbar 仍 fixed 浮其上），置于浮层之下 */
+.dv-map-bg {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+
+/* 地图背景底纹：经纬网格 + 中心径向光晕，避免纯黑单调（零切图，全走品牌蓝 token rgb 分量）
+   geo canvas 为透明背景（主题 renderer alpha），底纹透出。网格固定 40px 步进作经纬感。 */
+.dv-map-bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgba(var(--color-aero-blue-rgb), 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(var(--color-aero-blue-rgb), 0.05) 1px, transparent 1px);
+  background-size: 40px 40px, 40px 40px;
+}
+
+.dv-map-bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 42%,
+      rgba(var(--color-aero-blue-rgb), 0.16) 0%,
+      rgba(var(--color-aero-blue-rgb), 0.04) 38%,
+      transparent 68%);
+  pointer-events: none;
+}
+
+/* 浮层定位层：覆盖地图，自身不拦鼠标（地图可交互），子卡片各自再 pointer-events:auto */
+.dv-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: var(--spacing-lg);
+  padding-top: calc(88px + var(--grid-gap-sm));
+  display: flex;
+  justify-content: space-between;
+  gap: var(--spacing-md);
+  pointer-events: none;
+}
+
+/* 左右浮列：定宽纵向排卡，中间大片地图露出 */
+.dv-overlay__col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 340px;
+  min-height: 0;
+  pointer-events: auto;
+}
+
+.dv-overlay__col > .dv-card {
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* 浮层里的玻璃卡：比贴底卡更透（地图要透出来）+ 模糊更重 */
+.dv-overlay .dv-card-body {
+  background: var(--bg-glass);
+  backdrop-filter: blur(var(--blur-lg));
+  -webkit-backdrop-filter: blur(var(--blur-lg));
+}
+
+/* 浮层窄列（340px）指标卡：保持 2×2。图标底座缩小（64→48）+ 列内尺寸收紧 */
+.dv-overlay .dv-metric-grid {
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-xs);
+}
+
+.dv-overlay .dv-metric {
+  padding: var(--spacing-xs);
+  padding-left: 56px;
+  gap: var(--spacing-xs);
+}
+
+.dv-overlay .dv-metric__icon-wrap {
+  width: 48px;
+  height: 48px;
+}
+
+.dv-overlay .dv-metric__icon {
+  width: 20px;
+  height: 20px;
+}
+
+.dv-overlay .dv-metric__value {
+  font-size: var(--font-size-xl);
+}
+
+/* ── dv-card ─────────────────────────────────────────────────────────────── */
+
+/* dv-card：纯布局容器，竖排「标题栏盒子 + 玻璃内容盒子」两个独立盒子，中间留间隙 */
+.dv-card {
+  position: relative;
+  min-width: 280px;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  /* 首屏卡片淡入上浮入场，克制（0.5s）不喧宾夺主 */
+  animation: dv-card-in 0.5s var(--anim-ease-aero, ease-out) both;
+}
+
+@keyframes dv-card-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-card { animation: none; }
+}
+
+/* 角标：2 角（左上 + 右下），挂在 .dv-card（不滚动）上而非 body，避免随 body 内容滚动。
+   上角标落在 body 顶部（标题高 40px + dv-card gap 4px = 44px）；下角标落卡片底。 */
+.dv-card::before,
+.dv-card::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--theme-primary);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.dv-card::before {
+  top: 44px;
+  left: 0;
+  border-right: none;
+  border-bottom: none;
+}
+
+.dv-card::after {
+  bottom: 0;
+  right: 0;
+  border-left: none;
+  border-top: none;
+}
+
+/* ── dv-card-title ───────────────────────────────────────────────────────── */
+
+.dv-card-title {
+  position: relative;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: 0 var(--spacing-md) 0 var(--spacing-xl);
+  flex-shrink: 0;
+  /* 淡蓝底色垫在切图之下：切图不透明处盖住、半透明/透明处透出此底，补足"只靠切图偏淡"的观感 */
+  background-color: rgba(var(--color-aero-blue-rgb), 0.12);
+  background-image: var(--dv-card-title-bg-url);
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}
+
+/* 无切图兜底：沉到切图背景下方（z-index:-1），有切图时被切图遮住、无切图时才露出 */
+.dv-card-title::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg,
+    rgba(var(--color-aero-blue-rgb), 0.45) 0%,
+    rgba(var(--color-aero-blue-rgb), 0.18) 60%,
+    transparent 100%);
+  border-bottom: 1px solid var(--glass-border-medium);
+}
+
+/* 大卡标题（中央主图） */
+.dv-card--large .dv-card-title {
+  height: 46px;
+  background-image: var(--dv-card-title-bg-lg-url);
+}
+
+/* ── 标题栏变体 ───────────────────────────────────────────────────────────── */
+
+/* --plain：克制款（运营看板/分析师视角）
+   使用独立切图 panel-header-plain-sm.png，视觉更克制不晃眼 */
+.dv-card-title--plain {
+  background-image: var(--dv-card-title-plain-bg-url);
+}
+
+.dv-card-title--plain::after {
+  display: none;
+}
+
+.dv-card-title--plain::before {
+  display: none;
+}
+
+/* 大卡用克制款大切图 */
+.dv-card--large .dv-card-title--plain,
+.dv-card--primary .dv-card-title--plain,
+.dv-panel--center .dv-card-title--plain {
+  background-image: var(--dv-card-title-plain-bg-lg-url);
+}
+
+/* --overlay：花哨款（地图浮层/指挥中心视角）
+   保持现有切图+渐变手法，明确语义化，默认款等价 */
+.dv-card-title--overlay {
+  /* 与默认款完全一致，此修饰符仅作语义标记，无额外样式 */
+}
+
+/* ── 密度自适应：整屏卡片 > N 张自动降级克制款 ──────────────────────────────
+   JS boot 检测卡片总数，超过阈值 DENSE_CARD_THRESHOLD 时挂载 .dv-screen-root--dense。
+   规则只影响"裸标题"（无显式修饰符），显式 --plain / --vivid 不受影响。
+   JS 未挂载时 fallback = 默认高亮款，不出破页面。 */
+.dv-screen-root--dense .dv-card-title:not(.dv-card-title--plain):not(.dv-card-title--vivid) {
+  background-image: var(--dv-card-title-plain-bg-url);
+}
+.dv-screen-root--dense .dv-card-title:not(.dv-card-title--plain):not(.dv-card-title--vivid)::before,
+.dv-screen-root--dense .dv-card-title:not(.dv-card-title--plain):not(.dv-card-title--vivid)::after {
+  display: none;
+}
+.dv-screen-root--dense .dv-card--large .dv-card-title:not(.dv-card-title--plain):not(.dv-card-title--vivid) {
+  background-image: var(--dv-card-title-plain-bg-lg-url);
+}
+
+/* --vivid：永远高亮，密集屏也不降级。
+   人类设计师逃生口，弱模型不需要知道——写裸标题就已经对了。 */
+.dv-card-title--vivid {
+  /* 与默认款完全一致，仅作为 dense 的 :not() 排除项 */
+}
+
+/* 进度卡 body：行间距升到 spacing-md，避免进度条贴在一起 */
+.dv-card-body:has(> .dv-progress) {
+  gap: var(--spacing-md);
+}
+
+/* 填满父 panel 剩余高度 */
+.dv-card--fill { flex: 1; }
+
+/* 主图卡：在同栏内占双倍弹性空间（2:1 比例） */
+.dv-card--primary { flex: 2 1 0 !important; }
+
+/* 填满父 panel 剩余高度 */
+
+.dv-card-title__icon {
+  position: relative;
+  z-index: 1;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  object-fit: contain;
+}
+
+.dv-card-title__text {
+  position: relative;
+  z-index: 1;
+  font-size: var(--font-size-md);
+  font-weight: 600;
+  color: var(--theme-text-primary);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-shadow: 0 0 8px rgba(var(--color-aero-blue-rgb), 0.55);
+  /* 标题文字辉光极慢明暗呼吸（只起伏 text-shadow 强度，不位移不闪，
+     与切图左侧装饰、顶栏横扫高光都不打架），给标题栏一点"通电"生命感 */
+  animation: dv-title-glow 5s var(--anim-ease-aero, ease-in-out) infinite;
+}
+
+@keyframes dv-title-glow {
+  0%, 100% { text-shadow: 0 0 8px rgba(var(--color-aero-blue-rgb), 0.55); }
+  50%      { text-shadow: 0 0 14px rgba(var(--color-aero-blue-rgb), 0.85); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-card-title__text { animation: none; }
+}
+
+/* ── dv-card-body ────────────────────────────────────────────────────────── */
+
+/* dv-card-body：玻璃拟态内容盒子（蓝色基调，通透感） */
+.dv-card-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: rgba(2, 72, 132, 0.16);
+  border: 1px solid rgba(8, 142, 198, 0.16);
+  backdrop-filter: blur(24px) saturate(120%);
+  -webkit-backdrop-filter: blur(24px) saturate(120%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05),
+              0 4px 24px rgba(0, 0, 0, 0.35);
+  padding: var(--spacing-md);
+  /* 默认任何内容超过卡高即纵向滚动（图表卡下方单独关掉）。横向永远不滚，避免误触发横条 */
+  overflow-y: auto;
+  overflow-x: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+/* 图表卡：body 内仅一个图表容器时去掉 body padding，避免与 echarts grid 边距叠成双层间距；
+   echarts 自适应填满容器、不该出滚动条，故关掉默认纵向滚动 */
+.dv-card-body:has(> .dv-chart-container:only-child) {
+  padding: var(--spacing-sm);
+  gap: 0;
+  overflow-y: hidden;
+}
+
+/* 表格卡：表格须包一层 .dv-table-scroll 滚动盒。body 不滚（间距由其 padding 给），
+   滚动只在 wrapper 内，sticky 表头吸 wrapper 顶、裁切下方内容不漏。 */
+.dv-card-body:has(> .dv-table-scroll) {
+  gap: 0;
+  overflow: hidden;
+}
+
+/* 轮播卡：body 自身不出滚动条，裁切交给 .dv-marquee 内部处理 */
+.dv-card-body:has(> .dv-marquee) {
+  gap: 0;
+  overflow: hidden;
+}
+
+/* col 宽辅助类（代替 col[style="width:X%"] 避免 inline_style_leak） */
+.dv-col--40 { width: 40%; }
+.dv-col--30 { width: 30%; }
+.dv-col--24 { width: 24%; }
+.dv-col--18 { width: 18%; }
+
+/* 分段表（固定表头 + 轮播 tbody）：card-body 顶部放 thead-only table，下方接 .dv-marquee */
+.dv-card-body > .dv-table--head-only {
+  flex-shrink: 0;
+}
+
+.dv-table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ── dv-stat（指标数值块）────────────────────────────────────────────────── */
+
+.dv-stat {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--spacing-xs);
+}
+
+.dv-stat__value {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xl);
+  font-weight: 700;
+  color: var(--color-pulse-cyan);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 12px rgba(var(--color-pulse-cyan-rgb), 0.50);
+  line-height: 1.1;
+}
+
+.dv-stat__value--warning { color: var(--warning-base); text-shadow: 0 0 12px rgba(var(--color-warning-amber-rgb), 0.50); }
+.dv-stat__value--danger  { color: var(--error-base);   text-shadow: 0 0 12px rgba(var(--color-error-red-rgb), 0.50);  }
+.dv-stat__value--success { color: var(--success-base); text-shadow: 0 0 12px rgba(var(--color-signal-green-rgb), 0.50);  }
+
+/* ── odometer 数字滚动组件 ─────────────────────────────────────────────── */
+.dv-odometer {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--color-pulse-cyan);
+  text-shadow: 0 0 12px rgba(var(--color-pulse-cyan-rgb), 0.50);
+  /* 数字滚动动效：值由 JS 驱动，CSS 提供过渡 */
+  transition: none;
+  will-change: contents;
+}
+.dv-odometer--warning { color: var(--warning-base); text-shadow: 0 0 12px rgba(var(--color-warning-amber-rgb), 0.50); }
+.dv-odometer--danger  { color: var(--error-base);   text-shadow: 0 0 12px rgba(var(--color-error-red-rgb), 0.50);  }
+.dv-odometer--success { color: var(--success-base); text-shadow: 0 0 12px rgba(var(--color-signal-green-rgb), 0.50);  }
+
+/* 数字滚动关键帧 */
+@keyframes dv-odometer-roll {
+  0%   { transform: translateY(-0.6em); opacity: 0.3; }
+  40%  { transform: translateY(0.15em); opacity: 1; }
+  70%  { transform: translateY(-0.05em); }
+  100% { transform: translateY(0); opacity: 1; }
+}
+.dv-odometer--rolling {
+  animation: dv-odometer-roll 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+}
+
+.dv-stat__label {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
+/* stat 网格 */
+.dv-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: var(--spacing-sm);
+  width: 100%;
+}
+
+/* stat 横向紧凑行：主图卡顶部用，4 格等宽，不撑满高度 */
+.dv-stat-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--spacing-sm);
+  flex-shrink: 0;
+  padding-bottom: var(--spacing-sm);
+  border-bottom: 1px solid var(--glass-border-light);
+}
+
+/* ── dv-metric（大图标指标卡，对齐 FOC .screen-metrics）─────────────────────
+ * 60 个 2.5D 图标在此作大图标使用：80x80 icon-base.png 底座 + 32x32 业务图标。
+ * 图标按 icon-semantic-map.json 由「指标标签文字」匹配（完成率→靶子、趋势→折线图…）。
+ */
+.dv-metric-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--spacing-sm);
+  width: 100%;
+  align-content: start;
+}
+
+.dv-metric {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  padding: var(--spacing-sm);
+  padding-left: 68px;
+  position: relative;
+  background: rgba(2, 72, 132, 0.10);
+  border: 1px solid rgba(8, 142, 198, 0.12);
+  border-radius: var(--radius-md);
+  transition: border-color var(--anim-duration-fast, 150ms) var(--anim-ease-aero, ease),
+              box-shadow var(--anim-duration-fast, 150ms) var(--anim-ease-aero, ease);
+}
+
+.dv-metric:hover {
+  border-color: var(--glass-border-hover);
+  box-shadow: var(--glow-primary);
+}
+
+/* 64px 圆形底座（icon-base.png 切图，缺图时为透明） */
+.dv-metric__icon-wrap {
+  width: 64px;
+  height: 64px;
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-image: var(--dv-icon-base-url);
+  background-size: contain;
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* 24x24 业务图标 */
+.dv-metric__icon {
+  display: block;
+  width: 24px;
+  height: 24px;
+  position: relative;
+  z-index: 1;
+  object-fit: contain;
+}
+
+.dv-metric__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  min-width: 0;
+}
+
+.dv-metric__label {
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+  letter-spacing: 0.04em;
+}
+
+.dv-metric__value {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-lg);
+  font-weight: 700;
+  color: var(--theme-text-primary);
+  line-height: 1;
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.dv-metric__value--primary { color: var(--theme-primary);  text-shadow: 0 0 12px rgba(var(--color-aero-blue-rgb), 0.50); }
+.dv-metric__value--success { color: var(--success-base);   text-shadow: 0 0 12px rgba(var(--color-signal-green-rgb), 0.50); }
+.dv-metric__value--warning { color: var(--warning-base);   text-shadow: 0 0 12px rgba(var(--color-warning-amber-rgb), 0.50); }
+.dv-metric__value--danger  { color: var(--error-base);     text-shadow: 0 0 12px rgba(var(--color-error-red-rgb), 0.50); }
+
+.dv-metric__unit {
+  font-family: var(--font-body);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+  color: var(--text-secondary);
+}
+
+/* 昨日环比指示符：箭头 + 数值，跟在 dv-metric__value 下方 */
+.dv-metric__delta {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  letter-spacing: 0.02em;
+  color: var(--text-secondary);
+}
+
+.dv-metric__delta--up   { color: var(--success-base); }
+.dv-metric__delta--down { color: var(--error-base); }
+
+/* ── dv-badge（状态/类型内联标签）────────────────────────────────────────── */
+
+.dv-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px var(--spacing-xs);
+  border-radius: var(--radius-sm);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  background: var(--bg-status-neutral);
+  color: var(--text-secondary);
+  border: 1px solid var(--glass-border-light);
+}
+
+.dv-badge--success { background: var(--bg-status-success); color: var(--success-base); border-color: var(--success-base); }
+.dv-badge--warning { background: var(--bg-status-warning); color: var(--warning-base); border-color: var(--warning-base); }
+.dv-badge--danger  { background: var(--bg-status-error);   color: var(--error-base);   border-color: var(--error-base);  }
+.dv-badge--info    { background: var(--bg-status-info, rgba(var(--color-aero-blue-rgb),0.12)); color: var(--theme-primary); border-color: var(--theme-primary); }
+
+/* ── dv-list（列表行）────────────────────────────────────────────────────── */
+
+.dv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+  overflow-y: auto;
+}
+
+.dv-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--spacing-xs) var(--spacing-sm);
+  background: var(--bg-glass-accent);
+  border-left: 2px solid var(--theme-primary);
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  gap: var(--spacing-sm);
+}
+
+.dv-list__item--warning { border-left-color: var(--warning-base); background: var(--bg-status-warning); }
+.dv-list__item--danger  { border-left-color: var(--error-base);   background: var(--bg-status-error);  }
+.dv-list__item--success { border-left-color: var(--success-base); background: var(--bg-status-success); }
+
+/* marquee 内使用：取消自身滚动，让父 .dv-marquee 统一管理 overflow */
+.dv-list--flow {
+  overflow: visible;
+}
+
+.dv-list__name  { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dv-list__badge {
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-pulse-cyan);
+  white-space: nowrap;
+}
+
+/* ── dv-table（大屏深色数据表）────────────────────────────────────────────────
+ * 多列结构化对比用。透明底融入玻璃卡，表头淡蓝、行细线分隔、hover 行高亮。
+ * 数值列加 .dv-table__num（等宽数字右对齐）；状态点用 .dv-table__dot[--success/--warning/--danger]。
+ */
+.dv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+}
+
+.dv-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  text-align: left;
+  font-weight: 600;
+  font-size: var(--font-size-xs);
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+  padding: var(--spacing-xs) var(--spacing-sm);
+  /* sticky 表头背景必须不透明，否则滚动时下方内容透上来与表头文字叠字 */
+  background: var(--bg-card-heavy);
+  border-bottom: 1px solid var(--glass-border-medium);
+  white-space: nowrap;
+}
+
+.dv-table tbody td {
+  padding: var(--spacing-xs) var(--spacing-sm);
+  border-bottom: 1px solid var(--glass-border-light);
+  white-space: nowrap;
+}
+
+.dv-table tbody tr {
+  transition: background var(--anim-duration-fast, 150ms) var(--anim-ease-aero, ease);
+}
+
+.dv-table tbody tr:hover {
+  background: var(--bg-glass-accent);
+}
+
+/* 数值列：等宽数字，与表头同为左对齐（表头/内容对齐统一） */
+.dv-table__num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-pulse-cyan);
+}
+
+/* 状态文字 + 前置色点 */
+.dv-table__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-xs);
+  color: var(--text-secondary);
+}
+
+.dv-table__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--success-base);
+}
+
+.dv-table__dot--warning { background: var(--warning-base); }
+.dv-table__dot--danger  { background: var(--error-base); }
+.dv-table__dot--success { background: var(--success-base); }
+
+/* 多图横排：等分 flex 容器，每格独立撑满给各自 echarts 实例 */
+.dv-chart-row {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  gap: var(--spacing-xs);
+}
+
+.dv-chart-row > .dv-chart-container {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── dv-chart-container ──────────────────────────────────────────────────── */
+
+.dv-chart-container {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+/* ── dv-map-container ────────────────────────────────────────────────────── */
+
+.dv-map-container {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: var(--theme-bg-base);
+  border: 1px solid var(--glass-border-heavy);
+}
+
+/* ── dv-empty（数据空态占位）──────────────────────────────────────────────
+ * 真实接口返回空数组时用，避免卡片塌成空白。放在 dv-card-body 内。
+ */
+.dv-empty {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--spacing-sm);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  letter-spacing: 0.04em;
+}
+
+.dv-empty__icon {
+  font-size: var(--font-size-2xl);
+  opacity: 0.45;
+}
+
+/* ── dv-progress-bar ─────────────────────────────────────────────────────── */
+
+.dv-progress {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs);
+}
+
+.dv-progress__header {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
+
+.dv-progress__track {
+  height: 6px;
+  background: var(--bg-status-neutral);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.dv-progress__fill {
+  height: 100%;
+  width: var(--dv-progress-value, 0%);
+  background: linear-gradient(90deg, var(--theme-primary), var(--theme-secondary));
+  border-radius: 3px;
+  transition: width var(--anim-duration-slow, 0.6s) var(--anim-ease-aero, ease);
+  box-shadow: 0 0 8px rgba(var(--color-pulse-cyan-rgb), 0.40);
+}
+
+/* 进度条卡：flex overflow-y:auto 容器在部分浏览器会把 padding-bottom 吃掉，
+   用最后一项的 margin-bottom 补偿，不影响图表/表格卡 */
+.dv-card-body > .dv-progress:last-child {
+  margin-bottom: var(--spacing-xs);
+}
+
+/* 轮播内进度条组：竖向排列 + 底部留白供无缝衔接视觉节奏 */
+.dv-marquee__progress-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  padding-bottom: var(--spacing-md);
+}
+
+/* 分离表头配方：thead 独立表格 + marquee tbody，两张表共用 colgroup 比例 */
+.dv-table--head-only {
+  flex-shrink: 0;
+  /* 去掉底部行间隔线（body 表格顶部有 border-top 接上） */
+  border-bottom: 1px solid var(--glass-border-medium);
+}
+.dv-table--head-only thead th {
+  position: static; /* 不再 sticky，父级 flex 已固定在 marquee 上方 */
+}
+.dv-table--body-only {
+  width: 100%;
+  /* 相邻两份复制之间的分隔线，让无缝循环有节奏感 */
+  border-bottom: 1px solid var(--glass-border-light);
+}
+
+/* ── dv-marquee（无限上滚轮播，无手动滚动条）────────────────────────────────
+ * 用法：.dv-marquee > .dv-marquee__track > [行] × 2（内容复制两份实现无缝循环）
+ * 速度由 --dv-marquee-duration 控制（默认 20s，行数多则调大）；
+ * hover 时暂停，方便用户看清内容。
+ */
+.dv-marquee {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.dv-marquee__track {
+  display: flex;
+  flex-direction: column;
+  animation: dv-marquee-up var(--dv-marquee-duration, 20s) linear infinite;
+  will-change: transform;
+}
+
+.dv-marquee:hover .dv-marquee__track {
+  animation-play-state: paused;
+}
+
+@keyframes dv-marquee-up {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-50%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dv-marquee__track { animation: none; }
+}
+
+/* ── 滚动条 ──────────────────────────────────────────────────────────────── */
+
+.dv-card-body::-webkit-scrollbar,
+.dv-list::-webkit-scrollbar { width: 4px; }
+
+.dv-card-body::-webkit-scrollbar-track,
+.dv-list::-webkit-scrollbar-track { background: var(--glass-border-light); }
+
+.dv-card-body::-webkit-scrollbar-thumb,
+.dv-list::-webkit-scrollbar-thumb {
+  background: var(--glass-border-hover);
+  border-radius: 2px;
+}

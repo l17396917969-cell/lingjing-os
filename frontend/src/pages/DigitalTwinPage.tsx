@@ -425,8 +425,8 @@ export default function DigitalTwinPage() {
             {viewMode === 'table' && schema && (
               <div className="pj-schema-meta-stats">
                 <span>版本: <strong>{schema.version}</strong></span>
-                <span>Object Types: <strong>{schema.object_types.length}</strong></span>
-                <span>Link Types: <strong>{schema.link_types.length}</strong></span>
+                <span>对象类型: <strong>{schema.object_types.length}</strong></span>
+                <span>关系类型: <strong>{schema.link_types.length}</strong></span>
                 <span>Action Types: <strong>{schema.action_type_count}</strong></span>
                 <span>Interfaces: <strong>{schema.interface_count}</strong></span>
                 <span>Functions: <strong>{schema.function_count}</strong></span>
@@ -451,7 +451,7 @@ export default function DigitalTwinPage() {
                   onClick={() => setSchemaTab('object')}
                 >
                   <Activity size={13} />
-                  Object Type 对象类型
+                  对象类型
                   {schema && <span className="pj-schema-tab-count">{schema.object_types.length}</span>}
                 </button>
                 <button
@@ -460,7 +460,7 @@ export default function DigitalTwinPage() {
                   onClick={() => setSchemaTab('link')}
                 >
                   <ArrowRightLeft size={13} />
-                  Link Type 关系类型
+                  关系类型
                   {schema && <span className="pj-schema-tab-count">{schema.link_types.length}</span>}
                 </button>
               </div>

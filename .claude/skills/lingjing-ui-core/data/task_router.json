@@ -1,0 +1,321 @@
+{
+  "_meta": {
+    "description": "任务 → 场景 → 模板推荐路由表（轻量路由索引，供上层代理/工具查阅）",
+    "version": "1.2.0",
+    "updated": "2026-04-14",
+    "note_zh": "此文件为人工维护的任务路由索引，辅助根据 PRD/需求语句选择合适场景与模板。更新模板分级、新增 AI-first 路由或调整场景边界时需同步维护。"
+  },
+  "tasks": [
+    {
+      "id": "b_system_dashboard_overview",
+      "scene": "b_system",
+      "page_types": ["dashboard", "overview"],
+      "target_type": "dashboard",
+      "keywords_zh": ["后台首页", "运营总览", "管理驾驶舱", "运营驾驶舱"],
+      "routing_notes_zh": [
+        "dashboard 用于首页总览 / KPI / 趋势 / 关键告警，不等于“带一点表格和任务区的全能后台首页”。",
+        "若主任务流转为计划编制 / 排程推进，应改判为 b_system_planning；若需要多个并列持续作业区与共享上下文，应改判为 b_system_operations_workspace。",
+        "若需求强调 AI 是首页主入口、左侧固定 AI 助手区、持续多轮协作、异常分析 / 协同判断，则不得命中 dashboard，应优先改判为 ai_assistant_workspace。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/b-system/b-system-complete.html"
+      ],
+      "fallback_templates": [
+        "examples/b-system/b-system-charts.html"
+      ]
+    },
+    {
+      "id": "b_system_list",
+      "scene": "b_system",
+      "page_types": ["list"],
+      "target_type": "list",
+      "keywords_zh": ["列表页", "工单列表", "数据列表", "顶部筛选", "表格筛选", "条件筛选"],
+      "routing_notes_zh": [
+        "默认使用列表页 + 顶部筛选行承载筛选条件：字段改变即生效、无显式\"应用/重置\"按钮时用 `search-bar`；有显式\"应用筛选/重置\"按钮时用 `filter-bar`（结构：`filter-bar > filter-bar-main + filter-bar-extra`）。",
+        "只有当 PRD 明确出现\"左侧筛选面板\"\"高级筛选侧栏\"\"复杂常驻筛选结构\"等语义时，才考虑升级到 b_system_advanced_list。",
+        "筛选条件数量本身不能作为升级 advanced_list 的充分理由。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/b-system/b-system-task-list-top-filters.html"
+      ],
+      "fallback_templates": [
+        "examples/b-system/b-system-complete.html"
+      ]
+    },
+    {
+      "id": "b_system_advanced_list",
+      "scene": "b_system",
+      "page_types": ["advanced_list"],
+      "target_type": "advanced_list",
+      "keywords_zh": ["高级筛选列表", "侧边筛选", "高级筛选面板", "左侧筛选", "多维筛选"],
+      "must_keywords_zh": [
+        "左侧筛选面板",
+        "高级筛选侧栏",
+        "复杂常驻筛选结构"
+      ],
+      "routing_notes_zh": [
+        "仅当 PRD 明确要求左侧独立筛选面板 / 高级筛选侧栏 / 复杂且需要长期并列展示的筛选结构时，才可以命中 b_system_advanced_list。",
+        "若筛选条件仍可由表格上方的顶部筛选行（search-bar 或 filter-bar）承载，则必须优先使用 b_system_list，而不是升级为 advanced_list。"
+      ],
+      "preferred_level": "level_2",
+      "primary_templates": [
+        "examples/b-system/b-system-advanced-list-with-left-filter-panel.html"
+      ],
+      "fallback_templates": [
+        "examples/b-system/b-system-complete.html"
+      ]
+    },
+    {
+      "id": "b_system_detail",
+      "scene": "b_system",
+      "page_types": ["detail"],
+      "target_type": "detail",
+      "keywords_zh": ["详情页", "详情页面", "工单详情", "审批页"],
+      "routing_notes_zh": [
+        "用于展示单个实体的完整信息（基本信息 + 状态时间线 + 关联记录），主任务流应围绕该实体展开。",
+        "当 PRD 强调\"运营总览 / 多业务域工作台 / KPI 总览\"时，应优先考虑 dashboard，而不是 detail。",
+        "在详情页中可以包含少量关联列表/表格，但若顶部出现成组 KPI 网格（stats-grid / charts-grid），或并列多个独立主任务流，应视为工作台化，需 stop&ask 并考虑拆分或升级 Level。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/b-system/b-system-detail-order.html"
+      ],
+      "fallback_templates": [
+        "examples/b-system/b-system-complete.html"
+      ]
+    },
+    {
+      "id": "b_system_planning",
+      "scene": "b_system",
+      "page_types": ["planning"],
+      "target_type": "planning",
+      "keywords_zh": ["计划管理", "生产计划", "排程", "排产", "批次推进", "阶段计划"],
+      "routing_notes_zh": [
+        "仅当页面主任务流明确围绕计划编制 / 排程 / 产能协调 / 时间推进 / 阶段调整时，才命中 planning。",
+        "如果主体仍是记录查询、顶部筛选表格或单实体查看，应回退为 list / advanced_list / detail，而不是升级为 planning。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/b-system/b-system-production-plan.html"
+      ],
+      "fallback_templates": []
+    },
+    {
+      "id": "b_system_operations_workspace",
+      "scene": "b_system",
+      "page_types": ["operations_workspace"],
+      "target_type": "operations_workspace",
+      "keywords_zh": ["作业工作台", "运营工作台", "处理工作台", "多任务协同", "值班工作台", "运维工作台"],
+      "routing_notes_zh": [
+        "仅当单页内并列承载 2 个及以上持续作业流，且需要共享上下文、状态联动、快捷操作时，才命中 operations_workspace。",
+        "普通 dashboard、带一点表格和任务区的首页、单实体 detail、或普通列表页，都不能升级为 operations_workspace。",
+        "若页面主链是围绕当前异常 / 对象持续与 AI 协作，且左侧固定 AI 助手区是一级结构，应优先改判为 ai_assistant_workspace，而不是把 AI 当作其中一个并列作业区。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/b-system/b-system-saas.html"
+      ],
+      "fallback_templates": []
+    },
+    {
+      "id": "website_landing_marketing",
+
+      "scene": "website",
+      "page_types": ["landing", "marketing"],
+      "keywords_zh": ["官网首页", "营销页", "产品落地页", "解决方案页"],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/website/website-complete.html"
+      ],
+      "fallback_templates": []
+    },
+    {
+      "id": "website_feature_highlight",
+      "scene": "website",
+      "page_types": ["feature"],
+      "target_type": "feature",
+      "keywords_zh": ["功能介绍", "产品特性", "能力一览", "解决方案详情"],
+      "routing_notes_zh": [
+        "适用于以产品能力/解决方案模块为主的介绍页，优先使用 website-feature-solution 作为结构壳。",
+        "当需求仍强调\"官网首页 / 首屏品牌叙事 + CTA\"时，应优先回到 website_landing_marketing。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/website/website-feature-solution.html"
+      ],
+      "fallback_templates": [
+        "examples/website/website-complete.html"
+      ]
+    },
+    {
+      "id": "website_pricing_page",
+      "scene": "website",
+      "page_types": ["pricing"],
+      "target_type": "pricing",
+      "keywords_zh": ["定价", "价格方案", "套餐", "订阅", "报价"],
+      "routing_notes_zh": [
+        "适用于以套餐/价格对比为主的定价页，可参考 website-complete 中的 pricing 模块壳结构；`website-showcase` 属于 demo/forbidden，不应进入主链路由说明。",
+        "若需求只是在首页展示一小块价格示意，不需要完整定价页，应仍视为 landing 场景。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/website/website-complete.html"
+      ],
+      "fallback_templates": []
+    },
+    {
+      "id": "ue5_overlay_mode_1_single_hud",
+
+      "scene": "ue5_overlay",
+      "page_types": ["overlay_dashboard", "data_viz"],
+      "layout_mode": 1,
+      "target_mode": 1,
+      "keywords_zh": ["运行监控", "态势感知", "单 HUD", "数据可视化 HUD"],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/ue5-overlay/ue5_overlay_data_viz.html"
+      ],
+      "fallback_templates": [],
+      "module_preference_zh": [
+        "默认推荐出现 HUD（topbar-hud）与至少 1 个 world-marker；仅当 PRD 明确要求\"全屏仅三维视口、无 HUD\"时才省略 HUD。",
+        "alert-center 与 detail-panel 通常不需要；若 PRD 强调\"右侧详情\"或\"告警中心\"，应考虑改用 Mode 2 或 Mode 3。"
+      ]
+    },
+    {
+      "id": "ue5_overlay_minimal_no_hud",
+      "scene": "ue5_overlay",
+      "page_types": ["overlay_dashboard", "minimal_overlay"],
+      "layout_mode": "minimal",
+      "target_mode": "minimal",
+      "keywords_zh": ["极简 overlay", "minimal overlay", "无 HUD", "仅 world-marker", "基础安全区骨架"],
+      "routing_notes_zh": [
+        "仅当 PRD 明确要求无 HUD、无告警中心、无持续展开的详情面板，且只保留安全区骨架 + world-marker / 少量轻量说明时，才命中该任务。",
+        "若 PRD 仍要求顶部全局指标、班次 KPI 或 HUD 快速操作，应优先回到 ue5_overlay_mode_1_single_hud，而不是继续使用 minimal overlay。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/ue5-overlay/ue5_overlay_minimal_no_hud.html"
+      ],
+      "fallback_templates": []
+    },
+    {
+      "id": "ue5_overlay_mode_2_hud_sidepanel",
+      "scene": "ue5_overlay",
+      "page_types": ["overlay_dashboard"],
+      "layout_mode": 2,
+      "target_mode": 2,
+      "keywords_zh": ["运行监控", "质量追踪", "侧边详情面板", "HUD 详情联动"],
+      "routing_notes_zh": [
+        "默认归类为 layout_mode 2：顶部 HUD + 单侧质量 / 设备详情面板 + world-marker。",
+        "当 PRD 仅提到\"质量追踪 / 异常信息 / world-marker\"而未明确提出\"告警中心 / Dock / 驾驶舱 / 双侧固定面板\"等语义时，必须保持在 Mode 2。"
+      ],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/ue5-overlay/ue5_overlay_quality_tracking.html"
+      ],
+      "fallback_templates": [
+        "examples/ue5-overlay/ue5_overlay_data_viz.html"
+      ],
+      "module_preference_zh": [
+        "默认推荐保留 HUD（topbar-hud + topbar-hud--with-sidepanel）、单侧 detail-panel 与 world-marker 组合；缺少 detail-panel 时更接近 Mode 1。",
+        "若 PRD 未提到\"告警中心 / 告警列表\"，不应主动引入完整 alert-center 面板；只需在 HUD 或 detail-panel 内以卡片形式表达告警。"
+      ]
+    },
+    {
+      "id": "ue5_overlay_mode_3_hud_alert_center",
+      "scene": "ue5_overlay",
+      "page_types": ["overlay_dashboard"],
+      "layout_mode": 3,
+      "target_mode": 3,
+      "keywords_zh": ["运行监控", "告警中心", "告警列表", "告警监控大屏"],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/ue5-overlay/ue5_overlay_dashboard.html"
+      ],
+      "fallback_templates": [
+        "examples/ue5-overlay/ue5_overlay_quality_tracking.html"
+      ],
+      "module_preference_zh": [
+        "alert-center 为 Mode 3 的核心模块，理论上必须出现；缺失时将触发壳过轻 Guard 并建议降级为 Mode 2。",
+        "默认推荐保留 HUD（topbar-hud）与 world-marker，用于承载全局态势和空间投射；detail-panel 可选，用于承载选中告警或设备详情。"
+      ]
+    },
+    {
+      "id": "ue5_overlay_digital_twin_cockpit",
+      "scene": "ue5_overlay",
+      "page_types": ["digital_twin_dashboard"],
+      "target_mode": "N/A",
+      "keywords_zh": ["数字孪生驾驶舱", "数字孪生监控", "三维数字孪生"],
+      "must_keywords_zh": [
+        "驾驶舱",
+        "cockpit",
+        "control center"
+      ],
+      "routing_notes_zh": [
+        "仅在 PRD 明确提出\"数字孪生驾驶舱 / cockpit / control center\"等语义时才可命中本任务。",
+        "如果只是普通运行监控 / 质量追踪需求，不得直接选择数字孪生驾驶舱或 Mode 5 级别布局。"
+      ],
+      "preferred_level": "level_2",
+      "primary_templates": [
+        "examples/ue5-overlay/digital_twin_overlay_dashboard.html"
+      ],
+      "fallback_templates": [
+        "examples/ue5-overlay/ue5_overlay_sidepanel_dock_layout.html"
+      ],
+      "module_preference_zh": [
+        "默认包含左右 detail-panel、world-marker 与可能的 Dock 组合，是最重型的 Overlay 配置；很多项目会选择弱化 HUD，仅保留系统栏与关键状态指示。",
+        "alert-center 可选：当驾驶舱以告警为主线时，推荐保留结构化 alert-center；当以工艺流或多视图联动为主时，可将告警收敛在右侧 detail-panel 内。"
+      ]
+    },
+    {
+      "id": "ai_assistant_workspace",
+      "scene": "ai_assistant",
+      "page_types": ["assistant_workspace"],
+      "semantic_archetype": "ai_workspace_home",
+      "semantic_note_zh": "b-system-ai-assistant.html 的语义原型是 ai_workspace_home，不是 b_system 子模板。物理文件路径 examples/b-system/ 是历史遗留，不代表其框架层或场景归属为 b_system。",
+      "keywords_zh": ["AI 工作台", "AI 工作台首页", "AI 协作首页", "AI 协同首页", "AI 协同运营工作台", "协同运营工作台", "异常分析首页", "异常协同首页", "对话驱动首页", "左侧固定 AI 助手区", "左侧 AI 工作区", "AI-first 工作台", "AI-first dashboard", "AI 分析型首页", "智能助手界面", "工具执行界面"],
+      "keywords_en": ["assistant workspace", "ai workspace home", "ai collaboration home", "anomaly analysis home", "conversation-first workspace", "ai-first dashboard"],
+      "routing_notes_zh": [
+        "当页面主任务是围绕当前异常 / 对象持续与 AI 协作，通过 AI 快速形成判断，再结合右侧业务证据完成下钻与处置时，必须优先命中 ai_assistant_workspace。",
+        "首页主链必须是先进入 AI 协作，再结合右侧业务内容完成判断与下钻；若主任务仍是 KPI 总览 / 趋势浏览 / 运营看板，应回退为 b_system_dashboard_overview。",
+        "如果去掉左侧 AI 区后页面仍完整成立为普通后台首页，说明 AI 不是一级结构，不应判为 assistant_workspace。",
+        "⚠️ 框架层路由禁令：禁止先选 b_system 壳（b-layout-sidebar → b-main → b-content），再往 b-content 内塞 ai-workspace。正确路由为：ai_assistant scene → ai-workspace 一级壳 → left_ai_dock + right_business_context。"
+      ],
+      "frame_shell_guidance_zh": {
+        "primary_shell": "ai-workspace",
+        "primary_shell_note": "ai-workspace 是框架层一级壳，等价于 b_system 中 b-layout-sidebar 的地位",
+        "left_zone": "left_ai_dock（当前实现类名：assistant-sidebar）",
+        "right_zone": "right_business_context（业务证据区）",
+        "system_rail_optional": "b-layout-sidebar + b-sidebar 可选保留，角色为 system_rail（轻量系统导轨），不是主框架",
+        "forbidden_routing": "b-content > ai-workspace（ai-workspace 不得是 b-content 的子节点）"
+      },
+      "module_preference_zh": [
+        "left_ai_dock（assistant-sidebar）是一级核心区：承接当前上下文、多轮对话、快捷提问、输入区、建议动作摘要。",
+        "right_business_context 是二级支撑区：提供关键指标、重点对象 / 异常对象、趋势图 / 风险分布、最近问题与下钻入口。",
+        "禁止将 left_ai_dock 设计为普通 content-card，禁止与图表、列表、指标卡以同级栅格均分排布。"
+      ],
+      "preferred_level": "level_2",
+      "primary_templates": [
+        "examples/b-system/b-system-ai-assistant.html"
+      ],
+      "template_scene_note_zh": "模板路径虽在 examples/b-system/ 下，但 scene 归属为 ai_assistant，不得以 b_system 视角读取其框架层",
+      "fallback_templates": []
+    },
+    {
+      "id": "presentation_product_story",
+      "scene": "presentation",
+      "page_types": ["product_presentation", "business_report"],
+      "keywords_zh": ["产品介绍", "方案汇报", "商业汇报"],
+      "preferred_level": "level_1",
+      "primary_templates": [
+        "examples/presentation/presentation-product.html",
+        "examples/presentation/presentation-business.html"
+      ],
+      "fallback_templates": [
+        "examples/presentation/presentation-planning.html"
+      ]
+    }
+  ]
+}

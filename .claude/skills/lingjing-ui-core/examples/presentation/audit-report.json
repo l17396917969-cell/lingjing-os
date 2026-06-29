@@ -1,0 +1,78 @@
+{
+  "_meta": {
+    "auditor": "skill-audit.js v1.3.0",
+    "skill_version": "3.1.0"
+  },
+  "file": "examples/presentation/presentation-business.html",
+  "page_path": "C:\\Users\\houyn\\Desktop\\UI规范skill迭代\\lingjing-ui-core\\examples\\presentation\\presentation-business.html",
+  "scene": "presentation",
+  "task_id": null,
+  "audit_command": "node scripts/skill-audit.js \"examples/presentation/presentation-business.html\" --scene presentation",
+  "timestamp": "2026-04-16T14:25:03.202Z",
+  "pass": true,
+  "summary": {
+    "total_classes": 74,
+    "unknown_classes": 0,
+    "demo_only_classes": 0,
+    "alias_not_normalized": 0,
+    "candidate_classes": 0,
+    "project_scoped_classes": 0,
+    "style_tag_violations": 0,
+    "inline_style_violations": 1,
+    "demo_modifier_leaks": 0,
+    "table_overflow_issues": 0,
+    "frame_shell_missing": "N/A",
+    "frame_shell_valid": "N/A",
+    "navigation_closure_valid": "N/A",
+    "delivery_boundary_valid": "N/A",
+    "section_rhythm_valid": "N/A",
+    "ai_first_workspace_valid": "N/A",
+    "ai_workspace_origin_valid": "N/A",
+    "ai_first_workspace_violations": "N/A",
+    "ai_workspace_origin_errors": "N/A",
+    "implemented_page_count": "N/A",
+    "future_page_count": "N/A",
+    "planned_page_count": "MANUAL_REQUIRED",
+    "delivered_page_count": "MANUAL_REQUIRED",
+    "core_page_count": "MANUAL_REQUIRED",
+    "delivery_scope": "partial",
+    "delivery_scope_basis": "machine_lower_bound_only",
+    "style_integrity_valid": false,
+    "broken_resource_refs": 0,
+    "resource_closure_ok": true,
+    "official_resource_source_valid": true,
+    "official_resource_required": [
+      "lingjing-core-presentation.css",
+      "lucide-umd-500.js"
+    ],
+    "official_resource_verified": [
+      "../../components/dist/lingjing-core-presentation.css",
+      "../../scripts/lucide-umd-500.js"
+    ],
+    "official_resource_missing": [],
+    "official_resource_unverified": [],
+    "bare_echarts_init": 0,
+    "audit_exit_code": 1,
+    "blocking_error_checks": [],
+    "warning_checks": [
+      "inline_style_leak"
+    ],
+    "template_grade": "candidate",
+    "template_categories": [
+      "candidate"
+    ],
+    "template_scene_from_registry": "presentation",
+    "template_allowed_tasks": []
+  },
+  "fail_items": [
+    {
+      "check": "inline_style_leak",
+      "severity": "WARN",
+      "count": 1,
+      "detail": [
+        "<i data-lucide=\"moon\" class=\"icon-dark\" style=\"display: none;\">..."
+      ]
+    }
+  ],
+  "delivery_gate": "PASS — 可继续交付"
+}
