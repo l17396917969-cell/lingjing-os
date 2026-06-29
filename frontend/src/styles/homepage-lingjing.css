@@ -2825,7 +2825,7 @@
 }
 
 .pj-hv3-briefing-text {
-  margin-bottom: 20px;
+  margin-bottom: 12px;
 }
 
 .pj-hv3-briefing-headline {
@@ -3947,45 +3947,17 @@
   min-height: 0;
 }
 
-/* ── 自定义滚动条：hover 时显示，平时隐藏 ──────────────────────────────── */
+/* ── 滚动条隐藏：内容仍可滚动，无轨道占位 ──────────────────────────────── */
 
 .pj-hv3-main-col::-webkit-scrollbar,
 .pj-hv3-timeline-list::-webkit-scrollbar {
-  width: 4px;
-}
-
-.pj-hv3-main-col::-webkit-scrollbar-track,
-.pj-hv3-timeline-list::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.pj-hv3-main-col::-webkit-scrollbar-thumb,
-.pj-hv3-timeline-list::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 4px;
-  transition: background 0.2s;
-}
-
-.pj-hv3-main-col:hover::-webkit-scrollbar-thumb,
-.pj-hv3-timeline-list:hover::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--neutral-800) 15%, transparent);
-}
-
-.pj-hv3-main-col::-webkit-scrollbar-thumb:hover,
-.pj-hv3-timeline-list::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--neutral-800) 28%, transparent);
+  display: none;
 }
 
 /* Firefox */
 .pj-hv3-main-col,
 .pj-hv3-timeline-list {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-
-.pj-hv3-main-col:hover,
-.pj-hv3-timeline-list:hover {
-  scrollbar-color: color-mix(in srgb, var(--neutral-800) 15%, transparent) transparent;
+  scrollbar-width: none;
 }
 
 /* ── 响应式 ───────────────────────────────────────────────────────────────── */
@@ -4070,7 +4042,7 @@
 }
 
 .pj-hv3-briefing-text--top {
-  padding-bottom: 16px;
+  padding-bottom: 0;
 }
 
 .pj-hv3-wb-headline {

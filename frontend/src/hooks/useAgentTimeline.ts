@@ -3,7 +3,7 @@ import { useRole } from '@/context/RoleContext';
 
 const API_BASE = '/api/v1/home/agent-timeline';
 const REQUEST_TIMEOUT_MS = 8000;
-const POLL_INTERVAL_MS = 5000;
+const POLL_INTERVAL_MS = 30000;
 
 export interface AgentTimelineItemVM {
   id: string;

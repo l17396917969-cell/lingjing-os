@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 const API_BASE = '/api/v1/home';
 const REQUEST_TIMEOUT_MS = 8000;
-const POLL_INTERVAL_MS = 8000;
+const POLL_INTERVAL_MS = 30000;
 
 export interface DecisionUrgencyVM {
   label: string;
