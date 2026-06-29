@@ -125,6 +125,19 @@ export default function EventDefinitionPage() {
     } catch (e) {
       console.warn('Failed to record confirmed event:', e);
     }
+    try {
+      await fetch('/api/v1/define/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event_name: trimmedName,
+          ontology_nodes: selectedNodeIds,
+          logic: aiLogic || '',
+        }),
+      });
+    } catch (e) {
+      console.warn('Failed to register event to rule engine:', e);
+    }
     setShowSuccess(true);
     setTimeout(() => navigate('/define/discoveries'), 2500);
   };
@@ -381,6 +394,9 @@ export default function EventDefinitionPage() {
                 >
                   <CheckCircle size={52} color="var(--color-signal-green)" />
                   <h2>{eventName.trim()} 已创建</h2>
+                  <p style={{ fontSize: 13, color: 'var(--theme-text-secondary)', marginTop: 4 }}>
+                    规则骨架已写入引擎管道，前往规则管理补全触发条件
+                  </p>
                 </motion.div>
               </motion.div>
             )}

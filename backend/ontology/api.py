@@ -8429,6 +8429,165 @@ def admin_delete_rule(rule_id: str):
     return {"code": 0, "message": f"rule '{rule_id}' deleted"}
 
 
+# ── /define 三层注册表写入 ────────────────────────────────────────────────────
+
+import re as _re
+
+def _slugify(name: str) -> str:
+    """事件名 → ASCII slug（中文字符用 hash 替代）。"""
+    ascii_part = name.encode("ascii", "ignore").decode().lower()
+    slug = _re.sub(r"[^a-z0-9]+", "_", ascii_part).strip("_")
+    if not slug:
+        slug = "evt_" + format(abs(hash(name)) % 0xFFFFFF, "06x")
+    return slug[:40]
+
+
+def _append_category_meta(path: str, rule_id: str, event_name: str, agent_role: str) -> None:
+    """在 category_meta.py 的哨兵注释前插入占位条目。"""
+    sentinel = "    # 下一条场景线在此追加，proposal_action 零改动："
+    entry = (
+        f'    "{rule_id}": _meta(\n'
+        f'        agent_label="待配置",\n'
+        f'        agent_role="{agent_role}",\n'
+        f'        ctx_key=None,\n'
+        f'        approve_message=lambda ctx, e: "已确认 {event_name}",\n'
+        f'        reject_message=lambda ctx, e: "已暂缓 {event_name}",\n'
+        f'        approve_receipt=lambda ctx, e: "已确认 {event_name}",\n'
+        f'        reject_receipt=lambda ctx, e: "已暂缓 {event_name}",\n'
+        f"    ),\n"
+    )
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if f'"{rule_id}":' in text:
+        return
+    if sentinel in text:
+        text = text.replace(sentinel, entry + sentinel)
+    else:
+        # 哨兵丢失，在 CATEGORY_META 闭合 } 前追加
+        idx = text.rfind("}")
+        if idx != -1:
+            text = text[:idx] + entry + text[idx:]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+def _append_card_scenario(path: str, rule_id: str, event_name: str, agent_role: str) -> None:
+    """在 card_scenarios.py 的哨兵注释前插入占位 CardScenario。"""
+    sentinel = "    # __define_insert_here__"
+    agent_label_map = {
+        "procurement": "采购助手",
+        "inspector": "设备助手",
+        "workshop_supervisor": "车间主任",
+        "engineer": "工艺助手",
+        "security": "安全助手",
+    }
+    agent_label = agent_label_map.get(agent_role, "待配置")
+    event_prefix = "EVT-" + rule_id.upper().replace("-", "_") + "-"
+    entry = (
+        f"    CardScenario(\n"
+        f'        key="{rule_id}",\n'
+        f'        event_prefix="{event_prefix}",\n'
+        f'        app_id="{rule_id}",\n'
+        f'        agent_role="{agent_role}",\n'
+        f'        agent_label="{agent_label}",\n'
+        f'        summary=lambda data, part_name: f"{{part_name}} {event_name}",\n'
+        f'        urgency=lambda evt, data: {{"label": "{event_name}", "level": "medium"}},\n'
+        f"        primary_action=_review_action,\n"
+        f"        impact_meta=lambda data: {{}},\n"
+        f"        meta_chips=lambda item: [],\n"
+        f"        deep_query=_generic_deep,\n"
+        f"        detail_route=lambda item: None,\n"
+        f"    ),\n"
+    )
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    if f'key="{rule_id}"' in text:
+        return
+    if sentinel in text:
+        text = text.replace(sentinel, entry + sentinel)
+    else:
+        idx = text.rfind("]")
+        if idx != -1:
+            text = text[:idx] + entry + text[idx:]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
+class _DefineRegisterPayload(BaseModel):
+    event_name: str
+    ontology_nodes: list[str] = []
+    logic: str = ""
+    agent_role: str = ""
+
+
+@app.post("/api/v1/define/register")
+def define_register(payload: _DefineRegisterPayload):
+    """确认事件定义，同步写三层注册表骨架（event_rules.json / category_meta.py / card_scenarios.py）。"""
+    event_name = payload.event_name.strip()
+    if not event_name:
+        return {"code": 1, "message": "event_name 不能为空"}
+
+    rule_id = _slugify(event_name)
+
+    # 避免 rule_id 重复
+    existing = _rule_store.load_rule_dicts()
+    existing_ids = {r.get("rule_id") for r in existing}
+    base_id = rule_id
+    n = 2
+    while rule_id in existing_ids:
+        rule_id = f"{base_id}_{n}"
+        n += 1
+
+    # 推断 agent_role
+    agent_role = payload.agent_role.strip()
+    if not agent_role:
+        nodes_str = " ".join(payload.ontology_nodes).lower()
+        if any(w in nodes_str for w in ("equipment", "calibration", "device")):
+            agent_role = "inspector"
+        elif any(w in nodes_str for w in ("permission", "access", "facility")):
+            agent_role = "workshop_supervisor"
+        else:
+            agent_role = "procurement"
+
+    # 1. event_rules.json — 骨架（跳过 EventRule 校验，trigger 待管理员补全）
+    skeleton: dict = {
+        "rule_id": rule_id,
+        "description": event_name,
+        "origin": "define",
+        "source": {"driver": "mock_objects", "object_prefix": ""},
+        "trigger": {},
+        "emit": {
+            "category": rule_id,
+            "agent_role": agent_role,
+            "proposal_id_tpl": f"PROP-{rule_id.upper()}-{{node_id}}",
+            "event_id_tpl": f"EVT-{rule_id.upper()}-{{node_id}}",
+        },
+        "heal": {"dismiss_reason": ""},
+    }
+    rules = _rule_store.load_rule_dicts()
+    rules.append(skeleton)
+    _rule_store.save_rule_dicts(rules)
+
+    # 2. category_meta.py
+    cat_meta_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        "category_meta.py",
+    )
+    try:
+        _append_category_meta(cat_meta_path, rule_id, event_name, agent_role)
+    except Exception as exc:
+        logger.warning("category_meta.py 追加失败: %s", exc)
+
+    # 3. card_scenarios.py
+    scenarios_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "card_scenarios.py")
+    try:
+        _append_card_scenario(scenarios_path, rule_id, event_name, agent_role)
+    except Exception as exc:
+        logger.warning("card_scenarios.py 追加失败: %s", exc)
+
+    return {"code": 0, "rule_id": rule_id, "message": f"三层注册表已写入，rule_id={rule_id}"}
+
+
 # ── Run ───────────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":

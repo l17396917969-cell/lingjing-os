@@ -460,18 +460,20 @@ export default function AdminRulesPage() {
                     <th>数据驱动</th>
                     <th>触发条件</th>
                     <th>分配角色</th>
+                    <th>来源</th>
                     <th>描述</th>
                     {isAdmin && <th className="pj-schema-col-actions">操作</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredRules.length === 0 && (
-                    <tr><td colSpan={isAdmin ? 7 : 6} className="pj-schema-empty-cell">
+                    <tr><td colSpan={isAdmin ? 8 : 7} className="pj-schema-empty-cell">
                       {search ? '无匹配规则' : '暂无规则'}
                     </td></tr>
                   )}
                   {filteredRules.map(r => {
                     const emit = r.emit as Record<string, string> | undefined;
+                    const isFromDefine = r.origin === 'define';
                     return (
                       <tr key={String(r.rule_id)} className="pj-schema-row">
                         <td><span className="pj-rule-driver-tag">{catLabel(r)}</span></td>
@@ -479,6 +481,11 @@ export default function AdminRulesPage() {
                         <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
                         <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
                         <td>{emit?.agent_role || <span className="pj-rule-empty">—</span>}</td>
+                        <td>
+                          {isFromDefine
+                            ? <span className="pj-rule-driver-tag" style={{ background: 'color-mix(in srgb, var(--color-signal-green, #22c55e) 12%, transparent)', color: 'var(--color-signal-green, #22c55e)' }}>事件定义</span>
+                            : <span className="pj-rule-empty">手动</span>}
+                        </td>
                         <td className="pj-admin-rules-desc">{String(r.description ?? '—')}</td>
                         {isAdmin && (
                           <td className="pj-schema-col-actions">

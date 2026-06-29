@@ -782,6 +782,7 @@ CARD_SCENARIOS: list[CardScenario] = [
         event_factory=_equipment_event,
         receipt=_equipment_receipt,
     ),
+    # __define_insert_here__
 ]
 
 
