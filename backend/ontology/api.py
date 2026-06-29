@@ -1458,6 +1458,14 @@ _RULE_RECOMMENDATIONS: list[dict] = [
         "suggestedOwner": "仓库主管",
     },
     {
+        "match": {"appId": "material-shortage", "businessImpactLevel": "critical"},
+        "recommendedAction": "立即安排紧急补货采购",
+        "actionDescription": "库存已跌至安全线 30% 以下，近期工单消耗将加速触发断料。建议立即核查替代料可用性并下达紧急采购订单。",
+        "escalationReason": "库存水位严重偏低，属于供应链主动预警最高级，需在当日内启动采购动作。",
+        "nextStep": "进入落地行动建议，选择供应商并下达采购订单",
+        "suggestedOwner": "采购主管",
+    },
+    {
         "match": {"appId": "material-shortage", "businessImpactLevel": "high"},
         "recommendedAction": "核查补货计划与供应商交期",
         "actionDescription": "物料库存低于安全线，建议核查现有补货计划是否已下达，并确认供应商最新交期。",
