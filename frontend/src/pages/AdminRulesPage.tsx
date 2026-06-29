@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { ChevronDown, ChevronRight, Loader2, Plus, Pencil, Trash2, X } from 'lucide-react';
 import PageTransition from '@/components/layout/PageTransition';
 import { useRole } from '@/context/RoleContext';
@@ -9,6 +10,28 @@ const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || 'http://localhost:8082
 const DRIVERS = ['mock_objects', 'inventree_api', 'mysql'] as const;
 const OPERATORS = ['lt_today', 'near_days', 'le_days_threshold', 'lt', 'le', 'gt', 'ge'] as const;
 const THRESHOLD_KINDS = ['const', 'self_field', 'linked_object'] as const;
+
+const DRIVER_LABELS: Record<string, string> = {
+  mock_objects: '模拟数据',
+  inventree_api: 'InvenTree API',
+  mysql: 'MySQL',
+};
+
+const OPERATOR_LABELS: Record<string, string> = {
+  lt_today: '< 今天（已逾期）',
+  near_days: '临近天数窗口',
+  le_days_threshold: '≤ 阈值天数',
+  lt: '< 阈值',
+  le: '≤ 阈值',
+  gt: '> 阈值',
+  ge: '≥ 阈值',
+};
+
+const THRESHOLD_LABELS: Record<string, string> = {
+  const: '常量',
+  self_field: '对象自身字段',
+  linked_object: '关联对象属性',
+};
 
 type RuleDict = Record<string, unknown>;
 
@@ -101,164 +124,170 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
 
   const showThreshold = String(trg.operator ?? '') !== 'lt_today';
 
-  return (
-    <div className="pj-drawer-overlay" onClick={onClose}>
-      <div className="pj-drawer" onClick={e => e.stopPropagation()}>
-        <div className="pj-drawer-header">
-          <span className="pj-drawer-title">{isNew ? '新建规则' : `编辑规则 · ${form.rule_id}`}</span>
-          <button className="pj-drawer-close" onClick={onClose}><X size={16} /></button>
+  return createPortal(
+    <div className="pj-hv3-card-modal-mask" onClick={onClose}>
+      <div className="pj-hv3-card-modal pj-rules-modal" onClick={e => e.stopPropagation()}>
+
+        {/* 标题行 */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+          <h3 className="pj-hv3-card-modal-title" style={{ margin: 0 }}>
+            {isNew ? '新建规则' : `编辑规则 · ${form.rule_id}`}
+          </h3>
+          <button className="pj-icon-btn" onClick={onClose}><X size={16} /></button>
         </div>
 
-        <div className="pj-drawer-body">
-          {/* 基础字段 */}
-          <div className="pj-form-section">
-            <label className="pj-form-label">rule_id *</label>
-            <input className="pj-form-input" value={String(form.rule_id ?? '')}
+        {/* 表单（可滚动） */}
+        <div className="pj-schema-form pj-rules-modal-body">
+
+          <label className="pj-schema-field">
+            <span className="pj-schema-field-label">规则 ID *</span>
+            <input className="pj-schema-field-input" value={String(form.rule_id ?? '')}
               onChange={e => set(['rule_id'], e.target.value)}
-              disabled={!isNew} placeholder="e.g. po_overdue" />
-          </div>
+              disabled={!isNew} placeholder="如 po_overdue" />
+          </label>
 
-          <div className="pj-form-section">
-            <label className="pj-form-label">描述</label>
-            <input className="pj-form-input" value={String(form.description ?? '')}
+          <label className="pj-schema-field">
+            <span className="pj-schema-field-label">描述</span>
+            <input className="pj-schema-field-input" value={String(form.description ?? '')}
               onChange={e => set(['description'], e.target.value)} />
-          </div>
+          </label>
 
-          <div className="pj-form-row">
-            <div className="pj-form-section">
-              <label className="pj-form-label">数据源 driver *</label>
-              <select className="pj-form-select" value={src.driver ?? 'mock_objects'}
+          <div className="pj-rules-field-row">
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">数据驱动 *</span>
+              <select className="pj-schema-field-input pj-rules-select" value={src.driver ?? 'mock_objects'}
                 onChange={e => set(['source', 'driver'], e.target.value)}>
-                {DRIVERS.map(d => <option key={d} value={d}>{d}</option>)}
+                {DRIVERS.map(d => <option key={d} value={d}>{DRIVER_LABELS[d] ?? d}</option>)}
               </select>
-            </div>
+            </label>
             {src.driver === 'mock_objects' && (
-              <div className="pj-form-section">
-                <label className="pj-form-label">object_prefix *</label>
-                <input className="pj-form-input" value={src.object_prefix ?? ''}
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">对象前缀 *</span>
+                <input className="pj-schema-field-input" value={src.object_prefix ?? ''}
                   onChange={e => set(['source', 'object_prefix'], e.target.value)}
-                  placeholder="e.g. po:" />
-              </div>
+                  placeholder="如 po:" />
+              </label>
             )}
           </div>
 
-          <div className="pj-form-row">
-            <div className="pj-form-section">
-              <label className="pj-form-label">触发字段</label>
-              <input className="pj-form-input" value={String(trg.field ?? '')}
+          <div className="pj-rules-field-row">
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">触发字段</span>
+              <input className="pj-schema-field-input" value={String(trg.field ?? '')}
                 onChange={e => set(['trigger', 'field'], e.target.value)}
-                placeholder="e.g. data.expected_arrival" />
-            </div>
-            <div className="pj-form-section">
-              <label className="pj-form-label">算子 *</label>
-              <select className="pj-form-select" value={String(trg.operator ?? 'lt_today')}
+                placeholder="如 data.expected_arrival" />
+            </label>
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">比较方式 *</span>
+              <select className="pj-schema-field-input pj-rules-select" value={String(trg.operator ?? 'lt_today')}
                 onChange={e => set(['trigger', 'operator'], e.target.value)}>
-                {OPERATORS.map(o => <option key={o} value={o}>{o}</option>)}
+                {OPERATORS.map(o => <option key={o} value={o}>{OPERATOR_LABELS[o] ?? o}</option>)}
               </select>
-            </div>
+            </label>
           </div>
 
           {showThreshold && (
-            <div className="pj-form-row">
-              <div className="pj-form-section">
-                <label className="pj-form-label">threshold.kind</label>
-                <select className="pj-form-select" value={String(thr.kind ?? 'const')}
+            <div className="pj-rules-field-row">
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">阈值来源</span>
+                <select className="pj-schema-field-input pj-rules-select" value={String(thr.kind ?? 'const')}
                   onChange={e => set(['trigger', 'threshold', 'kind'], e.target.value)}>
-                  {THRESHOLD_KINDS.map(k => <option key={k} value={k}>{k}</option>)}
+                  {THRESHOLD_KINDS.map(k => <option key={k} value={k}>{THRESHOLD_LABELS[k] ?? k}</option>)}
                 </select>
-              </div>
-              <div className="pj-form-section">
-                <label className="pj-form-label">threshold.value</label>
-                <input className="pj-form-input" value={String(thr.value ?? '')}
+              </label>
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">阈值</span>
+                <input className="pj-schema-field-input" value={String(thr.value ?? '')}
                   onChange={e => set(['trigger', 'threshold', 'value'], e.target.value)}
                   placeholder="数值或字段路径" />
-              </div>
+              </label>
             </div>
           )}
 
-          <div className="pj-form-section">
-            <label className="pj-form-label">分配角色 (agent_role)</label>
-            <select className="pj-form-select" value={emit.agent_role ?? ''}
+          <label className="pj-schema-field">
+            <span className="pj-schema-field-label">分配角色</span>
+            <select className="pj-schema-field-input pj-rules-select" value={emit.agent_role ?? ''}
               onChange={e => set(['emit', 'agent_role'], e.target.value)}>
               <option value="">（无）</option>
               {roles.map(r => <option key={r} value={r}>{r}</option>)}
             </select>
-          </div>
+          </label>
 
-          <div className="pj-form-row">
-            <div className="pj-form-section">
-              <label className="pj-form-label">category</label>
-              <input className="pj-form-input" value={emit.category ?? ''}
+          <div className="pj-rules-field-row">
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">决策分类</span>
+              <input className="pj-schema-field-input" value={emit.category ?? ''}
                 onChange={e => set(['emit', 'category'], e.target.value)}
-                placeholder="e.g. po_expedite" />
-            </div>
-            <div className="pj-form-section">
-              <label className="pj-form-label">recommendation_path</label>
-              <input className="pj-form-input" value={emit.recommendation_path ?? ''}
+                placeholder="如 po_expedite" />
+            </label>
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">推荐动作路径</span>
+              <input className="pj-schema-field-input" value={emit.recommendation_path ?? ''}
                 onChange={e => set(['emit', 'recommendation_path'], e.target.value)}
-                placeholder="e.g. po_expedite" />
-            </div>
+                placeholder="如 po_expedite" />
+            </label>
           </div>
 
-          <div className="pj-form-row">
-            <div className="pj-form-section">
-              <label className="pj-form-label">proposal_id_tpl</label>
-              <input className="pj-form-input" value={emit.proposal_id_tpl ?? ''}
+          <div className="pj-rules-field-row">
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">提案 ID 模板</span>
+              <input className="pj-schema-field-input" value={emit.proposal_id_tpl ?? ''}
                 onChange={e => set(['emit', 'proposal_id_tpl'], e.target.value)}
                 placeholder="PROP-PO-EXPEDITE-{po_id}" />
-            </div>
-            <div className="pj-form-section">
-              <label className="pj-form-label">event_id_tpl</label>
-              <input className="pj-form-input" value={emit.event_id_tpl ?? ''}
+            </label>
+            <label className="pj-schema-field">
+              <span className="pj-schema-field-label">事件 ID 模板</span>
+              <input className="pj-schema-field-input" value={emit.event_id_tpl ?? ''}
                 onChange={e => set(['emit', 'event_id_tpl'], e.target.value)}
                 placeholder="EVT-PO-OVERDUE-{po_id}" />
-            </div>
+            </label>
           </div>
 
-          <div className="pj-form-section">
-            <label className="pj-form-label">heal.dismiss_reason</label>
-            <input className="pj-form-input" value={heal.dismiss_reason ?? ''}
+          <label className="pj-schema-field">
+            <span className="pj-schema-field-label">解除说明</span>
+            <input className="pj-schema-field-input" value={heal.dismiss_reason ?? ''}
               onChange={e => set(['heal', 'dismiss_reason'], e.target.value)} />
-          </div>
+          </label>
 
           {/* 高级字段（折叠） */}
-          <button className="pj-drawer-collapse" onClick={() => setAdvancedOpen(v => !v)}>
+          <button type="button" className="pj-rules-collapse" onClick={() => setAdvancedOpen(v => !v)}>
             {advancedOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-            <span>高级字段（filter / conditions / context_fields）</span>
+            <span>高级字段（前置过滤 / 附加条件 / 上下文字段）</span>
           </button>
 
           {advancedOpen && (
-            <div className="pj-form-advanced">
-              <div className="pj-form-section">
-                <label className="pj-form-label">filter（JSON 数组）</label>
-                <textarea className="pj-form-textarea" rows={4} value={filterJson}
+            <>
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">前置过滤（JSON 数组）</span>
+                <textarea className="pj-schema-field-textarea" rows={3} value={filterJson}
                   onChange={e => setFilterJson(e.target.value)} />
-              </div>
-              <div className="pj-form-section">
-                <label className="pj-form-label">conditions（JSON 数组）</label>
-                <textarea className="pj-form-textarea" rows={6} value={condJson}
+              </label>
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">附加条件（JSON 数组）</span>
+                <textarea className="pj-schema-field-textarea" rows={4} value={condJson}
                   onChange={e => setCondJson(e.target.value)} />
-              </div>
-              <div className="pj-form-section">
-                <label className="pj-form-label">context_fields（JSON 数组）</label>
-                <textarea className="pj-form-textarea" rows={8} value={ctxJson}
+              </label>
+              <label className="pj-schema-field">
+                <span className="pj-schema-field-label">上下文字段（JSON 数组）</span>
+                <textarea className="pj-schema-field-textarea" rows={6} value={ctxJson}
                   onChange={e => setCtxJson(e.target.value)} />
-              </div>
-            </div>
+              </label>
+            </>
           )}
         </div>
 
-        {error && <div className="pj-drawer-error">{error}</div>}
+        {error && <div className="pj-schema-form-error">{error}</div>}
 
-        <div className="pj-drawer-footer">
-          <button className="pj-sub-btn pj-sub-btn--ghost" onClick={onClose} disabled={saving}>取消</button>
-          <button className="pj-sub-btn pj-sub-btn--approve" onClick={handleSave} disabled={saving}>
-            {saving ? <Loader2 size={14} className="pj-spin" /> : null}
+        <div className="pj-hv3-card-modal-actions" style={{ marginTop: 16 }}>
+          <button type="button" className="pj-hv3-card-modal-cancel" onClick={onClose} disabled={saving}>取消</button>
+          <button type="button" className="pj-schema-modal-confirm" onClick={handleSave} disabled={saving}>
+            {saving && <Loader2 size={14} className="pj-spin" style={{ marginRight: 4 }} />}
             保存
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
@@ -327,13 +356,15 @@ export default function AdminRulesPage() {
     loadRules();
   }
 
-  const src = (r: RuleDict) => {
+  const srcLabel = (r: RuleDict) => {
     const s = r.source as Record<string, string> | undefined;
-    return s?.driver ?? '—';
+    return DRIVER_LABELS[s?.driver ?? ''] ?? s?.driver ?? '—';
   };
-  const trg = (r: RuleDict) => {
+  const trgLabel = (r: RuleDict) => {
     const t = r.trigger as Record<string, unknown> | undefined;
-    return `${t?.field ?? '—'} · ${t?.operator ?? '—'}`;
+    const field = String(t?.field ?? '').replace(/^data\./, '');
+    const op = String(t?.operator ?? '');
+    return field ? `${field} ${OPERATOR_LABELS[op] ?? op}` : (OPERATOR_LABELS[op] ?? (op || '—'));
   };
 
   return (
@@ -361,8 +392,8 @@ export default function AdminRulesPage() {
             <table className="pj-admin-rules-table">
               <thead>
                 <tr>
-                  <th>rule_id</th>
-                  <th>数据源</th>
+                  <th>规则 ID</th>
+                  <th>数据驱动</th>
                   <th>触发条件</th>
                   <th>分配角色</th>
                   <th>描述</th>
@@ -378,8 +409,8 @@ export default function AdminRulesPage() {
                   return (
                     <tr key={String(r.rule_id)}>
                       <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
-                      <td><span className="pj-rule-driver-tag">{src(r)}</span></td>
-                      <td className="pj-admin-rules-trg">{trg(r)}</td>
+                      <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
+                      <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
                       <td>{emit?.agent_role || <span className="pj-rule-empty">—</span>}</td>
                       <td className="pj-admin-rules-desc">{String(r.description ?? '—')}</td>
                       {isAdmin && (
