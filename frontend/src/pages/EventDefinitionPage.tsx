@@ -374,8 +374,12 @@ export default function EventDefinitionPage() {
             )}
           </div>
 
-          {/* Right: Cypher preview */}
-          <SelectedNodesCypherPreview nodeIds={selectedNodeIds} />
+          {/* Right: 操作引导 / 事件预览 */}
+          <EventDefinitionGuide
+            nodeIds={selectedNodeIds}
+            nodeLabelMap={nodeLabelMap}
+            eventName={eventName}
+          />
 
           {/* Success Overlay */}
           <AnimatePresence>
@@ -407,51 +411,76 @@ export default function EventDefinitionPage() {
   );
 }
 
-function SelectedNodesCypherPreview({ nodeIds }: { nodeIds: string[] }) {
-  const [copied, setCopied] = useState(false);
-
-  const isEmpty = nodeIds.length === 0;
-
-  const cypher = isEmpty
-    ? ''
-    : nodeIds
-        .map((id, i) => `MATCH (n${i}:${id})`)
-        .concat([`RETURN ${nodeIds.map((_, i) => `n${i}`).join(', ')}`])
-        .join('\n');
-
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(cypher);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1400);
-  };
+function EventDefinitionGuide({
+  nodeIds,
+  nodeLabelMap,
+  eventName,
+}: {
+  nodeIds: string[];
+  nodeLabelMap: (id: string) => string;
+  eventName: string;
+}) {
+  const hasNodes = nodeIds.length > 0;
+  const hasName = eventName.trim().length > 0;
 
   return (
     <div className="pj-define-cypher-panel">
-      <div className="pj-define-cypher-header">
-        <h3 className="pj-define-cypher-title">本体查询预览</h3>
-        {!isEmpty && (
-          <button
-            className="pj-define-cypher-copy-btn"
-            onClick={() => void handleCopy()}
-          >
-            {copied ? '✓ 已复制' : 'Copy'}
-          </button>
-        )}
-      </div>
+      <h3 className="pj-define-cypher-title" style={{ flexShrink: 0 }}>
+        {hasNodes ? '事件预览' : '使用说明'}
+      </h3>
 
-      {isEmpty ? (
-        <div className="pj-define-cypher-empty">
-          <div className="pj-define-cypher-empty-icon">{ }</div>
-          <p>选择本体节点后</p>
-          <p>自动生成查询语句</p>
-        </div>
-      ) : (
-        <>
-          <pre className="pj-define-cypher-code">{cypher}</pre>
-          <div className="pj-define-cypher-count">
-            已选 <strong>{nodeIds.length}</strong> 个本体节点
+      {!hasNodes && (
+        <div className="pj-define-guide-steps">
+          <div className="pj-define-guide-step">
+            <span className="pj-define-guide-num">1</span>
+            <span>从左侧侧边栏将节点拖入画布，或直接点击图谱中的节点</span>
           </div>
-        </>
+          <div className="pj-define-guide-step">
+            <span className="pj-define-guide-num">2</span>
+            <span>在顶部输入栏填写事件名称（必填）</span>
+          </div>
+          <div className="pj-define-guide-step">
+            <span className="pj-define-guide-num">3</span>
+            <span>点击「AI 事件发现」让系统分析这些节点的潜在异常</span>
+          </div>
+          <div className="pj-define-guide-step">
+            <span className="pj-define-guide-num">4</span>
+            <span>点「确认生成」，规则骨架自动写入巡检引擎</span>
+          </div>
+          <div className="pj-define-guide-note">
+            生成后前往「规则管理」补全触发条件，引擎即可识别该场景
+          </div>
+        </div>
+      )}
+
+      {hasNodes && (
+        <div className="pj-define-guide-preview">
+          <div className="pj-define-preview-row">
+            <span className="pj-define-preview-label">事件名称</span>
+            <span className="pj-define-preview-val" style={{ color: hasName ? 'var(--theme-text-primary)' : 'var(--theme-text-tertiary)' }}>
+              {hasName ? eventName.trim() : '请在顶部输入栏填写'}
+            </span>
+          </div>
+          <div className="pj-define-preview-row">
+            <span className="pj-define-preview-label">关联节点</span>
+            <div className="pj-define-preview-nodes">
+              {nodeIds.map(id => (
+                <span key={id} className="pj-define-preview-node">{nodeLabelMap(id)}</span>
+              ))}
+            </div>
+          </div>
+          <div className="pj-define-preview-row">
+            <span className="pj-define-preview-label">引擎入口</span>
+            <span className="pj-define-preview-val" style={{ color: 'var(--theme-text-tertiary)', fontSize: 12 }}>
+              确认生成后自动写入三层注册表
+            </span>
+          </div>
+          {!hasName && (
+            <div className="pj-define-guide-note" style={{ marginTop: 8 }}>
+              还差一步：在顶部输入框填写事件名称，即可点「确认生成」
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

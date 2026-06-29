@@ -478,6 +478,90 @@
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.05);
 }
 
+/* ── Guide / Preview panel（右侧替换 Cypher 面板）── */
+.pj-define-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.pj-define-guide-step {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: var(--font-size-sm);
+  color: var(--theme-text-secondary);
+  line-height: 1.6;
+}
+
+.pj-define-guide-num {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-primary) 12%, transparent);
+  color: var(--theme-primary);
+  font-size: 11px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.pj-define-guide-note {
+  font-size: var(--font-size-xs);
+  color: var(--theme-text-tertiary);
+  background: color-mix(in srgb, var(--theme-primary) 5%, transparent);
+  border-radius: 8px;
+  padding: 10px 12px;
+  line-height: 1.6;
+}
+
+.pj-define-guide-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  flex: 1;
+}
+
+.pj-define-preview-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pj-define-preview-label {
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  color: var(--theme-text-tertiary);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.pj-define-preview-val {
+  font-size: var(--font-size-base);
+  font-weight: 500;
+  color: var(--theme-text-primary);
+}
+
+.pj-define-preview-nodes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.pj-define-preview-node {
+  font-size: var(--font-size-sm);
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--theme-primary) 8%, transparent);
+  color: var(--theme-primary);
+  font-weight: 500;
+}
+
 /* ── Success overlay ── */
 .pj-define-success-overlay {
   position: absolute;
