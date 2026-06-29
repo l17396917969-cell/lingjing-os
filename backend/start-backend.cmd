@@ -23,6 +23,12 @@ if errorlevel 1 (
   echo [setup] 虚拟环境初始化完成
 )
 
+:: .env 首次自动生成（已存在则不覆盖，保留用户自定义值）
+if not exist "%~dp0.env" (
+  echo [setup] 未找到 .env，从 .env.example 自动生成...
+  copy /Y "%~dp0.env.example" "%~dp0.env" >nul
+)
+
 :: 飞轮运行时状态文件:首次启动从 seed/ 拷贝干净基线(已存在则保留现场累积态,不覆盖)
 for %%F in (proposals.json patterns.json scenario_knowledge.json prediction_traces.json) do (
   if not exist "%~dp0%%F" (
