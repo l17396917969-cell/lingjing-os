@@ -5592,6 +5592,41 @@ def get_draft_po(event_id: str):
     if not evt:
         raise HTTPException(404, f"Event {event_id} not found")
 
+    # po_expedite：逾期 PO 催单，数据在 proposals 的 po_overdue_context
+    if evt.get("appId") == "po-overdue" or event_id.startswith("EVT-PO-OVERDUE-"):
+        proposals = _get_proposals_cached()
+        prop = next(
+            (p for p in proposals
+             if p.get("eventId") == event_id and p.get("category") == "po_expedite"),
+            None,
+        )
+        if prop:
+            ctx = prop.get("po_overdue_context") or {}
+            rec = prop.get("recommendation") or {}
+            return {
+                "draft_pos": [{
+                    "id": prop.get("id", event_id),
+                    "po_number": ctx.get("po_reference", ctx.get("po_id", "")),
+                    "status": prop.get("status", "pending_approval"),
+                    "part_name": ctx.get("part_name", prop.get("partName", "")),
+                    "supplier_name": ctx.get("supplier_name"),
+                    "quantity": ctx.get("qty_ordered"),
+                    "unit_price": None,
+                    "total_amount": None,
+                    "standard_price": None,
+                    "price_premium_pct": None,
+                    "estimated_delivery": ctx.get("expected_arrival"),
+                    "notes": rec.get("reason", ""),
+                    "category": "po_expedite",
+                    "days_overdue": ctx.get("days_overdue"),
+                    "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+                    "tracking": prop.get("tracking"),
+                    "approved_at": prop.get("approved_at"),
+                }],
+                "candidates": [],
+                "shortage_without_po": [],
+            }
+
     links = _MOCK_EVENT_LINKS.get(event_id, {})
     draft_po_id = links.get("draft_po") or (_MOCK_DRAFT_PO.get(event_id) or {}).get("id")
 

@@ -3624,7 +3624,7 @@
 .pj-dpo-recovery-footer { display: flex; flex-direction: column; gap: 4px; }
 .pj-dpo-sla { font-size: 12px; color: var(--warning-base); font-weight: 500; }
 .pj-dpo-cost-note { font-size: 12px; color: var(--theme-text-tertiary); }
-.pj-dpo-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.pj-dpo-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .pj-dpo-btn { display: flex; align-items: center; gap: 5px; padding: 7px 12px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; border: none; transition: background 0.12s; }
 .pj-dpo-btn--confirm { background: var(--theme-primary); color: var(--bg-card-solid); }
 .pj-dpo-btn--confirm:hover { opacity: 0.88; }
@@ -3654,6 +3654,10 @@
 .pj-dpo-empty-title { font-size: 14px; font-weight: 600; color: var(--theme-text-secondary); margin: 0 0 6px 0; }
 .pj-dpo-empty-reason { font-size: 12px; color: var(--theme-text-tertiary); margin: 0 0 12px 0; }
 .pj-dpo-alt-btn { display: inline-flex; align-items: center; gap: 5px; padding: 7px 14px; border-radius: 6px; font-size: 12px; font-weight: 500; cursor: pointer; border: none; background: color-mix(in srgb, var(--theme-primary) 8%, transparent); color: var(--theme-primary); }
+.pj-dpo-overdue-banner { display: flex; align-items: center; gap: 6px; padding: 7px 10px; border-radius: 6px; background: color-mix(in srgb, var(--error-base) 8%, transparent); color: var(--error-base); font-size: 12px; font-weight: 500; }
+.pj-dpo-overdue-banner strong { font-weight: 700; }
+.pj-dpo-overdue-rate { margin-left: auto; color: color-mix(in srgb, var(--theme-text-secondary) 80%, transparent); font-weight: 400; }
+.pj-dpo-expedite-note { font-size: 12px; color: var(--theme-text-secondary); margin: 0; line-height: 1.6; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--neutral-200) 40%, transparent); }
 
 /* ── AgentWorkPanel ─────────────────────────────────────────────────────── */
 .pj-awp-root { padding: 14px; background: var(--bg-card); border: 1px solid color-mix(in srgb, var(--theme-primary) 12%, transparent); border-radius: 10px; }

@@ -43,7 +43,7 @@ interface DraftPO {
   id: string;
   part_name: string;
   supplier_name: string | null;
-  quantity: number;
+  quantity: number | null;
   unit_price: number | null;
   total_amount: number | null;
   standard_price: number | null;
@@ -53,7 +53,11 @@ interface DraftPO {
   notes?: string;
   tracking?: ProposalTracking | null;
   approved_at?: string | null;
-  category?: string | null;  // proposal 业务分类（purchase_order / substitution_request）
+  category?: string | null;
+  // po_expedite 额外字段
+  po_number?: string | null;
+  days_overdue?: number | null;
+  supplier_on_time_rate?: number | null;
 }
 
 interface ShortageWithoutPO {
@@ -279,18 +283,33 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
           approved: '已确认', mock_executed: '执行中', rejected: '已否决',
         };
 
+        const isExpedite = po.category === 'po_expedite';
+
         return (
           <div key={po.id} className={`pj-dpo-card pj-dpo-card--${status}`}>
             {/* PO 头部 */}
             <div className="pj-dpo-header">
               <div>
                 <span className="pj-dpo-part">{po.part_name}</span>
-                <span className="pj-dpo-id">{po.id}</span>
+                <span className="pj-dpo-id">{po.po_number ?? po.id}</span>
               </div>
               <span className={`pj-dpo-status pj-dpo-status--${status}`}>
-                {statusLabel[status]}
+                {isExpedite && status === 'pending_approval' ? '待催单' : statusLabel[status]}
               </span>
             </div>
+
+            {/* 逾期告警（po_expedite 专属） */}
+            {isExpedite && po.days_overdue != null && (
+              <div className="pj-dpo-overdue-banner">
+                <AlertTriangle size={13} />
+                <span>已逾期 <strong>{po.days_overdue}</strong> 天</span>
+                {po.supplier_on_time_rate != null && (
+                  <span className="pj-dpo-overdue-rate">
+                    供应商准时率 {Math.round(po.supplier_on_time_rate * 100)}%
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* 关键数字 */}
             <div className="pj-dpo-meta-grid">
@@ -298,10 +317,12 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
                 <span className="pj-dpo-meta-label">供应商</span>
                 <span className="pj-dpo-meta-val">{po.supplier_name ?? '待确认'}</span>
               </div>
-              <div className="pj-dpo-meta-item">
-                <span className="pj-dpo-meta-label">数量</span>
-                <span className="pj-dpo-meta-val">{po.quantity} 件</span>
-              </div>
+              {po.quantity != null && (
+                <div className="pj-dpo-meta-item">
+                  <span className="pj-dpo-meta-label">{isExpedite ? '订购数量' : '数量'}</span>
+                  <span className="pj-dpo-meta-val">{po.quantity} 件</span>
+                </div>
+              )}
               {po.unit_price != null && (
                 <div className="pj-dpo-meta-item">
                   <span className="pj-dpo-meta-label">单价</span>
@@ -316,7 +337,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
               )}
               {po.estimated_delivery && (
                 <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">预计到货</span>
+                  <span className="pj-dpo-meta-label">{isExpedite ? '原计划到货' : '预计到货'}</span>
                   <span className="pj-dpo-meta-val">{po.estimated_delivery}</span>
                 </div>
               )}
@@ -328,8 +349,13 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
               )}
             </div>
 
-            {/* 恢复预测摘要 */}
-            {recovery && (status === 'pending_approval' || status === 'pending') && (
+            {/* 催单建议（po_expedite + notes） */}
+            {isExpedite && po.notes && (
+              <p className="pj-dpo-expedite-note">{po.notes}</p>
+            )}
+
+            {/* 恢复预测摘要（仅缺料场景） */}
+            {!isExpedite && recovery && (status === 'pending_approval' || status === 'pending') && (
               <div className="pj-dpo-recovery">
                 <p className="pj-dpo-recovery-title">恢复预测</p>
                 <div className="pj-dpo-timeline">
@@ -393,7 +419,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
                   onClick={() => callAction(po, 'approve')}
                 >
                   {busy ? <Loader2 size={13} className="pj-stepflow-spin" /> : <CheckCircle size={13} />}
-                  确认下达
+                  {isExpedite ? '发送催单' : '确认下达'}
                 </button>
                 <button
                   type="button"
@@ -402,7 +428,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
                   onClick={() => callAction(po, 'reject')}
                 >
                   {busy ? <Loader2 size={13} className="pj-stepflow-spin" /> : <XCircle size={13} />}
-                  否决
+                  {isExpedite ? '暂不处理' : '否决'}
                 </button>
                 <button type="button" className="pj-dpo-btn pj-dpo-btn--alt" onClick={() => navigate('/workbench/substitution-review')}>
                   <Wrench size={13} /> 申请替代件
