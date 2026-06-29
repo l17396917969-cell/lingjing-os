@@ -16,7 +16,7 @@ def test_po_overdue_produces_po_expedite(all_objects, today, now_zulu, assert_en
     """Rule: po_overdue / Condition: 已下达 PO 且 expected_arrival < today 未到货
     / Expected: 产出 category=po_expedite 的催单 proposal（rule_id≠category）。"""
     out = ir.generate_po_overdue(all_objects, today, now_zulu=now_zulu)
-    assert len(out) == 5, f"po_overdue 期望 5 条（当前 mock），实得 {len(out)}"
+    assert len(out) == 4, f"po_overdue 期望 4 条（当前 mock），实得 {len(out)}"
     for proposal in out.values():
         assert_engine_proposal(proposal, expected_category="po_expedite")
         assert "po_overdue_context" in proposal
@@ -26,7 +26,7 @@ def test_po_at_risk_produces_radar(all_objects, today, now_zulu, assert_engine_p
     """Rule: po_at_risk / Condition: 未逾期但临近交期 + 准时率<0.9 或风险标记
     / Expected: 产出 category=po_at_risk 的雷达预测 proposal。"""
     out = ir.generate_po_at_risk(all_objects, today, now_zulu=now_zulu)
-    assert len(out) == 1, f"po_at_risk 期望 1 条（当前 mock），实得 {len(out)}"
+    assert len(out) == 2, f"po_at_risk 期望 2 条（当前 mock），实得 {len(out)}"
     for proposal in out.values():
         assert_engine_proposal(proposal, expected_category="po_at_risk")
         assert "po_at_risk_context" in proposal

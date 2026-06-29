@@ -96,7 +96,7 @@ def all_objects() -> dict:
 
 @pytest.fixture(scope="session")
 def today() -> date:
-    return date.today()
+    return date(2026, 6, 23)  # 与 now_zulu 对齐，避免日期漂移断测
 
 
 @pytest.fixture(scope="session")
