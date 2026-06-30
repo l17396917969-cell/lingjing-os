@@ -27,9 +27,11 @@ import orchestrator as orch
 @pytest.fixture(autouse=True)
 def _isolate(monkeypatch):
     """切断落盘与后台 tracking 任务，让 proposal_action 成为纯函数。"""
-    monkeypatch.setattr(orch, "_save_proposals", lambda *a, **k: None)
+    import proposal_action as pa
+    monkeypatch.setattr(pa, "_save_proposals", lambda *a, **k: None)
     monkeypatch.setattr(orch, "_schedule_proposal_tracking", lambda *a, **k: None)
-    monkeypatch.setattr(orch, "_append_receipt", lambda *a, **k: None)
+    monkeypatch.setattr(orch, "_complete_tracking_step", lambda *a, **k: None)
+    monkeypatch.setattr(pa, "_append_receipt", lambda *a, **k: None)
 
 
 def _seed(pid: str, category: str, extra: dict | None = None):
