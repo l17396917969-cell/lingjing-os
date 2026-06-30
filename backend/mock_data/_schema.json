@@ -1,7 +1,8 @@
 {
-  "_schema_version": "1.5",
+  "_schema_version": "2.0",
   "_design_principle": "Palantir Foundry Ontology compatible. 13-concept coverage: ObjectType / InterfaceType / PropertyType / SharedPropertyType / Derived / LinkType / Link / Object / ObjectSet / OntologyQuery / ActionType / Function / Permission. Single Source of Truth for all views (graph, cards, timeline, decision_chain).",
   "_changelog": [
+    "v2.0 (2026-06-30): 吸纳苗壮行业本体 — +18 ObjectType（A组12领域实体+B组3事件型+C组1物料配套+D组2零件交付/日计划）、warning_threshold→WarningConfig 泛化升级、+27 LinkType、+2 ActionType（RenewPermission/ConfirmUpgrade）。ObjectType 14→32。来源：苗壮 35 ObjectType 行业本体，按\"概念收/物理绑定丢\"规则筛选对齐。",
     "v1.5 (2026-06-23): 补 901 事件3 本体契约 — +5 ObjectType（access_permission/warning_record/warning_detail/workshop_supervisor/warning_threshold）+5 LinkType；字段按真实 api_name 命名，field_meta 带 physical_column 锚定 MySQL 列名（接 Neo4j/MySQL 零翻译）；warning_detail 为图谱枢纽，修复 901 节点孤岛。现有实例 key 不改名（option A 纯增量，不碰决策卡链路）",
     "v1.4 (2026-06-12): 新增 PurchaseOrder ObjectType + ORDERED/PLACED_WITH LinkType；为决策卡 EVT-PO-OVERDUE 与缺料工作面在途 PO 状态段提供真相源",
     "v1.3 (2026-06-09): 对齐 Palantir kinetic 层 — 新增 _action_types（4 个核心 ActionType + mcp_tool_name 真实工具名 + preconditions + permission_scope 预留）；为 /cosmos 节点详情抽屉提供 available_actions 数据源",
@@ -987,11 +988,11 @@
       "fill_color": "#9333ea",
       "file": "objects/workshop_supervisor.json"
     },
-    "warning_threshold": {
+    "WarningConfig": {
       "id_prefix": "warning_threshold:",
       "primary_key": "threshold_id",
-      "display_name": "预警阈值",
-      "description": "901厂房权限到期预警的阈值配置（如提前7天预警）",
+      "display_name": "预警配置",
+      "description": "预警规则配置。定义不同事件类型的预警触发条件（提前天数、预警级别、通知方式等），是所有事件类型的统一预警配置入口",
       "implements": [],
       "_rid": "ri.obj.warning_threshold",
       "source_system": "default_db/evt_warning_threshold",
@@ -1004,7 +1005,10 @@
         "threshold_value",
         "wt_is_enabled",
         "wt_created_at",
-        "wt_updated_at"
+        "wt_updated_at",
+        "event_type",
+        "notify_channels",
+        "severity"
       ],
       "field_meta": {
         "threshold_id": {
@@ -1026,9 +1030,9 @@
           "physical_column": "threshold_type"
         },
         "threshold_value": {
-          "display_name": "阈值数值",
+          "display_name": "预警天数",
           "data_type": "DT_INTEGER",
-          "description": "阈值数值（如7表示提前7天预警）",
+          "description": "提前预警天数（如7表示提前7天预警）",
           "physical_column": "threshold_value"
         },
         "wt_is_enabled": {
@@ -1048,11 +1052,1118 @@
           "data_type": "DT_DATETIME",
           "description": "记录更新时间",
           "physical_column": "updated_at"
+        },
+        "event_type": {
+          "display_name": "适用事件类型",
+          "data_type": "DT_STRING",
+          "description": "适用的事件类型（如 permission_expiry/part_shortage/spec_upgrade），为空则全局生效"
+        },
+        "severity": {
+          "display_name": "预警级别",
+          "data_type": "DT_STRING",
+          "description": "预警严重级别（如 HIGH/MEDIUM/LOW）"
+        },
+        "notify_channels": {
+          "display_name": "通知渠道",
+          "data_type": "DT_STRING",
+          "description": "通知渠道列表（如 in_app/email/sms）"
         }
       },
-      "domain": "facility",
+      "domain": "config",
+      "fill_color": "#ef4444",
+      "file": "objects/warning_configs.json"
+    },
+    "Personnel": {
+      "id_prefix": "person:",
+      "primary_key": "person_id",
+      "display_name": "人员",
+      "description": "工厂人员信息，含姓名、部门、工号、联系方式",
+      "implements": [],
+      "required_fields": [
+        "person_id",
+        "name",
+        "department_id"
+      ],
+      "optional_fields": [
+        "job_title",
+        "phone",
+        "email",
+        "workshop_id"
+      ],
+      "field_meta": {
+        "person_id": {
+          "display_name": "工号",
+          "data_type": "DT_STRING",
+          "description": "人员工号（主键）"
+        },
+        "name": {
+          "display_name": "姓名",
+          "data_type": "DT_STRING",
+          "description": "人员姓名"
+        },
+        "department_id": {
+          "display_name": "所属部门",
+          "data_type": "DT_STRING",
+          "description": "所属部门编号"
+        },
+        "job_title": {
+          "display_name": "职务",
+          "data_type": "DT_STRING",
+          "description": "职务/岗位"
+        },
+        "phone": {
+          "display_name": "联系电话",
+          "data_type": "DT_STRING",
+          "description": "联系电话"
+        },
+        "email": {
+          "display_name": "邮箱",
+          "data_type": "DT_STRING",
+          "description": "电子邮箱"
+        },
+        "workshop_id": {
+          "display_name": "所属车间",
+          "data_type": "DT_STRING",
+          "description": "所属车间编号"
+        }
+      },
+      "domain": "organization",
+      "fill_color": "#a855f7",
+      "file": "objects/personnel.json"
+    },
+    "Department": {
+      "id_prefix": "dept:",
+      "primary_key": "dept_id",
+      "display_name": "部门",
+      "description": "组织架构部门，含部门名称、上级部门、负责人",
+      "implements": [],
+      "required_fields": [
+        "dept_id",
+        "dept_name"
+      ],
+      "optional_fields": [
+        "parent_dept_id",
+        "manager_id",
+        "description"
+      ],
+      "field_meta": {
+        "dept_id": {
+          "display_name": "部门编号",
+          "data_type": "DT_STRING",
+          "description": "部门唯一编号（主键）"
+        },
+        "dept_name": {
+          "display_name": "部门名称",
+          "data_type": "DT_STRING",
+          "description": "部门名称"
+        },
+        "parent_dept_id": {
+          "display_name": "上级部门",
+          "data_type": "DT_STRING",
+          "description": "上级部门编号"
+        },
+        "manager_id": {
+          "display_name": "负责人",
+          "data_type": "DT_STRING",
+          "description": "部门负责人工号"
+        },
+        "description": {
+          "display_name": "描述",
+          "data_type": "DT_STRING",
+          "description": "部门职责描述"
+        }
+      },
+      "domain": "organization",
+      "fill_color": "#c084fc",
+      "file": "objects/departments.json"
+    },
+    "Workshop": {
+      "id_prefix": "workshop:",
+      "primary_key": "workshop_id",
+      "display_name": "车间/厂房",
+      "description": "生产车间/厂房，含厂房编号、名称、类型",
+      "implements": [],
+      "required_fields": [
+        "workshop_id",
+        "workshop_name"
+      ],
+      "optional_fields": [
+        "workshop_type",
+        "location",
+        "description"
+      ],
+      "field_meta": {
+        "workshop_id": {
+          "display_name": "车间编号",
+          "data_type": "DT_STRING",
+          "description": "车间唯一编号（主键）"
+        },
+        "workshop_name": {
+          "display_name": "车间名称",
+          "data_type": "DT_STRING",
+          "description": "车间/厂房名称"
+        },
+        "workshop_type": {
+          "display_name": "车间类型",
+          "data_type": "DT_STRING",
+          "description": "如 装配/机加/表面处理"
+        },
+        "location": {
+          "display_name": "位置",
+          "data_type": "DT_STRING",
+          "description": "车间地理位置"
+        },
+        "description": {
+          "display_name": "描述",
+          "data_type": "DT_STRING",
+          "description": "车间说明"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#14b8a6",
+      "file": "objects/workshops.json"
+    },
+    "Station": {
+      "id_prefix": "station:",
+      "primary_key": "station_id",
+      "display_name": "站位",
+      "description": "装配站位，飞机装配线中的工作位置，含所属车间、站位编码",
+      "implements": [],
+      "required_fields": [
+        "station_id",
+        "station_code",
+        "workshop_id"
+      ],
+      "optional_fields": [
+        "station_name",
+        "aircraft_model_id"
+      ],
+      "field_meta": {
+        "station_id": {
+          "display_name": "站位编号",
+          "data_type": "DT_STRING",
+          "description": "站位唯一编号（主键）"
+        },
+        "station_code": {
+          "display_name": "站位编码",
+          "data_type": "DT_STRING",
+          "description": "站位编码（如 ST01）"
+        },
+        "station_name": {
+          "display_name": "站位名称",
+          "data_type": "DT_STRING",
+          "description": "站位名称（如 机身站位3）"
+        },
+        "workshop_id": {
+          "display_name": "所属车间",
+          "data_type": "DT_STRING",
+          "description": "所属车间编号"
+        },
+        "aircraft_model_id": {
+          "display_name": "适用机型",
+          "data_type": "DT_STRING",
+          "description": "适用机型编号"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#06b6d4",
+      "file": "objects/stations.json"
+    },
+    "Warehouse": {
+      "id_prefix": "wh:",
+      "primary_key": "warehouse_id",
+      "display_name": "仓库",
+      "description": "物料仓库，含仓库编号、名称、类型",
+      "implements": [],
+      "required_fields": [
+        "warehouse_id",
+        "warehouse_name"
+      ],
+      "optional_fields": [
+        "warehouse_type",
+        "location"
+      ],
+      "field_meta": {
+        "warehouse_id": {
+          "display_name": "仓库编号",
+          "data_type": "DT_STRING",
+          "description": "仓库唯一编号（主键）"
+        },
+        "warehouse_name": {
+          "display_name": "仓库名称",
+          "data_type": "DT_STRING",
+          "description": "仓库名称"
+        },
+        "warehouse_type": {
+          "display_name": "仓库类型",
+          "data_type": "DT_STRING",
+          "description": "如 原材料/成品/半成品"
+        },
+        "location": {
+          "display_name": "位置",
+          "data_type": "DT_STRING",
+          "description": "仓库位置"
+        }
+      },
+      "domain": "supply_chain",
+      "fill_color": "#eab308",
+      "file": "objects/warehouses.json"
+    },
+    "AircraftModel": {
+      "id_prefix": "aircraft:",
+      "primary_key": "model_id",
+      "display_name": "机型",
+      "description": "飞机型号，含型号编码、名称、系列",
+      "implements": [],
+      "required_fields": [
+        "model_id",
+        "model_code"
+      ],
+      "optional_fields": [
+        "model_name",
+        "series",
+        "description"
+      ],
+      "field_meta": {
+        "model_id": {
+          "display_name": "机型编号",
+          "data_type": "DT_STRING",
+          "description": "机型唯一编号（主键）"
+        },
+        "model_code": {
+          "display_name": "机型编码",
+          "data_type": "DT_STRING",
+          "description": "机型编码（如 J-20）"
+        },
+        "model_name": {
+          "display_name": "机型名称",
+          "data_type": "DT_STRING",
+          "description": "机型全称"
+        },
+        "series": {
+          "display_name": "系列",
+          "data_type": "DT_STRING",
+          "description": "所属系列"
+        },
+        "description": {
+          "display_name": "描述",
+          "data_type": "DT_STRING",
+          "description": "机型说明"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#f43f5e",
+      "file": "objects/aircraft_models.json"
+    },
+    "Sortie": {
+      "id_prefix": "sortie:",
+      "primary_key": "sortie_id",
+      "display_name": "架次",
+      "description": "飞机架次，某机型下的具体生产批次/架次号",
+      "implements": [],
+      "required_fields": [
+        "sortie_id",
+        "sortie_code",
+        "aircraft_model_id"
+      ],
+      "optional_fields": [
+        "sortie_name",
+        "batch_id",
+        "status"
+      ],
+      "field_meta": {
+        "sortie_id": {
+          "display_name": "架次编号",
+          "data_type": "DT_STRING",
+          "description": "架次唯一编号（主键）"
+        },
+        "sortie_code": {
+          "display_name": "架次号",
+          "data_type": "DT_STRING",
+          "description": "架次号（如 #07）"
+        },
+        "sortie_name": {
+          "display_name": "架次名称",
+          "data_type": "DT_STRING",
+          "description": "架次描述名称"
+        },
+        "aircraft_model_id": {
+          "display_name": "所属机型",
+          "data_type": "DT_STRING",
+          "description": "所属机型编号"
+        },
+        "batch_id": {
+          "display_name": "所属批次",
+          "data_type": "DT_STRING",
+          "description": "所属生产批次编号"
+        },
+        "status": {
+          "display_name": "架次状态",
+          "data_type": "DT_STRING",
+          "description": "如 在产/已交付"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#ec4899",
+      "file": "objects/sorties.json"
+    },
+    "ProcessSpec": {
+      "id_prefix": "spec:",
+      "primary_key": "spec_id",
+      "display_name": "工艺规程",
+      "description": "工艺规程管控文件，定义产品的制造工艺标准、适用范围和版本历史。区别于 ProcessRoute（工序编排），ProcessSpec 是管控文件本身",
+      "implements": [],
+      "required_fields": [
+        "spec_id",
+        "spec_name"
+      ],
+      "optional_fields": [
+        "spec_code",
+        "current_version_id",
+        "applicable_model",
+        "lifecycle_status",
+        "description"
+      ],
+      "field_meta": {
+        "spec_id": {
+          "display_name": "规程编号",
+          "data_type": "DT_STRING",
+          "description": "工艺规程唯一编号（主键）"
+        },
+        "spec_name": {
+          "display_name": "规程名称",
+          "data_type": "DT_STRING",
+          "description": "工艺规程名称"
+        },
+        "spec_code": {
+          "display_name": "规程编码",
+          "data_type": "DT_STRING",
+          "description": "规程编码"
+        },
+        "current_version_id": {
+          "display_name": "当前版本",
+          "data_type": "DT_STRING",
+          "description": "当前有效版本编号"
+        },
+        "applicable_model": {
+          "display_name": "适用机型",
+          "data_type": "DT_STRING",
+          "description": "适用的机型编号"
+        },
+        "lifecycle_status": {
+          "display_name": "生命周期",
+          "data_type": "DT_STRING",
+          "description": "如 ACTIVE/DEPRECATED"
+        },
+        "description": {
+          "display_name": "描述",
+          "data_type": "DT_STRING",
+          "description": "规程说明"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#8b5cf6",
+      "file": "objects/process_specs.json"
+    },
+    "ProcessSpecVersion": {
+      "id_prefix": "specver:",
+      "primary_key": "version_id",
+      "display_name": "工艺规程版本",
+      "description": "工艺规程的版本历史记录，含版次号、生效日期、变更说明",
+      "implements": [],
+      "required_fields": [
+        "version_id",
+        "spec_id",
+        "major_version",
+        "minor_version"
+      ],
+      "optional_fields": [
+        "effective_date",
+        "change_description",
+        "status"
+      ],
+      "field_meta": {
+        "version_id": {
+          "display_name": "版本编号",
+          "data_type": "DT_STRING",
+          "description": "版本唯一编号（主键）"
+        },
+        "spec_id": {
+          "display_name": "所属规程",
+          "data_type": "DT_STRING",
+          "description": "所属工艺规程编号"
+        },
+        "major_version": {
+          "display_name": "大版次",
+          "data_type": "DT_INTEGER",
+          "description": "大版次号"
+        },
+        "minor_version": {
+          "display_name": "小版次",
+          "data_type": "DT_INTEGER",
+          "description": "小版次号"
+        },
+        "effective_date": {
+          "display_name": "生效日期",
+          "data_type": "DT_DATETIME",
+          "description": "该版本生效日期"
+        },
+        "change_description": {
+          "display_name": "变更说明",
+          "data_type": "DT_STRING",
+          "description": "版本变更内容描述"
+        },
+        "status": {
+          "display_name": "版本状态",
+          "data_type": "DT_STRING",
+          "description": "如 active/superseded"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#7c3aed",
+      "file": "objects/process_spec_versions.json"
+    },
+    "NotifyConfig": {
+      "id_prefix": "notify:",
+      "primary_key": "config_id",
+      "display_name": "通知配置",
+      "description": "通知规则配置，定义通知渠道、模板和接收人规则",
+      "implements": [],
+      "required_fields": [
+        "config_id",
+        "event_type",
+        "notify_channel"
+      ],
+      "optional_fields": [
+        "template_id",
+        "recipient_role",
+        "is_enabled"
+      ],
+      "field_meta": {
+        "config_id": {
+          "display_name": "配置编号",
+          "data_type": "DT_STRING",
+          "description": "通知配置唯一编号（主键）"
+        },
+        "event_type": {
+          "display_name": "事件类型",
+          "data_type": "DT_STRING",
+          "description": "适用事件类型"
+        },
+        "notify_channel": {
+          "display_name": "通知渠道",
+          "data_type": "DT_STRING",
+          "description": "如 in_app/email/sms"
+        },
+        "template_id": {
+          "display_name": "通知模板",
+          "data_type": "DT_STRING",
+          "description": "通知内容模板编号"
+        },
+        "recipient_role": {
+          "display_name": "接收角色",
+          "data_type": "DT_STRING",
+          "description": "接收人角色"
+        },
+        "is_enabled": {
+          "display_name": "是否启用",
+          "data_type": "DT_BOOLEAN",
+          "description": "该通知配置是否启用"
+        }
+      },
+      "domain": "config",
+      "fill_color": "#f97316",
+      "file": "objects/notify_configs.json"
+    },
+    "Batch": {
+      "id_prefix": "batch:",
+      "primary_key": "batch_id",
+      "display_name": "批次",
+      "description": "生产批次，含批次号、所属机型、计划日期",
+      "implements": [],
+      "required_fields": [
+        "batch_id",
+        "batch_code",
+        "aircraft_model_id"
+      ],
+      "optional_fields": [
+        "start_date",
+        "end_date",
+        "status"
+      ],
+      "field_meta": {
+        "batch_id": {
+          "display_name": "批次编号",
+          "data_type": "DT_STRING",
+          "description": "生产批次唯一编号（主键）"
+        },
+        "batch_code": {
+          "display_name": "批次号",
+          "data_type": "DT_STRING",
+          "description": "批次编码"
+        },
+        "aircraft_model_id": {
+          "display_name": "机型",
+          "data_type": "DT_STRING",
+          "description": "所属机型编号"
+        },
+        "start_date": {
+          "display_name": "开始日期",
+          "data_type": "DT_DATETIME",
+          "description": "批次开始日期"
+        },
+        "end_date": {
+          "display_name": "结束日期",
+          "data_type": "DT_DATETIME",
+          "description": "批次计划结束日期"
+        },
+        "status": {
+          "display_name": "状态",
+          "data_type": "DT_STRING",
+          "description": "如 计划中/执行中/已完成"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#84cc16",
+      "file": "objects/batches.json"
+    },
+    "DispatchOrder": {
+      "id_prefix": "dispatch:",
+      "primary_key": "dispatch_id",
+      "display_name": "派工号",
+      "description": "派工单据，将工序任务分配到具体人员和站位",
+      "implements": [],
+      "required_fields": [
+        "dispatch_id",
+        "station_id",
+        "person_id",
+        "process_step_id"
+      ],
+      "optional_fields": [
+        "dispatch_date",
+        "due_date",
+        "status",
+        "qty_assigned"
+      ],
+      "field_meta": {
+        "dispatch_id": {
+          "display_name": "派工号",
+          "data_type": "DT_STRING",
+          "description": "派工唯一编号（主键）"
+        },
+        "station_id": {
+          "display_name": "站位",
+          "data_type": "DT_STRING",
+          "description": "派工站位编号"
+        },
+        "person_id": {
+          "display_name": "人员",
+          "data_type": "DT_STRING",
+          "description": "指派人员工号"
+        },
+        "process_step_id": {
+          "display_name": "工序",
+          "data_type": "DT_STRING",
+          "description": "执行的工序编号"
+        },
+        "dispatch_date": {
+          "display_name": "派工日期",
+          "data_type": "DT_DATETIME",
+          "description": "派工下发日期"
+        },
+        "due_date": {
+          "display_name": "完工日期",
+          "data_type": "DT_DATETIME",
+          "description": "要求完工日期"
+        },
+        "status": {
+          "display_name": "状态",
+          "data_type": "DT_STRING",
+          "description": "如 待执行/执行中/已完成"
+        },
+        "qty_assigned": {
+          "display_name": "分配数量",
+          "data_type": "DT_INTEGER",
+          "description": "分配工作量"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#fb923c",
+      "file": "objects/dispatch_orders.json"
+    },
+    "StandardPartShortageAlert": {
+      "id_prefix": "alert:sp:",
+      "primary_key": "alert_id",
+      "display_name": "标准件缺件预警",
+      "description": "标准件（紧固件/连接件等）库存缺件预警事件。当配套物料不足时触发，连接缺失的物料、站位和架次",
+      "implements": [],
+      "required_fields": [
+        "alert_id",
+        "material_id",
+        "station_id",
+        "sortie_id",
+        "shortage_qty",
+        "alert_time"
+      ],
+      "optional_fields": [
+        "status",
+        "resolved_at",
+        "handler_id",
+        "batch_id",
+        "severity"
+      ],
+      "field_meta": {
+        "alert_id": {
+          "display_name": "预警编号",
+          "data_type": "DT_STRING",
+          "description": "预警事件唯一编号（主键）"
+        },
+        "material_id": {
+          "display_name": "短缺物料",
+          "data_type": "DT_STRING",
+          "description": "短缺的物料编号"
+        },
+        "station_id": {
+          "display_name": "影响站位",
+          "data_type": "DT_STRING",
+          "description": "受影响的站位编号"
+        },
+        "sortie_id": {
+          "display_name": "影响架次",
+          "data_type": "DT_STRING",
+          "description": "受影响的架次编号"
+        },
+        "shortage_qty": {
+          "display_name": "缺件数量",
+          "data_type": "DT_INTEGER",
+          "description": "短缺数量"
+        },
+        "alert_time": {
+          "display_name": "预警时间",
+          "data_type": "DT_DATETIME",
+          "description": "预警触发时间"
+        },
+        "status": {
+          "display_name": "处理状态",
+          "data_type": "DT_STRING",
+          "description": "如 pending/acknowledged/resolved"
+        },
+        "resolved_at": {
+          "display_name": "解决时间",
+          "data_type": "DT_DATETIME",
+          "description": "缺件解决时间"
+        },
+        "handler_id": {
+          "display_name": "处理人",
+          "data_type": "DT_STRING",
+          "description": "处理人员工号"
+        },
+        "batch_id": {
+          "display_name": "关联批次",
+          "data_type": "DT_STRING",
+          "description": "关联生产批次"
+        },
+        "severity": {
+          "display_name": "严重级别",
+          "data_type": "DT_STRING",
+          "description": "如 HIGH/MEDIUM/LOW"
+        }
+      },
+      "domain": "event",
+      "fill_color": "#ef4444",
+      "file": "objects/standard_part_shortage_alerts.json"
+    },
+    "SpecUpgradeAlert": {
+      "id_prefix": "alert:su:",
+      "primary_key": "alert_id",
+      "display_name": "工艺升版预警",
+      "description": "工艺规程升版预警事件。当 MBPP 系统中的规程版本高于 MES 端当前执行版本时触发",
+      "implements": [],
+      "required_fields": [
+        "alert_id",
+        "spec_id",
+        "new_version_id",
+        "current_version_id",
+        "alert_time"
+      ],
+      "optional_fields": [
+        "station_id",
+        "status",
+        "resolved_at",
+        "handler_id",
+        "sortie_id"
+      ],
+      "field_meta": {
+        "alert_id": {
+          "display_name": "预警编号",
+          "data_type": "DT_STRING",
+          "description": "预警事件唯一编号（主键）"
+        },
+        "spec_id": {
+          "display_name": "工艺规程",
+          "data_type": "DT_STRING",
+          "description": "需升版的工艺规程编号"
+        },
+        "new_version_id": {
+          "display_name": "最新版本",
+          "data_type": "DT_STRING",
+          "description": "MBPP 最新规程版本"
+        },
+        "current_version_id": {
+          "display_name": "当前版本",
+          "data_type": "DT_STRING",
+          "description": "MES 端当前执行版本"
+        },
+        "alert_time": {
+          "display_name": "预警时间",
+          "data_type": "DT_DATETIME",
+          "description": "升版检测触发时间"
+        },
+        "station_id": {
+          "display_name": "关联站位",
+          "data_type": "DT_STRING",
+          "description": "受影响的站位编号"
+        },
+        "status": {
+          "display_name": "处理状态",
+          "data_type": "DT_STRING",
+          "description": "如 pending/confirmed/dismissed"
+        },
+        "resolved_at": {
+          "display_name": "确认时间",
+          "data_type": "DT_DATETIME",
+          "description": "升版确认时间"
+        },
+        "handler_id": {
+          "display_name": "处理人",
+          "data_type": "DT_STRING",
+          "description": "确认升版人员工号"
+        },
+        "sortie_id": {
+          "display_name": "关联架次",
+          "data_type": "DT_STRING",
+          "description": "关联架次编号"
+        }
+      },
+      "domain": "event",
+      "fill_color": "#dc2626",
+      "file": "objects/spec_upgrade_alerts.json"
+    },
+    "PartShortageAlert": {
+      "id_prefix": "alert:ps:",
+      "primary_key": "alert_id",
+      "display_name": "零件缺件预警",
+      "description": "结构零件（框/梁/肋/蒙皮等非标准件）缺件预警事件。零件车间向装配车间交付不足时触发",
+      "implements": [],
+      "required_fields": [
+        "alert_id",
+        "material_id",
+        "delivery_id",
+        "station_id",
+        "shortage_qty",
+        "alert_time"
+      ],
+      "optional_fields": [
+        "sortie_id",
+        "status",
+        "resolved_at",
+        "handler_id",
+        "severity"
+      ],
+      "field_meta": {
+        "alert_id": {
+          "display_name": "预警编号",
+          "data_type": "DT_STRING",
+          "description": "预警事件唯一编号（主键）"
+        },
+        "material_id": {
+          "display_name": "短缺零件",
+          "data_type": "DT_STRING",
+          "description": "短缺的零件物料编号"
+        },
+        "delivery_id": {
+          "display_name": "交付订单",
+          "data_type": "DT_STRING",
+          "description": "关联的零件交付订单"
+        },
+        "station_id": {
+          "display_name": "影响站位",
+          "data_type": "DT_STRING",
+          "description": "受影响的站位编号"
+        },
+        "shortage_qty": {
+          "display_name": "缺件数量",
+          "data_type": "DT_INTEGER",
+          "description": "短缺数量"
+        },
+        "alert_time": {
+          "display_name": "预警时间",
+          "data_type": "DT_DATETIME",
+          "description": "预警触发时间"
+        },
+        "sortie_id": {
+          "display_name": "影响架次",
+          "data_type": "DT_STRING",
+          "description": "受影响的架次编号"
+        },
+        "status": {
+          "display_name": "处理状态",
+          "data_type": "DT_STRING",
+          "description": "如 pending/acknowledged/resolved"
+        },
+        "resolved_at": {
+          "display_name": "解决时间",
+          "data_type": "DT_DATETIME",
+          "description": "缺件解决时间"
+        },
+        "handler_id": {
+          "display_name": "处理人",
+          "data_type": "DT_STRING",
+          "description": "处理人员工号"
+        },
+        "severity": {
+          "display_name": "严重级别",
+          "data_type": "DT_STRING",
+          "description": "如 HIGH/MEDIUM/LOW"
+        }
+      },
+      "domain": "event",
+      "fill_color": "#e11d48",
+      "file": "objects/part_shortage_alerts.json"
+    },
+    "MaterialAllocation": {
+      "id_prefix": "alloc:",
+      "primary_key": "allocation_id",
+      "display_name": "物料配套",
+      "description": "物料配套记录。记录每个站位/架次所需的物料数量与已分配数量，缺件数量=需求-已分配。合并了配套计划/站位配套/BOM/批次明细/临时计划/占用六表的通用核心字段",
+      "implements": [],
+      "required_fields": [
+        "allocation_id",
+        "material_id",
+        "station_id",
+        "sortie_id",
+        "required_qty",
+        "allocated_qty"
+      ],
+      "optional_fields": [
+        "shortage_qty",
+        "batch_id",
+        "plan_date",
+        "status",
+        "allocation_type",
+        "priority"
+      ],
+      "field_meta": {
+        "allocation_id": {
+          "display_name": "配套编号",
+          "data_type": "DT_STRING",
+          "description": "配套记录唯一编号（主键）"
+        },
+        "material_id": {
+          "display_name": "物料",
+          "data_type": "DT_STRING",
+          "description": "所需物料编号"
+        },
+        "station_id": {
+          "display_name": "站位",
+          "data_type": "DT_STRING",
+          "description": "需求站位编号"
+        },
+        "sortie_id": {
+          "display_name": "架次",
+          "data_type": "DT_STRING",
+          "description": "需求架次编号"
+        },
+        "required_qty": {
+          "display_name": "需求数量",
+          "data_type": "DT_INTEGER",
+          "description": "计划需求数量"
+        },
+        "allocated_qty": {
+          "display_name": "已分配数量",
+          "data_type": "DT_INTEGER",
+          "description": "已分配/已拣数量"
+        },
+        "shortage_qty": {
+          "display_name": "缺件数量",
+          "data_type": "DT_INTEGER",
+          "description": "短缺数量（需求-已分配）"
+        },
+        "batch_id": {
+          "display_name": "批次",
+          "data_type": "DT_STRING",
+          "description": "关联批次编号"
+        },
+        "plan_date": {
+          "display_name": "计划日期",
+          "data_type": "DT_DATETIME",
+          "description": "计划需求日期"
+        },
+        "status": {
+          "display_name": "配套状态",
+          "data_type": "DT_STRING",
+          "description": "如 pending/partial/complete"
+        },
+        "allocation_type": {
+          "display_name": "配套类型",
+          "data_type": "DT_STRING",
+          "description": "如 标准/临时/紧急"
+        },
+        "priority": {
+          "display_name": "优先级",
+          "data_type": "DT_STRING",
+          "description": "配套优先级"
+        }
+      },
+      "domain": "supply_chain",
       "fill_color": "#d946ef",
-      "file": "objects/warning_threshold.json"
+      "file": "objects/material_allocations.json"
+    },
+    "PartsDelivery": {
+      "id_prefix": "deliver:",
+      "primary_key": "delivery_id",
+      "display_name": "零件交付",
+      "description": "零件车间向装配车间交付结构零件的执行记录。区别于 PurchaseOrder（外部采购），PartsDelivery 是内部车间间的零件交付跟踪",
+      "implements": [],
+      "required_fields": [
+        "delivery_id",
+        "material_id",
+        "from_workshop_id",
+        "to_station_id",
+        "qty_required",
+        "qty_completed"
+      ],
+      "optional_fields": [
+        "sortie_id",
+        "delivery_date",
+        "status",
+        "dispatch_id"
+      ],
+      "field_meta": {
+        "delivery_id": {
+          "display_name": "交付单号",
+          "data_type": "DT_STRING",
+          "description": "交付单唯一编号（主键）"
+        },
+        "material_id": {
+          "display_name": "零件物料",
+          "data_type": "DT_STRING",
+          "description": "交付的零件物料编号"
+        },
+        "from_workshop_id": {
+          "display_name": "交付车间",
+          "data_type": "DT_STRING",
+          "description": "零件车间编号"
+        },
+        "to_station_id": {
+          "display_name": "接收站位",
+          "data_type": "DT_STRING",
+          "description": "装配接收站位编号"
+        },
+        "qty_required": {
+          "display_name": "需求数量",
+          "data_type": "DT_INTEGER",
+          "description": "装配需求数量"
+        },
+        "qty_completed": {
+          "display_name": "已完成数量",
+          "data_type": "DT_INTEGER",
+          "description": "实际已完成交付数量"
+        },
+        "sortie_id": {
+          "display_name": "架次",
+          "data_type": "DT_STRING",
+          "description": "关联架次编号"
+        },
+        "delivery_date": {
+          "display_name": "交付日期",
+          "data_type": "DT_DATETIME",
+          "description": "计划交付日期"
+        },
+        "status": {
+          "display_name": "交付状态",
+          "data_type": "DT_STRING",
+          "description": "如 未开始/部分完成/已完成"
+        },
+        "dispatch_id": {
+          "display_name": "派工号",
+          "data_type": "DT_STRING",
+          "description": "关联派工号"
+        }
+      },
+      "domain": "supply_chain",
+      "fill_color": "#22d3ee",
+      "file": "objects/parts_deliveries.json"
+    },
+    "DailyPlan": {
+      "id_prefix": "plan:",
+      "primary_key": "plan_id",
+      "display_name": "日计划",
+      "description": "每日生产排产计划，记录当日各站位/架次的计划产量与实际产量",
+      "implements": [],
+      "required_fields": [
+        "plan_id",
+        "plan_date",
+        "station_id",
+        "sortie_id",
+        "planned_qty"
+      ],
+      "optional_fields": [
+        "actual_qty",
+        "batch_id",
+        "status",
+        "completion_rate"
+      ],
+      "field_meta": {
+        "plan_id": {
+          "display_name": "计划编号",
+          "data_type": "DT_STRING",
+          "description": "日计划唯一编号（主键）"
+        },
+        "plan_date": {
+          "display_name": "计划日期",
+          "data_type": "DT_DATE",
+          "description": "排产日期"
+        },
+        "station_id": {
+          "display_name": "站位",
+          "data_type": "DT_STRING",
+          "description": "排产站位编号"
+        },
+        "sortie_id": {
+          "display_name": "架次",
+          "data_type": "DT_STRING",
+          "description": "排产架次编号"
+        },
+        "planned_qty": {
+          "display_name": "计划产量",
+          "data_type": "DT_INTEGER",
+          "description": "计划生产数量"
+        },
+        "actual_qty": {
+          "display_name": "实际产量",
+          "data_type": "DT_INTEGER",
+          "description": "实际完成数量"
+        },
+        "batch_id": {
+          "display_name": "批次",
+          "data_type": "DT_STRING",
+          "description": "关联批次编号"
+        },
+        "status": {
+          "display_name": "状态",
+          "data_type": "DT_STRING",
+          "description": "如 计划中/执行中/已完成"
+        },
+        "completion_rate": {
+          "display_name": "完成率",
+          "data_type": "DT_DOUBLE",
+          "description": "完成百分比"
+        }
+      },
+      "domain": "production",
+      "fill_color": "#10b981",
+      "file": "objects/daily_plans.json"
     }
   },
   "_interface_types": {
@@ -1191,12 +2302,13 @@
     },
     "GOVERNED_BY": {
       "source_type": "ProcessStep",
-      "target_type": "ProcessRoute",
+      "target_type": "ProcessSpecVersion",
       "display_name": "受控于",
       "cardinality": "many_to_one",
       "directionality": "directed",
       "semantic": "工序受该工艺路线管控",
-      "file": "links/step_route_links.json"
+      "file": "links/step_route_links.json",
+      "description": "工艺路线 → 工艺规程版本：工艺路线受控于哪个规程版本"
     },
     "OPERATED_ON": {
       "source_type": "ProcessStep",
@@ -1267,7 +2379,7 @@
       "file": "links/permission_for_supervisor_links.json"
     },
     "threshold_for_warning": {
-      "source_type": "warning_threshold",
+      "source_type": "WarningConfig",
       "target_type": "warning_detail",
       "display_name": "阈值触发预警",
       "cardinality": "one_to_many",
@@ -1287,6 +2399,188 @@
       "_rid": "ri.link.record_has_detail",
       "read_asset_path": "default_db/rel_record_has_detail",
       "file": "links/record_has_detail_links.json"
+    },
+    "BELONGS_TO_DEPT": {
+      "display_name": "人员归属部门",
+      "description": "人员 → 部门：人员所属的组织部门",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "Personnel",
+      "target_type": "Department"
+    },
+    "WORKS_IN": {
+      "display_name": "人员在车间",
+      "description": "人员 → 车间：人员工作的车间",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "Personnel",
+      "target_type": "Workshop"
+    },
+    "STATION_IN_WORKSHOP": {
+      "display_name": "站位属车间",
+      "description": "站位 → 车间：站位所属的生产车间",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "Station",
+      "target_type": "Workshop"
+    },
+    "SORTIE_OF_MODEL": {
+      "display_name": "架次属机型",
+      "description": "架次 → 机型：架次所属的飞机型号",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "Sortie",
+      "target_type": "AircraftModel"
+    },
+    "SORTIE_IN_BATCH": {
+      "display_name": "架次属批次",
+      "description": "架次 → 批次：架次所属的生产批次",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "Sortie",
+      "target_type": "Batch"
+    },
+    "SPEC_HAS_VERSION": {
+      "display_name": "规程有版本",
+      "description": "工艺规程 → 工艺规程版本：规程的版本历史",
+      "cardinality": "ONE_TO_MANY",
+      "source_type": "ProcessSpec",
+      "target_type": "ProcessSpecVersion"
+    },
+    "ROUTE_REF_SPEC": {
+      "display_name": "路线引用规程",
+      "description": "工艺路线 → 工艺规程版本：路线引用的规程版本（升级原 GOVERNED_BY 字段引用）",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "ProcessRoute",
+      "target_type": "ProcessSpecVersion"
+    },
+    "DISPATCH_TO_STATION": {
+      "display_name": "派工到站位",
+      "description": "派工号 → 站位：派工的目标站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "DispatchOrder",
+      "target_type": "Station"
+    },
+    "DISPATCH_TO_PERSON": {
+      "display_name": "派工到人员",
+      "description": "派工号 → 人员：派工的指派人员",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "DispatchOrder",
+      "target_type": "Personnel"
+    },
+    "ALLOC_TO_MATERIAL": {
+      "display_name": "配套需求物料",
+      "description": "物料配套 → 物料：配套记录的需求物料",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "MaterialAllocation",
+      "target_type": "Material"
+    },
+    "ALLOC_TO_STATION": {
+      "display_name": "配套到站位",
+      "description": "物料配套 → 站位：配套记录的站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "MaterialAllocation",
+      "target_type": "Station"
+    },
+    "ALLOC_TO_SORTIE": {
+      "display_name": "配套到架次",
+      "description": "物料配套 → 架次：配套记录的架次",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "MaterialAllocation",
+      "target_type": "Sortie"
+    },
+    "ALERT_SP_MATERIAL": {
+      "display_name": "缺件预警物料",
+      "description": "标准件缺件预警 → 物料：预警关联的短缺物料",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "StandardPartShortageAlert",
+      "target_type": "Material"
+    },
+    "ALERT_SP_STATION": {
+      "display_name": "缺件预警站位",
+      "description": "标准件缺件预警 → 站位：预警影响的站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "StandardPartShortageAlert",
+      "target_type": "Station"
+    },
+    "ALERT_SP_SORTIE": {
+      "display_name": "缺件预警架次",
+      "description": "标准件缺件预警 → 架次：预警影响的架次",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "StandardPartShortageAlert",
+      "target_type": "Sortie"
+    },
+    "ALERT_SU_SPEC": {
+      "display_name": "升版预警规程",
+      "description": "工艺升版预警 → 工艺规程：预警关联的规程",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "SpecUpgradeAlert",
+      "target_type": "ProcessSpec"
+    },
+    "ALERT_SU_STATION": {
+      "display_name": "升版预警站位",
+      "description": "工艺升版预警 → 站位：预警影响的站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "SpecUpgradeAlert",
+      "target_type": "Station"
+    },
+    "ALERT_PS_MATERIAL": {
+      "display_name": "零件缺件物料",
+      "description": "零件缺件预警 → 物料：预警关联的短缺零件",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartShortageAlert",
+      "target_type": "Material"
+    },
+    "ALERT_PS_DELIVERY": {
+      "display_name": "零件缺件交付",
+      "description": "零件缺件预警 → 零件交付：预警关联的交付订单",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartShortageAlert",
+      "target_type": "PartsDelivery"
+    },
+    "ALERT_PS_STATION": {
+      "display_name": "零件缺件站位",
+      "description": "零件缺件预警 → 站位：预警影响的站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartShortageAlert",
+      "target_type": "Station"
+    },
+    "DELIVERY_FROM_WORKSHOP": {
+      "display_name": "交付来源车间",
+      "description": "零件交付 → 车间：零件来源车间",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartsDelivery",
+      "target_type": "Workshop"
+    },
+    "DELIVERY_TO_STATION": {
+      "display_name": "交付到站位",
+      "description": "零件交付 → 站位：交付目标站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartsDelivery",
+      "target_type": "Station"
+    },
+    "DELIVERY_MATERIAL": {
+      "display_name": "交付物料",
+      "description": "零件交付 → 物料：交付的零件物料",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "PartsDelivery",
+      "target_type": "Material"
+    },
+    "PLAN_TO_STATION": {
+      "display_name": "日计划站位",
+      "description": "日计划 → 站位：排产的站位",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "DailyPlan",
+      "target_type": "Station"
+    },
+    "PLAN_TO_SORTIE": {
+      "display_name": "日计划架次",
+      "description": "日计划 → 架次：排产的架次",
+      "cardinality": "MANY_TO_ONE",
+      "source_type": "DailyPlan",
+      "target_type": "Sortie"
+    },
+    "WARN_APPLIES_TO": {
+      "display_name": "预警适用",
+      "description": "预警配置 → 事件类型关联：WarnConfig 可被多类事件引用",
+      "cardinality": "ONE_TO_MANY",
+      "source_type": "WarningConfig",
+      "target_type": "StandardPartShortageAlert"
     }
   },
   "_data_targets": {
@@ -1483,6 +2777,24 @@
       "mcp_tool_name": "aps.schedule.adjust",
       "permission_scope": "planner",
       "audit_required": true
+    },
+    "RenewPermission": {
+      "display_name": "权限续期",
+      "description": "续期 901 厂房权限",
+      "mcp_tool_name": "renew_permission",
+      "preconditions": [
+        "当前用户有权限续期操作权限"
+      ],
+      "permission_scope": "workshop"
+    },
+    "ConfirmUpgrade": {
+      "display_name": "确认工艺升版",
+      "description": "确认工艺规程升版，更新 MES 端执行版本",
+      "mcp_tool_name": "confirm_spec_upgrade",
+      "preconditions": [
+        "当前用户是工艺员或主管"
+      ],
+      "permission_scope": "production"
     }
   },
   "_derived_property_registry": {
