@@ -8378,6 +8378,36 @@ def admin_list_rules():
     return {"code": 0, "data": _rule_store.load_rule_dicts()}
 
 
+@app.get("/api/v1/admin/rule-options")
+def admin_rule_options():
+    """前端下拉的单一真相源：合法 category（来自 CATEGORY_META，后端权威）+
+    已端到端打通的 recommendation_path（来自现有规则实际在用的值）+
+    category→path/agent_role 的观测配对（descriptive，杜绝填出孤儿值）。"""
+    from category_meta import CATEGORY_META
+    categories = [
+        {"value": key, "agent_role": meta["agent_role"], "agent_label": meta["agent_label"]}
+        for key, meta in CATEGORY_META.items()
+    ]
+    rules = _rule_store.load_rule_dicts()
+    paths: set[str] = set()
+    pairings: dict[str, str] = {}
+    for r in rules:
+        emit = r.get("emit") or {}
+        cat, path = emit.get("category"), emit.get("recommendation_path")
+        if path:
+            paths.add(path)
+        if cat and path:
+            pairings.setdefault(cat, path)
+    return {
+        "code": 0,
+        "data": {
+            "categories": categories,
+            "recommendation_paths": sorted(paths),
+            "pairings": pairings,
+        },
+    }
+
+
 class _RulePayload(BaseModel):
     model_config = {"extra": "allow"}
 

@@ -17,6 +17,17 @@ const CATEGORY_LABELS: Record<string, string> = {
   early_purchase: '补货预警',
   permission_expire: '权限续期',
   equipment_calibration: '校准安排',
+  substitution_request: '替代件审批',
+};
+
+const REC_PATH_LABELS: Record<string, string> = {
+  po_expedite: '发催单函',
+  po_at_risk: '确认发货状态',
+  early_purchase: '提前采购',
+  equipment_calibration_schedule: '校准计划',
+  permission_renew: '权限续期',
+  po_confirm_shipment: '确认发货状态',
+  substitution_request: '替代件申请',
 };
 
 const DRIVER_LABELS: Record<string, string> = {
@@ -67,6 +78,18 @@ const THRESHOLD_LABELS: Record<string, string> = {
 
 type RuleDict = Record<string, unknown>;
 
+interface RuleOptionItem {
+  value: string;
+  agent_role: string;
+  agent_label: string;
+}
+
+interface RuleOptionsData {
+  categories: RuleOptionItem[];
+  recommendation_paths: string[];
+  pairings: Record<string, string>;
+}
+
 const EMPTY_RULE: RuleDict = {
   rule_id: '',
   description: '',
@@ -97,12 +120,13 @@ function parseJson(s: string, fallback: unknown): unknown {
 
 interface DrawerProps {
   rule: RuleDict | null;
-  roles: string[];
+  roles: { id: string; name: string }[];
+  ruleOptions: RuleOptionsData | null;
   onClose: () => void;
   onSave: (rule: RuleDict, isNew: boolean) => Promise<void>;
 }
 
-function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
+function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) {
   const isNew = !rule;
   const [form, setForm] = useState<RuleDict>(rule ?? EMPTY_RULE);
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -167,6 +191,13 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
           </h3>
           <button className="pj-icon-btn" onClick={onClose}><X size={16} /></button>
         </div>
+
+        {/* define 来源覆盖警告 */}
+        {!isNew && rule?.origin === 'define' && (
+          <div className="pj-schema-form-error" style={{ background: 'color-mix(in srgb, var(--color-signal-amber, #f59e0b) 8%, transparent)', color: 'var(--color-signal-amber, #f59e0b)', border: 'none', marginBottom: 12 }}>
+            此规则由「事件定义」同步生成，手动修改将在下次 /define 同步时被覆盖。如需长期改动请回 /define 编辑事件。
+          </div>
+        )}
 
         {/* 表单（可滚动） */}
         <div className="pj-schema-form pj-rules-modal-body">
@@ -241,22 +272,45 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
             <select className="pj-schema-field-input pj-rules-select" value={emit.agent_role ?? ''}
               onChange={e => set(['emit', 'agent_role'], e.target.value)}>
               <option value="">（无）</option>
-              {roles.map(r => <option key={r} value={r}>{r}</option>)}
+              {roles.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
             </select>
           </label>
 
           <div className="pj-rules-field-row">
             <label className="pj-schema-field">
               <span className="pj-schema-field-label">决策分类</span>
-              <input className="pj-schema-field-input" value={emit.category ?? ''}
-                onChange={e => set(['emit', 'category'], e.target.value)}
-                placeholder="如 po_expedite" />
+              <select className="pj-schema-field-input pj-rules-select" value={emit.category ?? ''}
+                onChange={e => {
+                  const cat = e.target.value;
+                  set(['emit', 'category'], cat);
+                  if (ruleOptions?.pairings && ruleOptions.categories) {
+                    const paired = ruleOptions.pairings[cat] ?? cat;
+                    set(['emit', 'recommendation_path'], paired);
+                    const meta = ruleOptions.categories.find(c => c.value === cat);
+                    if (meta) set(['emit', 'agent_role'], meta.agent_role);
+                  }
+                }}>
+                <option value="">（选择决策类型）</option>
+                {ruleOptions?.categories?.map(c => (
+                  <option key={c.value} value={c.value}>{CATEGORY_LABELS[c.value] ?? c.value}</option>
+                ))}
+                {emit.category && ruleOptions?.categories && !ruleOptions.categories.find(c => c.value === emit.category) && (
+                  <option value={emit.category}>{CATEGORY_LABELS[emit.category] ?? emit.category}（未注册）</option>
+                )}
+              </select>
             </label>
             <label className="pj-schema-field">
               <span className="pj-schema-field-label">推荐动作路径</span>
-              <input className="pj-schema-field-input" value={emit.recommendation_path ?? ''}
-                onChange={e => set(['emit', 'recommendation_path'], e.target.value)}
-                placeholder="如 po_expedite" />
+              <select className="pj-schema-field-input pj-rules-select" value={emit.recommendation_path ?? ''}
+                onChange={e => set(['emit', 'recommendation_path'], e.target.value)}>
+                <option value="">（选择动作路径）</option>
+                {ruleOptions?.recommendation_paths?.map(p => (
+                  <option key={p} value={p}>{REC_PATH_LABELS[p] ?? p}</option>
+                ))}
+                {emit.recommendation_path && ruleOptions?.recommendation_paths && !ruleOptions.recommendation_paths.includes(emit.recommendation_path) && (
+                  <option value={emit.recommendation_path}>{emit.recommendation_path}（未注册）</option>
+                )}
+              </select>
             </label>
           </div>
 
@@ -266,12 +320,14 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
               <input className="pj-schema-field-input" value={emit.proposal_id_tpl ?? ''}
                 onChange={e => set(['emit', 'proposal_id_tpl'], e.target.value)}
                 placeholder="PROP-PO-EXPEDITE-{po_id}" />
+              <span className="pj-schema-field-hint">可用变量：{'{{object_prefix 去冒号}_id}'}，如前缀 po: → {'{po_id}'}</span>
             </label>
             <label className="pj-schema-field">
               <span className="pj-schema-field-label">事件 ID 模板</span>
               <input className="pj-schema-field-input" value={emit.event_id_tpl ?? ''}
                 onChange={e => set(['emit', 'event_id_tpl'], e.target.value)}
                 placeholder="EVT-PO-OVERDUE-{po_id}" />
+              <span className="pj-schema-field-hint">可用变量：{'{{object_prefix 去冒号}_id}'}，如前缀 po: → {'{po_id}'}</span>
             </label>
           </div>
 
@@ -287,7 +343,7 @@ function RuleDrawer({ rule, roles, onClose, onSave }: DrawerProps) {
             <div className="pj-rules-preview-text">{describeRule(form)}</div>
             {emit.agent_role && (
               <div className="pj-rules-preview-meta">
-                面向角色：{emit.agent_role}
+                面向角色：{roles.find(x => x.id === emit.agent_role)?.name ?? emit.agent_role}
                 {emit.category && ` · 卡片类型：${CATEGORY_LABELS[emit.category] ?? emit.category}`}
               </div>
             )}
@@ -344,8 +400,9 @@ export default function AdminRulesPage() {
   const [error, setError] = useState('');
   const [drawerRule, setDrawerRule] = useState<RuleDict | null | undefined>(undefined);
   const [toast, setToast] = useState('');
-  const [roles, setRoles] = useState<string[]>([]);
+  const [roles, setRoles] = useState<{ id: string; name: string }[]>([]);
   const [search, setSearch] = useState('');
+  const [ruleOptions, setRuleOptions] = useState<RuleOptionsData | null>(null);
 
   const filteredRules = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -379,7 +436,14 @@ export default function AdminRulesPage() {
   useEffect(() => {
     fetch(`${ONTOLOGY_API}/api/roles`)
       .then(r => r.json())
-      .then(j => setRoles((j.roles ?? []).map((r: Record<string, string>) => r.id)))
+      .then(j => setRoles((j.data ?? []).map((r: Record<string, string>) => ({ id: r.id, name: r.name || r.id }))))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    fetch(`${ONTOLOGY_API}/api/v1/admin/rule-options`)
+      .then(r => r.json())
+      .then(j => { if (j.code === 0) setRuleOptions(j.data); })
       .catch(() => {});
   }, []);
 
@@ -423,6 +487,7 @@ export default function AdminRulesPage() {
     const s = r.source as Record<string, string> | undefined;
     return DRIVER_LABELS[s?.driver ?? ''] ?? s?.driver ?? '—';
   };
+  const roleLabel = (roleId: string) => roles.find(x => x.id === roleId)?.name ?? roleId;
   const trgLabel = (r: RuleDict) => {
     const t = r.trigger as Record<string, unknown> | undefined;
     const field = String(t?.field ?? '').replace(/^data\./, '');
@@ -516,7 +581,7 @@ export default function AdminRulesPage() {
                         <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
                         <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
                         <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
-                        <td>{emit?.agent_role || <span className="pj-rule-empty">—</span>}</td>
+                        <td>{emit?.agent_role ? roleLabel(emit.agent_role) : <span className="pj-rule-empty">—</span>}</td>
                         <td>
                           {isFromDefine
                             ? <span className="pj-rule-driver-tag" style={{ background: 'color-mix(in srgb, var(--color-signal-green, #22c55e) 12%, transparent)', color: 'var(--color-signal-green, #22c55e)' }}>事件定义</span>
@@ -547,6 +612,7 @@ export default function AdminRulesPage() {
           <RuleDrawer
             rule={drawerRule}
             roles={roles}
+            ruleOptions={ruleOptions}
             onClose={() => setDrawerRule(undefined)}
             onSave={handleSave}
           />
