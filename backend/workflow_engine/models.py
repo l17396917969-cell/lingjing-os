@@ -1,0 +1,75 @@
+"""Workflow node models — adapted from junliang onto_platform/event/models.py."""
+
+from enum import StrEnum
+from typing import Any, Literal
+from pydantic import BaseModel, Field
+
+
+# ── Node types ──
+
+class NodeType(StrEnum):
+    START = "start"
+    END = "end"
+    CONNECTOR = "connector"
+    ACTION = "action"
+    SET_VARIABLE = "set_variable"
+    EVENT = "event"  # deprecated — boundary rule 3
+
+
+class ParamDef(BaseModel):
+    """Parameter definition for node inputs/outputs."""
+    name: str
+    type: Literal["text", "number", "date", "boolean", "object_array"] = "text"
+    source: str | None = None  # ${node_id.field}
+    default: Any = None
+
+
+class GlobalVarDef(BaseModel):
+    """Workflow-level global variable declaration."""
+    name: str
+    type: Literal["text", "number", "date", "boolean", "object_array"] = "text"
+    default: Any = None
+
+
+class EdgeDefinition(BaseModel):
+    """Edge between two nodes. condition on edge (not on node) — dynamic routing."""
+    from_node: str = Field(alias="from")
+    to_node: str = Field(alias="to")
+    condition: str | None = None  # e.g. "days_overdue > 0"
+
+
+class NodeDefinition(BaseModel):
+    """Base node in a workflow."""
+    id: str
+    type: str
+    name: str = ""
+    action: str | None = None  # for action nodes
+    ref: str | None = None     # for connector nodes
+    inputs: list[ParamDef] | dict[str, Any] = Field(default_factory=list)
+
+    @property
+    def node_id(self) -> str:
+        return self.id
+
+    @property
+    def input_params(self) -> list[ParamDef]:
+        if isinstance(self.inputs, dict):
+            return [ParamDef(name=k, source=v) for k, v in self.inputs.items()]
+        return self.inputs
+
+
+class WorkflowDefinition(BaseModel):
+    """Complete workflow definition."""
+    workflow_id: str
+    version: int = 2
+    name: str = ""
+    category: str = ""
+    nodes: list[NodeDefinition] = Field(default_factory=list)
+    edges: list[EdgeDefinition] = Field(default_factory=list)
+    globals: list[GlobalVarDef] = Field(default_factory=list)
+
+    def get_node(self, node_id: str) -> NodeDefinition | None:
+        for n in self.nodes:
+            if n.id == node_id:
+                return n
+        return None

@@ -1,0 +1,68 @@
+{
+  "workflow_id": "po_expedite_v1",
+  "version": 2,
+  "name": "采购催单处置",
+  "category": "po_expedite",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start"
+    },
+    {
+      "id": "check_po",
+      "type": "connector",
+      "ref": "oracle.query_po_status",
+      "inputs": {
+        "po_id": "${start.po_id}"
+      }
+    },
+    {
+      "id": "notify_supp",
+      "type": "connector",
+      "ref": "webhook.send_notification",
+      "inputs": {
+        "supplier_id": "${start.supplier_id}",
+        "days_overdue": "${start.days_overdue}"
+      }
+    },
+    {
+      "id": "build_receipt",
+      "type": "action",
+      "action": "build_receipt",
+      "inputs": {
+        "proposal_id": "${start.proposal_id}",
+        "supplier_name": "${start.supplier_name}",
+        "part_name": "${start.part_name}",
+        "days_overdue": "${start.days_overdue}"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "check_po"
+    },
+    {
+      "from": "check_po",
+      "to": "notify_supp",
+      "condition": "days_overdue > 0"
+    },
+    {
+      "from": "check_po",
+      "to": "build_receipt",
+      "condition": "days_overdue == 0"
+    },
+    {
+      "from": "notify_supp",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ]
+}
