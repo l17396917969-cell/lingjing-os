@@ -36,6 +36,7 @@ class EdgeDefinition(BaseModel):
     from_node: str = Field(alias="from")
     to_node: str = Field(alias="to")
     condition: str | None = None  # e.g. "days_overdue > 0"
+    label: str | None = None      # human-readable, for canvas rendering
 
 
 class NodeDefinition(BaseModel):

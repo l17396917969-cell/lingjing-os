@@ -52,12 +52,20 @@ async def proposal_action(req: ProposalActionRequest):
 
     if action == "approve":
         approved_at = entry.get("approved_at") or _to_zulu(datetime.now(timezone.utc))
+        category = entry.get("category")
+        _cat_meta = CATEGORY_META.get(category, {})
+        is_engine_category = bool(_cat_meta.get("workflow_id"))
+
         entry["status"] = "mock_executed"
         entry["approved_at"] = approved_at
-        category = entry.get("category")
         entry["tracking"] = _normalize_tracking(entry.get("tracking"), approved_at, category) or _make_tracking(approved_at, category)
-        _orch._complete_tracking_step(pid, "mock_executed", approved_at)
-        _orch._schedule_proposal_tracking(pid)
+
+        # Legacy scheduler: only for non-engine categories.
+        # Engine-driven categories handle step completion via WorkflowEngine.run().
+        if not is_engine_category:
+            _orch._complete_tracking_step(pid, "mock_executed", approved_at)
+            _orch._schedule_proposal_tracking(pid)
+
         _save_proposals()
         new_status = "mock_executed"
     else:
@@ -96,6 +104,32 @@ async def proposal_action(req: ProposalActionRequest):
             post_fn = _meta.get("post_approve")
             if post_fn:
                 post_fn(_ctx, entry_now, approved_at)
+
+            # ── 引擎执行：workflow_id 声明在 category_meta 中 → 通用调用 ──
+            # engine 从 flow JSON 的 ${start.xxx} 自动解析上下文字段。
+            # 新增场景只需：flow JSON + category_meta 一行 workflow_id。
+            workflow_id = _meta.get("workflow_id")
+            if workflow_id:
+                from workflow_engine.engine import WorkflowEngine
+                from workflow_engine.store import WorkflowStore
+                eng = WorkflowEngine(store=WorkflowStore())
+                wf_result = eng.run(workflow_id, {"proposal_id": pid, **_ctx})
+                if wf_result.get("status") == "completed":
+                    engine_keys = {s["node_id"] for s in wf_result["steps"]
+                                   if s["node_type"] not in ("start", "end") and s["status"] == "completed"}
+                    if engine_keys:
+                        tracking = entry.get("tracking", {})
+                        steps = tracking.get("steps", [])
+                        now_ts = _to_zulu(datetime.now(timezone.utc))
+                        last_key = None
+                        for s in steps:
+                            if s.get("key") in engine_keys:
+                                s["completed_at"] = now_ts
+                                last_key = s["key"]
+                        if last_key:
+                            tracking["current_step"] = last_key
+                        entry["tracking"] = tracking
+                        _save_proposals()
         else:
             message = _meta["reject_message"](_ctx, entry_now)
             receipt_action = _meta["reject_receipt"](_ctx, entry_now)

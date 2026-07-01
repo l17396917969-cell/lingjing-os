@@ -93,6 +93,7 @@
 | 用 curl 探测端口（Windows） | netstat |
 | **新工作面复制已有页面布局** | **先定义该场景的业务心智，再定交互（缺料≠权限≠预测≠替代件）** |
 | **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |
+| **新引擎流程在 `proposal_action.py` 写 `if cat_now ==`** | **`category_meta.py` 加一行含 `workflow_id` 的条目 + `flows/<id>.json`。引擎调用是通用的 `eng.run(workflow_id, {"proposal_id": pid, **_ctx})`** |
 | 加角色改多处文件 | `backend/role_registry.py` 是唯一真值源；`_APP_TO_AGENT`/`_AGENT_ROLES` 由注册表自动派生，加角色 = 改 `role_registry.py` 一个文件 |
 
 ## 决策卡描述符注册表（card_scenarios.py）

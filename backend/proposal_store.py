@@ -98,7 +98,63 @@ _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
 }
 
 
+_PO_EXPEDITE_FUTURE_STEPS: list[dict[str, object]] = [
+    {"key": "supplier_acknowledged",  "label": "供应商已确认加急",       "offset_seconds": 10},
+    {"key": "in_transit",             "label": "在途加急运输",            "offset_seconds": 25},
+    {"key": "delivered",              "label": "到货,逾期已闭环",        "offset_seconds": 45},
+]
+
+_po_expedite_all_steps_cache: list[dict[str, object]] | None = None
+
+
+# ── Shared: derive tracking steps from a flow JSON ──
+
+_flow_steps_cache: dict[str, list[dict[str, object]]] = {}
+
+
+def _derive_steps_from_flow(category: str, workflow_id: str) -> list[dict[str, object]]:
+    """Generic: derive tracking steps from a flow JSON. Cached per category."""
+    if category in _flow_steps_cache:
+        return _flow_steps_cache[category]
+    import json
+    from pathlib import Path
+    flow_path = Path(__file__).parent / "workflow_engine" / "flows" / f"{workflow_id.split('_v')[0]}.json"
+    try:
+        flow = json.loads(flow_path.read_text(encoding="utf-8"))
+        steps: list[dict[str, object]] = [
+            {"key": n["id"], "label": n.get("name", n["id"]), "offset_seconds": 0}
+            for n in flow["nodes"]
+            if n["type"] not in ("start", "end")
+        ]
+        _flow_steps_cache[category] = steps
+        return steps
+    except Exception:
+        return _TRACKING_STEPS  # fallback
+
+
+def _po_expedite_all_steps() -> list[dict[str, object]]:
+    """Derive po_expedite steps from flow JSON (single source of truth). Cached."""
+    global _po_expedite_all_steps_cache
+    if _po_expedite_all_steps_cache is not None:
+        return _po_expedite_all_steps_cache
+    # Include future steps for po_expedite
+    steps = _derive_steps_from_flow("po_expedite", "po_expedite_v1")
+    _po_expedite_all_steps_cache = steps + _PO_EXPEDITE_FUTURE_STEPS
+    return _po_expedite_all_steps_cache
+
+
 def _workflow_for(category: str | None) -> list[dict[str, object]]:
+    # Engine-driven categories: derive steps from flow JSON via category_meta.
+    # po_expedite is the only special case — it appends future tracking steps
+    # (supplier_acknowledged / in_transit / delivered) after engine steps.
+    if category:
+        from category_meta import CATEGORY_META
+        meta = CATEGORY_META.get(category, {})
+        wf_id = meta.get("workflow_id")
+        if wf_id:
+            if category == "po_expedite":
+                return _po_expedite_all_steps()
+            return _derive_steps_from_flow(category, wf_id)
     return _WORKFLOW_REGISTRY.get(category or "", _TRACKING_STEPS)
 
 
@@ -125,16 +181,17 @@ def _save_proposals():
 
 def _make_tracking(approved_at: str, category: str | None = None) -> dict:
     workflow = _workflow_for(category)
+    first_key = str(workflow[0]["key"]) if workflow else "mock_executed"
     steps = [
         {
             "key": str(step["key"]),
             "label": str(step["label"]),
-            "completed_at": approved_at if step["key"] == "mock_executed" else None,
+            "completed_at": approved_at if step["key"] == first_key else None,
         }
         for step in workflow
     ]
     return {
-        "current_step": "mock_executed",
+        "current_step": first_key,
         "steps": steps,
     }
 
@@ -149,12 +206,13 @@ def _normalize_tracking(tracking: dict | None, approved_at: str | None, category
         for step in base.get("steps", [])
         if isinstance(step, dict) and step.get("key")
     }
+    first_key = str(workflow[0]["key"]) if workflow else "mock_executed"
     steps = []
     for step in workflow:
         key = str(step["key"])
         prev = existing_steps.get(key, {})
         completed_at = prev.get("completed_at")
-        if key == "mock_executed" and not completed_at:
+        if key == first_key and not completed_at:
             completed_at = approved_at
         steps.append({
             "key": key,
@@ -162,9 +220,9 @@ def _normalize_tracking(tracking: dict | None, approved_at: str | None, category
             "completed_at": completed_at,
         })
 
-    current_step = str(base.get("current_step") or "mock_executed")
+    current_step = str(base.get("current_step") or first_key)
     if current_step not in {str(step["key"]) for step in workflow}:
-        current_step = "mock_executed"
+        current_step = first_key
 
     return {
         "current_step": current_step,

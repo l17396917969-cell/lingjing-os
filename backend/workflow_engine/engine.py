@@ -106,20 +106,39 @@ def _resolve_bare_var(name: str, variables: dict[str, Any]) -> Any:
 
 
 def _eval_condition(condition: str | None, variables: dict[str, Any]) -> bool:
-    """Evaluate a simple string condition expression.
+    """Evaluate a condition expression.
 
-    Supports: >, <, >=, <=, ==, != comparisons with variable resolution.
-    Example: "days_overdue > 0" → resolve 'days_overdue' from variables, compare.
-
-    For complex ConditionExpr models (Operand/Operator), extend later.
+    Supports:
+      - Single comparison: >, <, >=, <=, ==, !=
+      - Compound: segments joined by && (AND logic)
+    Example: "days_overdue > 0" or "mo_count > 0 && completeness < 50"
     """
     if condition is None:
         return True  # unconditional edge → always active
 
     import re
 
+    # Compound condition: split by &&, all segments must be true
+    if "&&" in condition:
+        segments = [seg.strip() for seg in condition.split("&&")]
+        return all(
+            _eval_single_condition(seg, variables, re)
+            for seg in segments
+        )
+
+    return _eval_single_condition(condition, variables, re)
+
+
+def _eval_single_condition(
+    condition: str, variables: dict[str, Any], re_module=None
+) -> bool:
+    """Evaluate a single comparison: <var> <op> <value>."""
+    import re as _re
+    if re_module is None:
+        re_module = _re
+
     # Try simple comparison: <var> <op> <value>
-    m = re.match(
+    m = re_module.match(
         r'^(\S+)\s*(>=|<=|!=|==|>|<)\s*(.+)$',
         condition.strip()
     )
@@ -138,8 +157,10 @@ def _eval_condition(condition: str | None, variables: dict[str, Any]) -> bool:
         right = _resolve_ref(raw_right, variables)
 
     # Try numeric comparison
+    if left is None:
+        return False  # variable missing → condition fails, don't default to 0
     try:
-        left_num = float(left) if left is not None else 0
+        left_num = float(left)
         right_num = float(right)
     except (ValueError, TypeError):
         left_num = None
@@ -215,13 +236,13 @@ class WorkflowEngine:
             self._reload_from_store()
 
     def _reload_from_store(self):
-        """Reload all flows from the store into cache."""
+        """Reload all flows from the store into cache, keyed by workflow_id."""
         if not self._store:
             return
         for wf_id in self._store.list():
             flow = self._store.load(wf_id)
             if flow:
-                self._flows[wf_id] = flow
+                self._flows[flow.workflow_id] = flow
 
     # ── Public API ──
 

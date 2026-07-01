@@ -1,17 +1,22 @@
 """
 每个 proposal category 的文案 + 角色元数据注册表。
 
-新增场景线：在此加一个 dict 条目，proposal_action 零改动。
+新增引擎驱动场景线：只需在此加一个 dict 条目，含 workflow_id 字段。
+flow JSON 声明 ${start.xxx} 字段，引擎自动解析——proposal_action 和 proposal_store 零改动。
 
 条目结构：
   agent_label     str          时间轴显示的 agent 角色名
+  agent_role      str          角色标识
   ctx_key         str | None   proposal 里存 context dict 的 key；None 表示用顶层字段
   approve_message(ctx, entry) -> str
   reject_message(ctx, entry)  -> str
   approve_receipt(ctx, entry) -> str
-  reject_reject(ctx, entry)   -> str
-  post_approve    Callable[[ctx, entry, approved_at], None] | None   approve 后副作用（overlay 写回等）
-  ctx: proposal[ctx_key] or {}; entry: 完整 proposal dict
+  reject_receipt(ctx, entry)  -> str
+  post_approve    Callable | None   approve 后副作用（overlay 写回等）
+  workflow_id     str | None   流程定义 ID（对应 flows/<id>.json）。有此字段即引擎驱动。
+
+铁律：不许在 proposal_action.py 里为单个 category 写 if cat_now == "xxx" 分支。
+引擎调用是通用的——_meta.get("workflow_id") → eng.run(workflow_id, {"proposal_id": pid, **_ctx})。
 """
 
 from typing import Callable, Any
@@ -31,6 +36,7 @@ def _meta(
     approve_receipt: _MsgFn,
     reject_receipt: _MsgFn,
     post_approve: _PostFn | None = None,
+    workflow_id: str | None = None,
 ) -> dict:
     return dict(
         agent_label=agent_label,
@@ -41,6 +47,7 @@ def _meta(
         approve_receipt=approve_receipt,
         reject_receipt=reject_receipt,
         post_approve=post_approve,
+        workflow_id=workflow_id,
     )
 
 
@@ -86,6 +93,7 @@ CATEGORY_META: dict[str, dict] = {
         approve_receipt=lambda ctx, e: f"已发催单函给 {ctx.get('supplier_name', '供应商')},跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 加急到货",
         reject_receipt=lambda ctx, e: f"已暂缓催单 {ctx.get('po_reference') or ctx.get('po_id', '')}",
         post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
+        workflow_id="po_expedite_v1",
     ),
     "po_at_risk": _meta(
         agent_label="采购助手",
@@ -108,6 +116,16 @@ CATEGORY_META: dict[str, dict] = {
             f"（超期 {ctx.get('days_overdue', 0)} 天，原定 {ctx.get('calibration_due', '')}）"
         ),
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
+    ),
+    "process_upgrade": _meta(
+        agent_label="工艺助手",
+        agent_role="engineer",
+        ctx_key="process_upgrade_context",
+        approve_message=lambda ctx, e: f"{ctx.get('route_name', '工艺路线')} 升版处置已执行",
+        reject_message=lambda ctx, e: f"已暂缓 {ctx.get('route_name', '工艺路线')} 升版处置",
+        approve_receipt=lambda ctx, e: f"已处理 {ctx.get('route_name', '工艺路线')} 升版至 {ctx.get('new_version', '')}",
+        reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('route_name', '工艺路线')} 升版处置",
+        workflow_id="process_upgrade_v1",
     ),
     "evt_6566e8": _meta(
         agent_label="待配置",

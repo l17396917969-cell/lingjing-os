@@ -3769,7 +3769,7 @@ def _preview(data: object) -> str:
 
 # ── Home Intent Expand ────────────────────────────────────────────────────────
 
-from home_intent import IntentExpandRequest, build_intent_expand
+from ontology.home_intent import IntentExpandRequest, build_intent_expand
 
 @app.post("/api/home/intent/expand")
 def home_intent_expand(req: IntentExpandRequest):
@@ -8372,6 +8372,41 @@ def get_history_attribution(part: str = ""):
 
 # ── Admin: EventRule CRUD ─────────────────────────────────────────────────────
 
+def _build_field_labels() -> dict[str, dict[str, str]]:
+    """Build field_labels from _schema.json + extensions. Object-scoped, not flat."""
+    import json, os, copy
+    labels: dict[str, dict[str, str]] = {}
+    # Source 1: _schema.json
+    schema_path = os.path.join(os.path.dirname(__file__), "..", "mock_data", "_schema.json")
+    try:
+        with open(schema_path, encoding="utf-8") as f:
+            schema = json.load(f)
+        for ot in schema.get("_object_types", []):
+            prefix = ot.get("prefix", "")
+            if not prefix:
+                continue
+            labels[prefix] = {}
+            for fm in ot.get("field_meta", []):
+                field = fm.get("field", "")
+                dn = fm.get("display_name", "")
+                if field and dn:
+                    labels[prefix][field] = dn
+    except Exception:
+        pass
+    # Source 2: extensions (override schema)
+    ext_path = os.path.join(os.path.dirname(__file__), "field_label_extensions.json")
+    try:
+        with open(ext_path, encoding="utf-8") as f:
+            ext = json.load(f)
+        ext.pop("_comment", None)
+        for prefix, fields in ext.items():
+            if isinstance(fields, dict):
+                labels.setdefault(prefix, {}).update(fields)
+    except Exception:
+        pass
+    return labels
+
+
 @app.get("/api/v1/admin/rules")
 def admin_list_rules():
     """返回 event_rules.json 全量规则列表（raw dict，供前端渲染和编辑）。"""
@@ -8404,6 +8439,7 @@ def admin_rule_options():
             "categories": categories,
             "recommendation_paths": sorted(paths),
             "pairings": pairings,
+            "field_labels": _build_field_labels(),
         },
     }
 

@@ -6,11 +6,13 @@
   "nodes": [
     {
       "id": "start",
-      "type": "start"
+      "type": "start",
+      "name": "开始"
     },
     {
       "id": "check_po",
       "type": "connector",
+      "name": "核实订单逾期情况",
       "ref": "oracle.query_po_status",
       "inputs": {
         "po_id": "${start.po_id}"
@@ -19,6 +21,7 @@
     {
       "id": "notify_supp",
       "type": "connector",
+      "name": "发送催单通知",
       "ref": "webhook.send_notification",
       "inputs": {
         "supplier_id": "${start.supplier_id}",
@@ -28,6 +31,7 @@
     {
       "id": "build_receipt",
       "type": "action",
+      "name": "生成跟进记录",
       "action": "build_receipt",
       "inputs": {
         "proposal_id": "${start.proposal_id}",
@@ -38,31 +42,37 @@
     },
     {
       "id": "end",
-      "type": "end"
+      "type": "end",
+      "name": "完成"
     }
   ],
   "edges": [
     {
       "from": "start",
-      "to": "check_po"
+      "to": "check_po",
+      "label": "进入核实"
     },
     {
       "from": "check_po",
       "to": "notify_supp",
-      "condition": "days_overdue > 0"
+      "condition": "days_overdue > 0",
+      "label": "已逾期"
     },
     {
       "from": "check_po",
       "to": "build_receipt",
-      "condition": "days_overdue == 0"
+      "condition": "days_overdue == 0",
+      "label": "未逾期"
     },
     {
       "from": "notify_supp",
-      "to": "build_receipt"
+      "to": "build_receipt",
+      "label": "通知完成"
     },
     {
       "from": "build_receipt",
-      "to": "end"
+      "to": "end",
+      "label": "归档"
     }
   ]
 }

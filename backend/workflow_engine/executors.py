@@ -24,13 +24,9 @@ def execute(action_type: str, inputs: dict[str, Any]) -> dict[str, Any]:
         return {"_action": action_type, "status": "ok"}
 
     if action_type == "build_receipt":
-        return {
-            "_action": "build_receipt",
-            "proposal_id": inputs.get("proposal_id"),
-            "supplier_name": inputs.get("supplier_name"),
-            "part_name": inputs.get("part_name"),
-            "days_overdue": inputs.get("days_overdue"),
-        }
+        # Generic receipt: pass through all call-site fields.
+        # Each flow defines its own receipt shape via inputs.
+        return {"_action": "build_receipt", **inputs}
 
     if action_type == "call_connector":
         # Stage 1: deferred to ConnectorRegistry (⚠️-2)

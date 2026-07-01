@@ -117,3 +117,44 @@ async def test_permission_expire_has_dedicated_message():
     assert "采购" not in out["message"], "901 不该吐采购文案"
     assert out["receipt"]["agentLabel"] == "安全助手", "901 应是安全助手"
     assert "李明" in out["message"], "应包含申请人姓名"
+
+
+async def test_process_upgrade_approve_message():
+    """process_upgrade 批准：工艺助手 + 升版处置文案。"""
+    _seed("PROP-UPG", "process_upgrade", {
+        "process_upgrade_context": {
+            "route_id": "ROUTE-FLY-CTRL-V1",
+            "route_name": "飞控板 V1 工艺路线",
+            "new_version": "v2.0",
+            "mo_count": 3,
+            "completeness": 30,
+        },
+    })
+    out = await _act("PROP-UPG", "approve")
+    assert out["status"] == "mock_executed", \
+        f"对外状态仍为 mock_executed, 得到 {out['status']}"
+    assert out["receipt"]["agentLabel"] == "工艺助手", \
+        f"agentLabel 应为工艺助手, 得到 {out['receipt']['agentLabel']}"
+    assert "升版" in out["message"], \
+        f"message 应包含升版, 得到 {out['message']}"
+    assert "飞控板 V1 工艺路线" in out["receipt"]["action"], \
+        f"receipt action 应包含路线名, 得到 {out['receipt']['action']}"
+    assert "v2.0" in out["receipt"]["action"], \
+        f"receipt action 应包含新版本号, 得到 {out['receipt']['action']}"
+
+
+async def test_process_upgrade_missing_completeness_still_returns():
+    """缺失 completeness → 引擎不走错分支，流程仍正常返回。"""
+    _seed("PROP-UPG-MISS", "process_upgrade", {
+        "process_upgrade_context": {
+            "route_id": "ROUTE-FLY-CTRL-V1",
+            "route_name": "飞控板 V1 工艺路线",
+            "new_version": "v2.0",
+            "mo_count": 3,
+            # completeness 缺失 — 不应被默认成 0 误走 notify_wait
+        },
+    })
+    out = await _act("PROP-UPG-MISS", "approve")
+    # 引擎不崩溃、不抛异常
+    assert out["status"] == "mock_executed"
+    assert out["receipt"]["agentLabel"] == "工艺助手"

@@ -9,7 +9,10 @@ const TRACKING_POLL_MS = 5000;
 type POStatus = 'pending_approval' | 'pending' | 'approved' | 'mock_executed' | 'rejected';
 
 const TRACKING_ETA_SECONDS: Record<string, number> = {
-  supplier_confirmed: 8,
+  check_po: 0,
+  notify_supp: 0,
+  build_receipt: 0,
+  supplier_acknowledged: 8,
   in_transit: 15,
   delivered: 22,
 };

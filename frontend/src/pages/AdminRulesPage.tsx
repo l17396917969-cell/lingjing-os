@@ -88,6 +88,7 @@ interface RuleOptionsData {
   categories: RuleOptionItem[];
   recommendation_paths: string[];
   pairings: Record<string, string>;
+  field_labels: Record<string, Record<string, string>>;
 }
 
 const EMPTY_RULE: RuleDict = {
@@ -481,7 +482,13 @@ export default function AdminRulesPage() {
   const catLabel = (r: RuleDict) => {
     const e = r.emit as Record<string, string> | undefined;
     const cat = e?.category ?? '';
-    return CATEGORY_LABELS[cat] ?? cat ?? '—';
+    if (cat && CATEGORY_LABELS[cat]) return CATEGORY_LABELS[cat];
+    // define 类规则：无 CATEGORY_LABELS 条目时用 description
+    if (r.origin === 'define') {
+      const desc = typeof r.description === 'string' ? r.description.trim() : '';
+      if (desc) return desc;
+    }
+    return cat || '—';
   };
   const srcLabel = (r: RuleDict) => {
     const s = r.source as Record<string, string> | undefined;
@@ -490,9 +497,16 @@ export default function AdminRulesPage() {
   const roleLabel = (roleId: string) => roles.find(x => x.id === roleId)?.name ?? roleId;
   const trgLabel = (r: RuleDict) => {
     const t = r.trigger as Record<string, unknown> | undefined;
-    const field = String(t?.field ?? '').replace(/^data\./, '');
+    const rawField = String(t?.field ?? '').replace(/^data\./, '');
     const op = String(t?.operator ?? '');
-    return field ? `${field} ${OPERATOR_LABELS[op] ?? op}` : (OPERATOR_LABELS[op] ?? (op || '—'));
+    if (!rawField) return (OPERATOR_LABELS[op] ?? op) || '—';
+    // object-scoped lookup: prefix → field → label
+    const prefix = (r.source as Record<string, string> | undefined)?.object_prefix ?? '';
+    const labels = ruleOptions?.field_labels;
+    const label = (labels?.[prefix]?.[rawField]
+      ?? labels?.['']?.[rawField]
+      ?? rawField);
+    return `${label} ${OPERATOR_LABELS[op] ?? op}`;
   };
 
   return (

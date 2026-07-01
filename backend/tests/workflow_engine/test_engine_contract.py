@@ -174,13 +174,141 @@ class TestWorkflowEngineContract:
             (s["output"] for s in result["steps"] if s["node_id"] == "step_a"), {}
         )
         assert step_a_output.get("po_id") == "PO-2026-001", \
-            f"${start.po_id} 应解析为 PO-2026-001, 得到 {step_a_output.get('po_id')}"
+            f"${{start.po_id}} 应解析为 PO-2026-001, 得到 {step_a_output.get('po_id')}"
         assert step_a_output.get("supplier") == "SUP-042", \
-            f"${start.supplier} 应解析为 SUP-042, 得到 {step_a_output.get('supplier')}"
+            f"${{start.supplier}} 应解析为 SUP-042, 得到 {step_a_output.get('supplier')}"
 
         # step_b 应回显 step_a 的输出
         step_b_output = next(
             (s["output"] for s in result["steps"] if s["node_id"] == "step_b"), {}
         )
         assert step_b_output.get("ref_id") == "PO-2026-001", \
-            f"${step_a.po_id} 应跨节点传递, 得到 {step_b_output.get('ref_id')}"
+            f"${{step_a.po_id}} 应跨节点传递, 得到 {step_b_output.get('ref_id')}"
+
+
+# ── 复合条件流程夹具 ──────────────────────────────────────────
+
+@pytest.fixture
+def compound_flow_definition():
+    """三元分叉自闭环：check_impact → mo_count==0→direct / >0&&<50→wait / >0&&>=50→switch.
+    三路各自 build_receipt → end，无汇合，每条路输出独立可辨。"""
+    return {
+        "workflow_id": "test_compound_v1",
+        "version": 2,
+        "name": "复合条件测试",
+        "category": "test",
+        "nodes": [
+            {"id": "start",                "type": "start"},
+            {"id": "check_impact",         "type": "action", "action": "noop",
+             "inputs": {"mo_count": "${start.mo_count}", "completeness": "${start.completeness}"}},
+            {"id": "build_receipt_direct", "type": "action", "action": "noop"},
+            {"id": "notify_wait",          "type": "action", "action": "noop"},
+            {"id": "notify_switch",        "type": "action", "action": "noop"},
+            {"id": "end",                  "type": "end"},
+        ],
+        "edges": [
+            {"from": "start",                "to": "check_impact",         "label": "开始评估"},
+            {"from": "check_impact",         "to": "build_receipt_direct", "condition": "mo_count == 0",
+             "label": "无在制工单"},
+            {"from": "check_impact",         "to": "notify_wait",          "condition": "mo_count > 0 && completeness < 50",
+             "label": "齐套率低，建议等待"},
+            {"from": "check_impact",         "to": "notify_switch",        "condition": "mo_count > 0 && completeness >= 50",
+             "label": "齐套率高，建议切换"},
+            {"from": "build_receipt_direct", "to": "end",                  "label": "归档"},
+            {"from": "notify_wait",          "to": "end",                  "label": "归档"},
+            {"from": "notify_switch",        "to": "end",                  "label": "归档"},
+        ],
+    }
+
+
+# ── 复合条件测试 ───────────────────────────────────────────
+
+class TestCompoundCondition:
+    """P0+: _eval_condition 复合条件 (&&) 测试。"""
+
+    def test_compound_both_true__routes_notify_wait(self, compound_flow_definition):
+        """mo_count > 0 && completeness < 50 → 走 notify_wait。"""
+        from workflow_engine.engine import WorkflowEngine
+
+        engine = WorkflowEngine()
+        engine._register_flow(compound_flow_definition)
+
+        result = engine.run("test_compound_v1", {"mo_count": 3, "completeness": 30})
+
+        assert result["status"] == "completed"
+        executed = [s["node_id"] for s in result["steps"]]
+        assert "notify_wait" in executed, \
+            f"mo_count=3>0 && completeness=30<50 应走 notify_wait, 得到 {executed}"
+        assert "notify_switch" not in executed, \
+            f"不应走 notify_switch, 得到 {executed}"
+
+    def test_compound_second_true__routes_notify_switch(self, compound_flow_definition):
+        """mo_count > 0 && completeness >= 50 → 走 notify_switch。"""
+        from workflow_engine.engine import WorkflowEngine
+
+        engine = WorkflowEngine()
+        engine._register_flow(compound_flow_definition)
+
+        result = engine.run("test_compound_v1", {"mo_count": 5, "completeness": 70})
+
+        assert result["status"] == "completed"
+        executed = [s["node_id"] for s in result["steps"]]
+        assert "notify_switch" in executed, \
+            f"mo_count=5>0 && completeness=70>=50 应走 notify_switch, 得到 {executed}"
+        assert "notify_wait" not in executed, \
+            f"不应走 notify_wait, 得到 {executed}"
+
+    def test_mo_count_zero__skips_compound_direct(self, compound_flow_definition):
+        """mo_count == 0 → 直走 build_receipt，不触发复合条件分支。"""
+        from workflow_engine.engine import WorkflowEngine
+
+        engine = WorkflowEngine()
+        engine._register_flow(compound_flow_definition)
+
+        result = engine.run("test_compound_v1", {"mo_count": 0, "completeness": 0})
+
+        assert result["status"] == "completed"
+        executed = [s["node_id"] for s in result["steps"]]
+        assert "notify_wait" not in executed, \
+            f"mo_count=0 不应走 notify_wait, 得到 {executed}"
+        assert "notify_switch" not in executed, \
+            f"mo_count=0 不应走 notify_switch, 得到 {executed}"
+        assert "build_receipt_direct" in executed, \
+            f"mo_count=0 应直走 build_receipt_direct, 得到 {executed}"
+
+    def test_compound_condition_edge__first_false(self, compound_flow_definition):
+        """mo_count > 0 首段 false → 复合条件整体不匹配。"""
+        from workflow_engine.engine import WorkflowEngine
+
+        engine = WorkflowEngine()
+        engine._register_flow(compound_flow_definition)
+
+        result = engine.run("test_compound_v1", {"mo_count": -1, "completeness": 30})
+
+        assert result["status"] == "completed"
+        executed = [s["node_id"] for s in result["steps"]]
+        assert "notify_wait" not in executed, \
+            f"首段 mo_count=-1 不满足 >0, 不应走 notify_wait"
+        assert "notify_switch" not in executed, \
+            f"首段 mo_count=-1 不满足 >0, 不应走 notify_switch"
+        assert "build_receipt_direct" not in executed, \
+            f"mo_count=-1 不满足任何条件, 不应走 build_receipt_direct"
+
+    def test_missing_variable__compound_fails(self, compound_flow_definition):
+        """缺失变量 completeness → 复合条件整体 False，不走任何分支。"""
+        from workflow_engine.engine import WorkflowEngine
+
+        engine = WorkflowEngine()
+        engine._register_flow(compound_flow_definition)
+
+        # mo_count=3 >0 真，但 completeness 缺失 → 不应静默转 0 误走 notify_wait
+        result = engine.run("test_compound_v1", {"mo_count": 3})
+
+        assert result["status"] == "completed"
+        executed = [s["node_id"] for s in result["steps"]]
+        assert "notify_wait" not in executed, \
+            f"completeness 缺失不应误走 notify_wait, 得到 {executed}"
+        assert "notify_switch" not in executed, \
+            f"completeness 缺失不应走 notify_switch, 得到 {executed}"
+        assert "build_receipt_direct" not in executed, \
+            f"mo_count=3 不满足 ==0, 不应走 direct, 得到 {executed}"
