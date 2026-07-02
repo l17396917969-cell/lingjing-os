@@ -8440,6 +8440,12 @@ def admin_rule_options():
             "recommendation_paths": sorted(paths),
             "pairings": pairings,
             "field_labels": _build_field_labels(),
+            # 命中处置档位（降噪）：决策/知会/仅记录，前端下拉单一真相源
+            "dispositions": [
+                {"value": "decision", "label": "决策卡", "hint": "推给用户审批处置"},
+                {"value": "notify", "label": "知会", "hint": "只通知不需决策，不进决策队列"},
+                {"value": "log_only", "label": "仅记录", "hint": "只留审计日志，不打扰用户"},
+            ],
         },
     }
 

@@ -18,6 +18,7 @@ from datetime import datetime, timezone, date
 
 from inspection_engine import interpret_rule
 from rule_store import get_rule
+from rule_hit_log import append_rule_hit
 
 
 # ── 常量（函数闭包引用，不序列化进 JSON）────────────────────────────────────────
@@ -123,12 +124,13 @@ def _low_stock_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 # ── 生成器：orchestrator 调这几个，拿 {proposal_id: entry} ─────────────────────
 def generate_po_overdue(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
     return interpret_rule(get_rule("po_overdue"), all_objects, today, now_zulu=now_zulu,
-                          recommend_fn=_po_overdue_recommend)
+                          recommend_fn=_po_overdue_recommend, log_only_sink=append_rule_hit)
 
 
 def generate_po_at_risk(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
     return interpret_rule(get_rule("po_at_risk"), all_objects, today, now_zulu=now_zulu,
-                          recommend_fn=_po_at_risk_recommend, extra_context_fn=_po_at_risk_extra)
+                          recommend_fn=_po_at_risk_recommend, extra_context_fn=_po_at_risk_extra,
+                          log_only_sink=append_rule_hit)
 
 
 def generate_low_stock(parts: list[dict], today: date, now_zulu: str) -> dict[str, dict]:
@@ -137,7 +139,8 @@ def generate_low_stock(parts: list[dict], today: date, now_zulu: str) -> dict[st
     pseudo = {f"warn:{p.get('pk') or p.get('id') or 0}": {"data": {**p, "part_name": p.get("name", "")}}
               for p in parts}
     return interpret_rule(get_rule("warn"), pseudo, today, now_zulu=now_zulu,
-                          recommend_fn=_low_stock_recommend, extra_context_fn=_low_stock_extra)
+                          recommend_fn=_low_stock_recommend, extra_context_fn=_low_stock_extra,
+                          log_only_sink=append_rule_hit)
 
 
 # ── permission_expire（901）：厂房权限到期前预警 ──────────────────────────────────
@@ -156,7 +159,7 @@ def _permission_expire_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 def generate_permission_expire(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
     return interpret_rule(get_rule("permission_expire"), all_objects, today, now_zulu=now_zulu,
-                          recommend_fn=_permission_expire_recommend)
+                          recommend_fn=_permission_expire_recommend, log_only_sink=append_rule_hit)
 
 
 # ── equipment_calibration：校准已超期且非维护中的设备 → 安排送检 ─────────────────────
@@ -174,4 +177,4 @@ def _equipment_calibration_recommend(node: dict, ctx: dict, _all: dict) -> dict:
 
 def generate_equipment_calibration(all_objects: dict, today: date, now_zulu: str) -> dict[str, dict]:
     return interpret_rule(get_rule("equipment_calibration"), all_objects, today, now_zulu=now_zulu,
-                          recommend_fn=_equipment_calibration_recommend)
+                          recommend_fn=_equipment_calibration_recommend, log_only_sink=append_rule_hit)

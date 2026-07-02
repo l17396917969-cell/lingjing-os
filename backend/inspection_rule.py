@@ -145,6 +145,9 @@ class EmitSpec:
     category: str                        # 卡分类标识（由声明给出，内核不认识具体值）
     recommendation_path: str             # 推荐路径标识（由声明给出）
     agent_role: str = ""                 # 主责角色标识（由声明给出，空=秘书）
+    # 命中后处置档位（降噪）：decision=推决策卡(默认,字节兼容)/notify=知会不进决策队列/
+    # log_only=只写规则命中日志不产 proposal。内核只认这三值，具体业务含义由声明层给出。
+    disposition: str = "decision"
 
 
 # ── 自愈（槽位 2.5：auto_dismiss）─────────────────────────────────────────────

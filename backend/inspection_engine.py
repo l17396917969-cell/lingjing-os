@@ -179,6 +179,7 @@ def interpret_rule(
     now_zulu: str,
     recommend_fn: Callable[[dict, dict, dict], dict] | None = None,
     extra_context_fn: Callable[[dict, dict], dict] | None = None,
+    log_only_sink: Callable[[dict], None] | None = None,
 ) -> dict[str, dict]:
     """按规则巡检 all_objects，返回 {proposal_id: proposal_dict}。
 
@@ -241,13 +242,29 @@ def interpret_rule(
         proposal_id = _fmt_template(rule.emit.proposal_id_tpl, node)
         event_id = _fmt_template(rule.emit.event_id_tpl, node)
 
+        # 处置档位分流（降噪）：log_only 不产 proposal，仅经注入的 sink 落审计日志。
+        disposition = getattr(rule.emit, "disposition", "decision")
+        if disposition == "log_only":
+            if log_only_sink is not None:
+                log_only_sink({
+                    "rule_id": rule.rule_id,
+                    "proposal_id": proposal_id,
+                    "event_id": event_id,
+                    "part_name": data.get("part_name", ""),
+                    "category": rule.emit.category,
+                    "scanned_at": now_zulu,
+                })
+            continue
+
         if recommend_fn is not None:
             recommendation = recommend_fn(node, context, all_objects)
         else:
             recommendation = {"path": rule.emit.recommendation_path}
 
+        # notify=知会（不进决策队列，status=notified）；decision=推决策卡（默认）。
+        status = "notified" if disposition == "notify" else "pending_approval"
         entry: dict[str, Any] = {
-            "status": "pending_approval",
+            "status": status,
             "eventId": event_id,
             "partName": data.get("part_name", ""),
             "category": rule.emit.category,

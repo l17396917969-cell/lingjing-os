@@ -36,6 +36,31 @@ const DRIVER_LABELS: Record<string, string> = {
   mysql: 'MySQL',
 };
 
+const DISPOSITION_LABELS: Record<string, string> = {
+  decision: '决策卡',
+  notify: '知会',
+  log_only: '仅记录',
+};
+
+const DISPOSITION_COLORS: Record<string, string> = {
+  decision: 'var(--color-signal-amber, #f59e0b)',
+  notify: 'var(--color-signal-blue, #3b82f6)',
+  log_only: 'var(--color-text-muted, #94a3b8)',
+};
+
+function dispositionBadge(disposition?: string) {
+  const key = disposition ?? 'decision';
+  const color = DISPOSITION_COLORS[key] ?? DISPOSITION_COLORS.decision;
+  return (
+    <span className="pj-rule-driver-tag" style={{
+      background: `color-mix(in srgb, ${color} 12%, transparent)`,
+      color,
+    }}>
+      {DISPOSITION_LABELS[key] ?? key}
+    </span>
+  );
+}
+
 const OPERATOR_LABELS: Record<string, string> = {
   lt_today: '早于今天',
   near_days: '未来N天内',
@@ -89,6 +114,7 @@ interface RuleOptionsData {
   recommendation_paths: string[];
   pairings: Record<string, string>;
   field_labels: Record<string, Record<string, string>>;
+  dispositions?: { value: string; label: string; hint: string }[];
 }
 
 const EMPTY_RULE: RuleDict = {
@@ -105,6 +131,7 @@ const EMPTY_RULE: RuleDict = {
     category: '',
     recommendation_path: '',
     agent_role: '',
+    disposition: 'decision',
   },
   heal: { dismiss_reason: '' },
 };
@@ -267,6 +294,22 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
               </label>
             </div>
           )}
+
+          <label className="pj-schema-field">
+            <span className="pj-schema-field-label">处置档位</span>
+            <select className="pj-schema-field-input pj-rules-select" value={emit.disposition ?? 'decision'}
+              onChange={e => set(['emit', 'disposition'], e.target.value)}>
+              {(ruleOptions?.dispositions ?? [
+                { value: 'decision', label: '决策卡', hint: '' },
+                { value: 'notify', label: '知会', hint: '' },
+                { value: 'log_only', label: '仅记录', hint: '' },
+              ]).map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+            </select>
+            <span className="pj-schema-field-hint">
+              {ruleOptions?.dispositions?.find(d => d.value === (emit.disposition ?? 'decision'))?.hint
+                ?? '决策=推给用户审批；知会=只通知不需决策；仅记录=只留审计日志不打扰'}
+            </span>
+          </label>
 
           <label className="pj-schema-field">
             <span className="pj-schema-field-label">分配角色</span>
@@ -574,6 +617,7 @@ export default function AdminRulesPage() {
                     <th>规则 ID</th>
                     <th>数据驱动</th>
                     <th>触发条件</th>
+                    <th>处置</th>
                     <th>分配角色</th>
                     <th>来源</th>
                     <th>描述</th>
@@ -582,7 +626,7 @@ export default function AdminRulesPage() {
                 </thead>
                 <tbody>
                   {filteredRules.length === 0 && (
-                    <tr><td colSpan={isAdmin ? 8 : 7} className="pj-schema-empty-cell">
+                    <tr><td colSpan={isAdmin ? 9 : 8} className="pj-schema-empty-cell">
                       {search ? '无匹配规则' : '暂无规则'}
                     </td></tr>
                   )}
@@ -595,6 +639,7 @@ export default function AdminRulesPage() {
                         <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
                         <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
                         <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
+                        <td>{dispositionBadge(emit?.disposition)}</td>
                         <td>{emit?.agent_role ? roleLabel(emit.agent_role) : <span className="pj-rule-empty">—</span>}</td>
                         <td>
                           {isFromDefine
