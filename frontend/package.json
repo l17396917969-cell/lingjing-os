@@ -11,7 +11,11 @@
     "generate:ontology": "tsx scripts/generate-schema.ts"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^3.0.0",
+    "@dagrejs/graphlib": "^4.0.1",
+    "@types/dagre": "^0.7.54",
     "@xyflow/react": "^12.0.0",
+    "dagre": "^0.8.5",
     "framer-motion": "^11.0.3",
     "lucide-react": "^0.344.0",
     "react": "^18.3.1",

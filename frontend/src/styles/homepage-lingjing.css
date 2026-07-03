@@ -3711,6 +3711,37 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-primary) 20%, transparent);
 }
 
+/* ── 时间轴条目可点击跳转 ── */
+.pj-hv3-timeline-item--clickable {
+  cursor: pointer;
+}
+.pj-hv3-timeline-item--clickable:hover {
+  background: color-mix(in srgb, var(--theme-primary) 4%, transparent);
+  border-radius: var(--radius-md);
+}
+.pj-hv3-tl-nav-hint {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 10px;
+  color: var(--theme-primary);
+  opacity: 0.7;
+}
+
+/* ── 分组视图「查看」按钮 ── */
+.pj-hv3-tlg-nav-btn {
+  font-size: 10px;
+  color: var(--theme-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 4px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pj-hv3-tlg-nav-btn:hover {
+  text-decoration: underline;
+}
+
 /* ── 即时回执条 ────────────────────────────────────────────────────────────── */
 
 .pj-hv3-receipt-bar {

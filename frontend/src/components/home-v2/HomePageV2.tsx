@@ -173,6 +173,7 @@ export default function HomePageV2() {
               evidenceUrl: null,
               status: 'in_progress',
               source: 'system',
+              eventId: r.eventId || null,
             });
             setWbReceiptMsg(r.message || '');
             reloadDecision();
@@ -299,7 +300,16 @@ export default function HomePageV2() {
 
   // workbench 态：DraftPOCard 确认后只做 UI 状态流转；时间轴卡片由 sessionStorage 消费端
   // 统一 prepend（读后端 category_meta 文案），避免本地二分文案 + 双重 prepend
-  const handleWbApproved = useCallback((_partName: string, _proposalId: string, _category: string | null) => {
+  const handleWbApproved = useCallback((_partName: string, _proposalId: string, _category: string | null, eventId: string) => {
+    // 把 eventId 塞进 sessionStorage，回首页时间轴条目会带它，可点击跳转回工作面
+    const pendingRaw = sessionStorage.getItem('wb_pending_receipt');
+    if (pendingRaw) {
+      try {
+        const r = JSON.parse(pendingRaw);
+        r.eventId = eventId;
+        sessionStorage.setItem('wb_pending_receipt', JSON.stringify(r));
+      } catch { /* ignore */ }
+    }
     reloadDecision();
     reloadWorkbench();
     window.setTimeout(() => {

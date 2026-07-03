@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle, XCircle, AlertTriangle, Wrench, Loader2, RefreshCw } from 'lucide-react';
+import ProposalFlowPanel from '@/components/flow/ProposalFlowPanel';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 const ORCHESTRATOR_URL = import.meta.env.VITE_ORCHESTRATOR_URL || '';
@@ -40,6 +41,7 @@ interface ProposalState {
   status: POStatus;
   approved_at: string | null;
   tracking: ProposalTracking | null;
+  execution_receipt?: Record<string, unknown> | null;
 }
 
 interface DraftPO {
@@ -80,7 +82,7 @@ interface RecoverySim {
 interface Props {
   eventId: string;
   /** 确认成功后回调，传 partName 供首页时间轴 prepend */
-  onApproved?: (partName: string, proposalId: string, category: string | null) => void;
+  onApproved?: (partName: string, proposalId: string, category: string | null, eventId: string) => void;
 }
 
 function formatHm(value: string | null | undefined): string {
@@ -120,6 +122,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
           status: patch.status ?? current.status,
           approved_at: patch.approved_at ?? current.approved_at,
           tracking: patch.tracking ?? current.tracking,
+          execution_receipt: patch.execution_receipt ?? current.execution_receipt,
         },
       };
     });
@@ -133,11 +136,13 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
       status?: string;
       approved_at?: string | null;
       tracking?: ProposalTracking | null;
+      execution_receipt?: Record<string, unknown> | null;
     };
     const nextState: ProposalState = {
       status: normalizeStatus(data.status),
       approved_at: data.approved_at ?? null,
       tracking: data.tracking ?? null,
+      execution_receipt: data.execution_receipt ?? null,
     };
     mergeProposalState(proposalId, nextState);
     return nextState;
@@ -236,7 +241,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
             trigger: receipt.trigger ?? '',
             agentRole: receipt.agentLabel === '工艺助手' ? 'engineer' : 'procurement',
           }));
-          onApproved?.(po.part_name, pid, po.category ?? null);
+          onApproved?.(po.part_name, pid, po.category ?? null, eventId);
         }
       }
     } catch { /* keep current state */ }
@@ -412,6 +417,18 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
               </div>
             )}
 
+            {/* 流程执行可视化：审批前也显示 DAG（全灰待命态），审批后节点按 tracking 变色 */}
+            {isExpedite && (
+              <div className="mt-3">
+                <ProposalFlowPanel
+                  workflowId="po_expedite_v1"
+                  trackingSteps={tracking?.steps ?? []}
+                  currentStep={tracking?.current_step}
+                  receipt={proposalState?.execution_receipt as any}
+                />
+              </div>
+            )}
+
             {/* 操作区 */}
             {!isDone ? (
               <div className="pj-dpo-actions">
@@ -438,34 +455,9 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
                 </button>
               </div>
             ) : (status === 'mock_executed' || status === 'approved') ? (
-              <div className="pj-dpo-tracking">
-                <div className="pj-dpo-tracking-steps">
-                  {(tracking?.steps ?? []).map((step, idx, arr) => {
-                    const hasNextStep = idx < arr.length - 1;
-                    const nextCompleted = arr[idx + 1]?.completed_at ?? null;
-                    const isCurrent = tracking?.current_step === step.key && hasNextStep && !nextCompleted;
-                    const isCompleted = !!step.completed_at;
-                    const stepCls = isCompleted
-                      ? (isCurrent ? 'pj-dpo-tracking-step--active' : 'pj-dpo-tracking-step--completed')
-                      : 'pj-dpo-tracking-step--pending';
-                    return (
-                      <div
-                        key={step.key}
-                        className={`pj-dpo-tracking-step ${stepCls}`}
-                      >
-                        <span className="pj-dpo-tracking-dot" />
-                        <span className="pj-dpo-tracking-label">{step.label}</span>
-                        {step.completed_at && (
-                          <span className="pj-dpo-tracking-time">{formatHm(step.completed_at)}</span>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-                <p className="pj-dpo-receipt pj-dpo-receipt--approved">
-                  <CheckCircle size={13} /> 采购助手正在按最新进度推进补货
-                </p>
-              </div>
+              <p className="pj-dpo-receipt pj-dpo-receipt--approved">
+                <CheckCircle size={13} /> 采购助手正在按最新进度推进补货
+              </p>
             ) : (
               <div className="pj-dpo-receipt pj-dpo-receipt--rejected">
                 <XCircle size={13} /> 已否决，本次不处理

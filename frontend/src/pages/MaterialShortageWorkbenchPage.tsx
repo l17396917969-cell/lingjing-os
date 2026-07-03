@@ -117,7 +117,7 @@ export default function MaterialShortageWorkbenchPage() {
 
   const { prepend: prependTimeline } = useAgentTimeline();
 
-  const handleApproved = useCallback((partName: string, proposalId: string, category: string | null) => {
+  const handleApproved = useCallback((partName: string, proposalId: string, category: string | null, eventId: string) => {
     const isSub = category === 'substitution_request';
     prependTimeline({
       id: `wb-approve-${proposalId}-${Date.now()}`,
@@ -130,6 +130,7 @@ export default function MaterialShortageWorkbenchPage() {
       evidenceUrl: null,
       status: 'in_progress',
       source: 'system',
+      eventId,
     });
   }, [prependTimeline]);
 

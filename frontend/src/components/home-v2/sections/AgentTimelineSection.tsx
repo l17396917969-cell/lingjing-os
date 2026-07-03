@@ -53,7 +53,9 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
   const renderFlat = (list: AgentTimelineItemVM[]) => (
     <ol className="pj-hv3-timeline-list" role="list">
       {list.map((item) => (
-        <li key={item.id} className={`pj-hv3-timeline-item${item.source === 'user' ? ' pj-hv3-timeline-item--user' : ''}`}>
+        <li key={item.id} className={`pj-hv3-timeline-item${item.source === 'user' ? ' pj-hv3-timeline-item--user' : ''}${item.eventId ? ' pj-hv3-timeline-item--clickable' : ''}`}
+          onClick={item.eventId ? () => navigate(`/workbench/material-shortage?eventId=${encodeURIComponent(item.eventId!)}`) : undefined}
+          title={item.eventId ? '点击查看处置详情' : undefined}>
           <div className="pj-hv3-timeline-rail">
             <span className={`pj-hv3-tl-dot ${statusDot(item.status)}`} aria-hidden="true" />
             <span className="pj-hv3-tl-line" aria-hidden="true" />
@@ -67,11 +69,14 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
             {item.trigger ? (
               <p className="pj-hv3-tl-trigger">{item.source === 'user' ? '你交办：' : '因：'}{item.trigger}</p>
             ) : null}
+            {item.eventId ? (
+              <span className="pj-hv3-tl-nav-hint">查看处置详情 →</span>
+            ) : null}
             {item.evidenceUrl && item.evidenceLabel ? (
               <button
                 type="button"
                 className="pj-hv3-tl-evidence"
-                onClick={() => navigate(item.evidenceUrl!)}
+                onClick={(e) => { e.stopPropagation(); navigate(item.evidenceUrl!); }}
               >
                 {item.evidenceLabel} →
               </button>
@@ -143,6 +148,14 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
                   <span className={`pj-hv3-tlg-sev ${severityClass(g.severity)}`} aria-hidden="true" />
                   <span className="pj-hv3-tlg-title">{g.partName || g.title || g.eventId}</span>
                   <span className={`pj-hv3-tlg-status ${badge.cls}`}>{badge.label}</span>
+                  <button
+                    type="button"
+                    className="pj-hv3-tlg-nav-btn"
+                    onClick={(e) => { e.stopPropagation(); navigate(`/workbench/material-shortage?eventId=${encodeURIComponent(g.eventId)}`); }}
+                    title="查看处置详情"
+                  >
+                    查看 →
+                  </button>
                   <time className="pj-hv3-tlg-time" dateTime={g.lastUpdate}>{formatTime(g.lastUpdate)}</time>
                   <span className="pj-hv3-tlg-caret" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
                 </button>
