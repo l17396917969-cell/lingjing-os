@@ -49,16 +49,19 @@ class SourceSpec:
 _THRESHOLD_CONST = "const"
 _THRESHOLD_SELF_FIELD = "self_field"
 _THRESHOLD_LINKED_OBJECT = "linked_object"
-_KNOWN_THRESHOLD_KINDS = (_THRESHOLD_CONST, _THRESHOLD_SELF_FIELD, _THRESHOLD_LINKED_OBJECT)
+_THRESHOLD_RATIO = "ratio"  # 基准字段 × 系数（如 data.minimum_stock × 0.8）
+_KNOWN_THRESHOLD_KINDS = (_THRESHOLD_CONST, _THRESHOLD_SELF_FIELD, _THRESHOLD_LINKED_OBJECT, _THRESHOLD_RATIO)
 
 
 @dataclass
 class ThresholdSpec:
     """阈值取自哪里。对应槽位 2.2 阈值来源。"""
     kind: str                            # _KNOWN_THRESHOLD_KINDS 之一
-    value: Any = None                    # const: 字面值；其它: 字段名 / 关联属性名
+    value: Any = None                    # const: 字面值；self_field/linked_object: 字段名
     linked_prefix: str = ""              # linked_object: 关联对象前缀（如 'warning_threshold:'）
     linked_field: str = ""               # linked_object: 取关联对象的哪个字段
+    base_field: str = ""                 # ratio: 基准字段路径（如 'data.minimum_stock'）
+    factor: float = 1.0                  # ratio: 系数（如 0.8）
 
     def __post_init__(self) -> None:
         if self.kind not in _KNOWN_THRESHOLD_KINDS:

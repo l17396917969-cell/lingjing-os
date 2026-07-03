@@ -94,6 +94,15 @@ def _resolve_threshold(spec: ThresholdSpec | None, node: dict,
         for oid, onode in all_objects.items():
             if oid.startswith(spec.linked_prefix):
                 return (onode.get("data") or {}).get(spec.linked_field)
+    if spec.kind == "ratio":
+        # 基准字段值 × 系数：如 data.minimum_stock × 0.8
+        base = _get_node_field(node, spec.base_field)
+        if base is None:
+            return None
+        try:
+            return float(base) * spec.factor
+        except (ValueError, TypeError):
+            return None
     return None
 
 

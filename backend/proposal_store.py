@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
 PROPOSALS_FILE = os.path.join(os.path.dirname(__file__), "proposals.json")
 
+# 知会记录留存天数（可配置，默认 30）。超过此天数的 notified 条目在巡检收尾时清理。
+NOTIFIED_RETENTION_DAYS = 30
+
 # ── In-memory stores ───────────────────────────────────────────────────────────
 
 _proposal_store: dict[str, dict] = {}

@@ -64,6 +64,8 @@ from proposal_action import (  # noqa: E402
     proposal_action,
 )
 
+from workflow_engine.routes import router as _wf_router  # noqa: E402
+
 from orch_utils import (  # noqa: E402
     ark, ARK_MODEL,
     _now, _to_zulu, _parse_time,
@@ -83,6 +85,8 @@ from scan_engine import (  # noqa: E402
     _scan_permission_expire_proposals,
     _scan_equipment_calibration_proposals,
     _scan_no_supplier_substitution_proposals,
+    _cleanup_expired_notifications,
+    _scan_generic_rules,
 )
 from chat_scene import (  # noqa: E402
     _classify_scene,
@@ -128,6 +132,7 @@ def health():
 
 app.include_router(_ps_router)
 app.include_router(_pa_router)
+app.include_router(_wf_router, prefix="/orchestrator")
 
 # ── SSE subscriber registry ────────────────────────────────────────────────────
 
@@ -1948,10 +1953,20 @@ async def startup():
         _scan_equipment_calibration_proposals()
     except Exception:
         pass
+    # 通用扫描：遍历 event_rules.json 中未被既有函数覆盖的新规则
+    try:
+        _scan_generic_rules()
+    except Exception:
+        pass
     for proposal_id in list(_proposal_store.keys()):
         _ensure_proposal(proposal_id)
         _sync_proposal_tracking(proposal_id)
     _rebuild_receipts_from_proposals()
+    # 清理超过留存期的知会通知
+    try:
+        _cleanup_expired_notifications()
+    except Exception:
+        pass
     _save_proposals()
     for ev in _event_registry:
         _start_poller(ev)

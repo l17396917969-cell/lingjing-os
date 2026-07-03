@@ -33,6 +33,147 @@ _RISK_FLAG_LABELS       = {
     "shipment_delay": "发货延迟风险",
 }
 
+# ── 知会留存期清理 ─────────────────────────────────────────────────────────────
+def _cleanup_expired_notifications() -> int:
+    """清理超过留存期的 notified 条目。返回清理条数。"""
+    from proposal_store import _proposal_store, _save_proposals, NOTIFIED_RETENTION_DAYS
+    from datetime import timedelta
+    cutoff = datetime.now(timezone.utc) - timedelta(days=NOTIFIED_RETENTION_DAYS)
+    removed = 0
+    for pid in list(_proposal_store.keys()):
+        entry = _proposal_store[pid]
+        if entry.get("status") != "notified":
+            continue
+        # scanned_at 可能在顶层（老 scan 产出）或在 {rule_id}_context 里（interpret_rule 产出）
+        scanned = entry.get("scanned_at") or entry.get("created_at") or ""
+        if not scanned:
+            for key in entry:
+                if key.endswith("_context") and isinstance(entry[key], dict):
+                    scanned = entry[key].get("scanned_at") or ""
+                    if scanned:
+                        break
+        if not scanned:
+            continue
+        try:
+            t = datetime.fromisoformat(scanned.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            continue
+        if t < cutoff:
+            del _proposal_store[pid]
+            removed += 1
+    if removed:
+        _save_proposals()
+    return removed
+
+
+# ── 通用扫描入口（遍历 event_rules.json 中新规则）────────────────────────────────
+# 既有 8 个 scan 函数覆盖的 rule_id 列表。通用扫描入口跳过这些，只扫新规则。
+_LEGACY_SCAN_RULE_IDS = frozenset({
+    "po_overdue", "po_at_risk", "warn",
+    "permission_expire", "equipment_calibration",
+})
+
+def _scan_generic_rules() -> int:
+    """遍历 event_rules.json 中未被既有 scan 函数覆盖的规则，产出 proposal。
+
+    配合 AdminRulesPage 页面配置：用户在页面上新增一条规则并保存后，
+    重启 orchestrator 即被此函数扫描到（与既有 8 条线同样的启动扫描机制）。
+    既有 8 条线不受影响。
+    返回新产出的 proposal 条数（含消解）。
+    """
+    import logging
+    from rule_store import load_rule_dicts
+    from inspection_engine import interpret_rule
+    from inspection_rule import EventRule
+    from rule_hit_log import append_rule_hit
+
+    logger = logging.getLogger("scan_engine.generic")
+    today = datetime.now(timezone.utc).date()
+    now_zulu = _to_zulu(datetime.now(timezone.utc))
+    rules = load_rule_dicts()
+    generated_count = 0
+
+    # 收集本轮命中的所有 proposal_id（按规则前缀分组，用于后续 auto-dismiss）
+    active_proposal_ids: dict[str, set] = {}  # prefix → set of active proposal_ids
+
+    for rule_dict in rules:
+        rule_id = rule_dict.get("rule_id", "")
+        if rule_id in _LEGACY_SCAN_RULE_IDS:
+            continue
+
+        trigger = rule_dict.get("trigger", {})
+        if not trigger or not trigger.get("field"):
+            continue
+
+        source = rule_dict.get("source", {})
+        driver = source.get("driver", "")
+
+        # 只支持 mock_objects，inventree_api 等由既有 warn 线独占
+        if driver != "mock_objects":
+            logger.warning("skip rule %s: unsupported driver %s", rule_id, driver)
+            continue
+
+        try:
+            rule = EventRule.from_dict(rule_dict)
+        except Exception:
+            continue
+
+        # 加载对象
+        try:
+            import data_helpers as _dh
+            all_objects = _dh._load_all_objects()
+        except Exception:
+            continue
+
+        try:
+            generated = interpret_rule(
+                rule, all_objects, today,
+                now_zulu=now_zulu,
+                log_only_sink=append_rule_hit,
+            )
+        except Exception:
+            continue
+
+        # 推导 proposal_id 前缀（从 proposal_id_tpl 去掉 {…} 占位）
+        raw_tpl = rule_dict.get("emit", {}).get("proposal_id_tpl", "")
+        prefix = raw_tpl.split("{")[0] if "{" in raw_tpl else raw_tpl
+        if not prefix:
+            continue  # 空 tpl 无前缀，防 pid.startswith("") 误扫全库
+        if prefix not in active_proposal_ids:
+            active_proposal_ids[prefix] = set()
+
+        for proposal_id, entry in generated.items():
+            active_proposal_ids[prefix].add(proposal_id)
+            existing = _proposal_store.get(proposal_id)
+            if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
+                continue
+            _proposal_store[proposal_id] = entry
+            generated_count += 1
+
+    # ── 自动消解：prefix 下本轮未再命中的 proposal → auto_dismiss ──
+    # 收集每条规则配置的 heal.dismiss_reason，消解时用配置文案而非硬编码
+    dismiss_reasons: dict[str, str] = {}  # prefix → reason
+    for prefix, active_ids in active_proposal_ids.items():
+        for pid, entry in list(_proposal_store.items()):
+            if not pid.startswith(prefix):
+                continue
+            if pid in active_ids:
+                continue
+            if entry.get("status") in ("pending_approval", "notified"):
+                entry["status"] = "auto_dismissed"
+                entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
+                entry["dismiss_reason"] = (_GENERIC_DISMISS.get(prefix)
+                                           or "触发条件已消除，提醒自动消除")
+                generated_count += 1  # 计入以便后续 save
+
+    if generated_count:
+        _save_proposals()
+    return generated_count
+
+
+# 通用扫描入口的 dismiss 文案（按前缀匹配），未来规则多了可扩展为配置
+_GENERIC_DISMISS: dict[str, str] = {}
+
 
 # ── 确保提案（ensure / resolve） ─────────────────────────────────────────────
 
@@ -602,7 +743,7 @@ def _scan_low_completeness_proposals() -> int:
 
         proposal_id = f"PROP-EARLY-{ref}"
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "notified"):
             continue
 
         risky_parts.sort(key=lambda p: (p.get("shortage", 0) or 0) / max(p.get("qty_required", 1), 1), reverse=True)
@@ -649,7 +790,7 @@ def _scan_low_completeness_proposals() -> int:
         ref = pid.replace("PROP-EARLY-", "", 1)
         if ref in active_refs:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "齐套率已回升,提醒自动消除"
@@ -694,7 +835,7 @@ def _scan_process_revision_proposals() -> int:
 
         proposal_id = f"PROP-PROCESS-{cat}"
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
 
         applicable_route_hint = "ROUTE-AS001"
@@ -733,7 +874,7 @@ def _scan_process_revision_proposals() -> int:
         cat = pid.replace("PROP-PROCESS-", "", 1)
         if cat in active_categories:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "驳回率已回落或 lesson 已固化,建议自动消除"
@@ -797,7 +938,7 @@ def _scan_low_stock_replenish_proposals() -> int:
     for proposal_id, entry in generated.items():
         active_warn_parts.add(entry.get("partName", ""))
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -806,7 +947,7 @@ def _scan_low_stock_replenish_proposals() -> int:
             continue
         if entry.get("partName") in active_warn_parts:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "库存已回升或被其他 proposal 覆盖,提醒自动消除"
@@ -836,7 +977,7 @@ def _scan_po_overdue_proposals() -> int:
         po_id = proposal_id.replace("PROP-PO-EXPEDITE-", "", 1)
         active_po_ids.add(po_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -846,7 +987,7 @@ def _scan_po_overdue_proposals() -> int:
         po_id = pid.replace("PROP-PO-EXPEDITE-", "", 1)
         if po_id in active_po_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "PO 已到货或状态变更,逾期提醒自动消除"
@@ -874,7 +1015,7 @@ def _scan_po_at_risk_proposals() -> int:
         po_id = proposal_id.replace("PROP-PO-ATRISK-", "", 1)
         active_po_ids.add(po_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "pending_approval"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "pending_approval", "notified"):
             continue
         _proposal_store[proposal_id] = entry
         ctx = entry.get("po_at_risk_context") or {}
@@ -896,7 +1037,7 @@ def _scan_po_at_risk_proposals() -> int:
         po_id = pid.replace("PROP-PO-ATRISK-", "", 1)
         if po_id in active_po_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "PO 已到货/已逾期转催单/状态变更,预警自动消除"
@@ -925,7 +1066,7 @@ def _scan_permission_expire_proposals() -> int:
         perm_id = proposal_id.split("access_permission:", 1)[-1]
         active_perm_ids.add(perm_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -935,7 +1076,7 @@ def _scan_permission_expire_proposals() -> int:
         perm_id = pid.split("access_permission:", 1)[-1]
         if perm_id in active_perm_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "权限已续期或已处理,到期预警自动消除"
@@ -964,7 +1105,7 @@ def _scan_equipment_calibration_proposals() -> int:
         eq_id = proposal_id.replace("PROP-EQUIP-CALIB-", "", 1)
         active_equipment_ids.add(eq_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         if not entry.get("partName"):
             ctx = entry.get("equipment_calibration_context") or {}
@@ -977,7 +1118,7 @@ def _scan_equipment_calibration_proposals() -> int:
         eq_id = pid.replace("PROP-EQUIP-CALIB-", "", 1)
         if eq_id in active_equipment_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "设备校准已完成或已送检，预警自动消除"

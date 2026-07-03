@@ -50,6 +50,14 @@ async def proposal_action(req: ProposalActionRequest):
 
     entry = _orch._ensure_proposal(pid)
 
+    # 档位准入：notified（只知会，不进决策队列）和 log_only（仅记录，本不该有 proposal）
+    # 不允许 approve/reject。pending_approval 及可重复处置的态原样放行。
+    current_status = entry.get("status")
+    if current_status == "notified":
+        raise HTTPException(409, "该记录为知会消息，不参与审批")
+    if current_status == "log_only":
+        raise HTTPException(409, "该记录为仅记录，不参与审批")
+
     if action == "approve":
         approved_at = entry.get("approved_at") or _to_zulu(datetime.now(timezone.utc))
         category = entry.get("category")
