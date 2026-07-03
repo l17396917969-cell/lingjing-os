@@ -1,24 +1,27 @@
-import { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
-import { useAppContext } from '@/context/AppContext';
 import PageTransition from '@/components/layout/PageTransition';
 
-const COLOR_MAP: Record<string, string> = {
-  cyan:   '#06b6d4',
-  red:    '#ef4444',
-  green:  '#22c55e',
-  purple: '#8b5cf6',
-  amber:  '#f59e0b',
-  yellow: '#eab308',
-  blue:   '#3b82f6',
-};
+interface Notification {
+  id: string;
+  eventId: string;
+  partName: string;
+  category: string;
+  agentRole: string;
+  scanned_at: string;
+  recommendation: string;
+}
 
-const PRIORITY_LABEL: Record<string, string> = {
-  high: '高优先级', medium: '中优先级', low: '低优先级',
+const AGENT_LABELS: Record<string, string> = {
+  procurement: '采购助手',
+  inspector: '设备助手',
+  engineer: '工艺助手',
+  workshop_supervisor: '车间主任',
+  security: '安全助手',
 };
 
 function relativeTime(iso: string): string {
+  if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '';
   const diff = Date.now() - d.getTime();
@@ -31,6 +34,7 @@ function relativeTime(iso: string): string {
 }
 
 function dayKey(iso: string): string {
+  if (!iso) return '未知日期';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return '未知日期';
   const today = new Date();
@@ -41,59 +45,79 @@ function dayKey(iso: string): string {
   return d.toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' });
 }
 
-function AppAvatar({ name, color }: { name: string; color: string }) {
-  const char = (name ?? '?')[0];
-  return (
-    <div className="pj-msg2-avatar" style={{ background: `${color}18`, color }}>
-      {char}
-    </div>
-  );
-}
+// 角色头像色 — 全部使用项目既有 CSS token，明暗主题自动跟随
+const AGENT_COLORS: Record<string, string> = {
+  procurement: 'var(--color-warning-amber)',
+  inspector: 'var(--color-aero-blue)',
+  engineer: 'var(--color-aero-blue)',
+  workshop_supervisor: 'var(--color-signal-green)',
+  security: 'var(--color-error-red)',
+};
 
 export default function MessageCenterPage() {
-  const { events, apps } = useAppContext();
-  const navigate = useNavigate();
+  const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [readIds, setReadIds] = useState<Set<string>>(() => {
+    try {
+      return new Set(JSON.parse(localStorage.getItem('msg_read_ids') || '[]'));
+    } catch { return new Set<string>(); }
+  });
 
-  const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const [error, setError] = useState(false);
 
-  const appMap = new Map(apps.map((a) => [a.id, a]));
+  const fetchNotifications = useCallback(async () => {
+    try {
+      const resp = await fetch('/orchestrator/notifications');
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      setNotifications(data.notifications || []);
+      setError(false);
+    } catch { setError(true); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
 
   const sorted = useMemo(
-    () => [...events].sort((a, b) => {
-      const ta = new Date(a.timestamp).getTime();
-      const tb = new Date(b.timestamp).getTime();
+    () => [...notifications].sort((a, b) => {
+      const ta = new Date(a.scanned_at).getTime();
+      const tb = new Date(b.scanned_at).getTime();
       if (isNaN(ta) && isNaN(tb)) return 0;
       if (isNaN(ta)) return 1;
       if (isNaN(tb)) return -1;
       return tb - ta;
     }),
-    [events],
+    [notifications],
   );
 
   const grouped = useMemo(() => {
     const map = new Map<string, typeof sorted>();
-    for (const evt of sorted) {
-      const key = dayKey(evt.timestamp);
+    for (const n of sorted) {
+      const key = dayKey(n.scanned_at);
       if (!map.has(key)) map.set(key, []);
-      map.get(key)!.push(evt);
+      map.get(key)!.push(n);
     }
     return [...map.entries()];
   }, [sorted]);
 
-  const unreadCount = sorted.filter((e) => !readIds.has(e.id)).length;
+  const unreadCount = sorted.filter((n) => !readIds.has(n.id)).length;
 
-  const markAllRead = () => setReadIds(new Set(sorted.map((e) => e.id)));
+  const markRead = (id: string) => {
+    const next = new Set([...readIds, id]);
+    setReadIds(next);
+    localStorage.setItem('msg_read_ids', JSON.stringify([...next]));
+  };
 
-  const handleClick = (appId: string, evtId: string) => {
-    setReadIds((prev) => new Set([...prev, evtId]));
-    navigate(`/app/${appId}?eventId=${evtId}`, { state: { from: '/messages' } });
+  const markAllRead = () => {
+    const all = new Set(sorted.map((n) => n.id));
+    setReadIds(all);
+    localStorage.setItem('msg_read_ids', JSON.stringify([...all]));
   };
 
   return (
     <PageTransition>
       <div className="pj-msg2-page">
 
-        {/* ── 顶部 header ── */}
         <header className="pj-msg2-header">
           <div className="pj-msg2-header-left">
             <div className="pj-msg2-header-icon">
@@ -105,8 +129,9 @@ export default function MessageCenterPage() {
             <div>
               <h1 className="pj-msg2-header-title">消息中心</h1>
               <p className="pj-msg2-header-sub">
-                {unreadCount > 0 ? `${unreadCount} 条未读` : '全部已读'}
-                ，共 {sorted.length} 条通知
+                {loading ? '加载中...' :
+                  unreadCount > 0 ? `${unreadCount} 条未读` : '全部已读'}
+                {!loading && `，共 ${sorted.length} 条知会`}
               </p>
             </div>
           </div>
@@ -121,53 +146,60 @@ export default function MessageCenterPage() {
           </button>
         </header>
 
-        {/* ── 消息流 ── */}
         <div className="pj-msg2-body">
-          {sorted.length === 0 ? (
+          {loading ? (
+            <div className="pj-msg2-empty"><Bell size={24} /><span>加载中...</span></div>
+          ) : error ? (
+            <div className="pj-msg2-empty">
+              <Bell size={24} />
+              <span>加载失败</span>
+              <button type="button" onClick={fetchNotifications}
+                style={{ marginTop: 12, cursor: 'pointer', color: 'var(--theme-primary)' }}>重试</button>
+            </div>
+          ) : sorted.length === 0 ? (
             <div className="pj-msg2-empty">
               <Bell size={24} />
               <span>暂无消息通知</span>
+              <p style={{ fontSize: 12, color: 'var(--theme-text-secondary)', marginTop: 8 }}>
+                系统巡检命中知会档规则后，通知会出现在这里
+              </p>
             </div>
           ) : (
             grouped.map(([day, items]) => (
               <div key={day} className="pj-msg2-group">
                 <div className="pj-msg2-day-label">{day}</div>
                 <div className="pj-msg2-group-list">
-                  {items.map((evt) => {
-                    const app = appMap.get(evt.appId);
-                    const color = COLOR_MAP[app?.color ?? 'blue'] ?? '#3b82f6';
-                    const isRead = readIds.has(evt.id);
-                    const nodes = evt.subwayMap?.nodes ?? [];
-                    const completedSteps = nodes.filter((n) => n.status === 'completed').length;
-
+                  {items.map((n) => {
+                    const agent = n.agentRole || 'procurement';
+                    const color = AGENT_COLORS[agent] || 'var(--theme-primary, #3b82f6)';
+                    const isRead = readIds.has(n.id);
                     return (
                       <div
-                        key={evt.id}
+                        key={n.id}
                         className={`pj-msg2-item${isRead ? ' is-read' : ''}`}
-                        onClick={() => handleClick(evt.appId, evt.id)}
+                        onClick={() => markRead(n.id)}
                       >
                         {!isRead && <div className="pj-msg2-unread-dot" />}
-
-                        <AppAvatar name={app?.name ?? evt.appId} color={color} />
-
+                        <div
+                          className="pj-msg2-avatar"
+                          style={{ background: `${color}18`, color }}
+                        >
+                          {(AGENT_LABELS[agent] || agent)[0]}
+                        </div>
                         <div className="pj-msg2-content">
                           <div className="pj-msg2-content-top">
-                            <span className="pj-msg2-app-name">{app?.name ?? evt.appId}</span>
-                            {evt.priority === 'high' && (
-                              <span className="pj-msg2-urgent-tag">紧急</span>
-                            )}
+                            <span className="pj-msg2-app-name">
+                              {AGENT_LABELS[agent] || agent}
+                            </span>
                           </div>
-                          <p className="pj-msg2-title">{evt.title}</p>
-                          {nodes.length > 0 && (
-                            <p className="pj-msg2-sub">
-                              {PRIORITY_LABEL[evt.priority] ?? '通知'}
-                              {' · '}
-                              已处理 {completedSteps}/{nodes.length} 步
-                            </p>
-                          )}
+                          <p className="pj-msg2-title">
+                            {n.partName || n.category || '系统通知'}
+                          </p>
+                          <p className="pj-msg2-sub">
+                            {n.recommendation || n.category || '知会'}
+                          </p>
                         </div>
-
-                        <span className="pj-msg2-time">{relativeTime(evt.timestamp)}</span>
+                        <span className="pj-msg2-time">{relativeTime(n.scanned_at)}</span>
                       </div>
                     );
                   })}

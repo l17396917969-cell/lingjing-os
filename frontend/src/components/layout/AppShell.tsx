@@ -1,5 +1,6 @@
 import { type ComponentType, type ReactNode, type SVGProps, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   ChevronsLeft,
   FileSliders,
   Globe,
@@ -10,6 +11,7 @@ import {
   Network,
   Settings,
   Users,
+  Waypoints,
   Workflow,
 } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -56,6 +58,13 @@ const PRIMARY_NAV: NavItem[] = [
     match: (pathname) => pathname === '/library',
   },
   {
+    key: 'messages',
+    label: '消息中心',
+    path: '/messages',
+    icon: Bell,
+    match: (pathname) => pathname === '/messages',
+  },
+  {
     key: 'hr',
     label: '数字员工',
     path: '/hr',
@@ -86,6 +95,13 @@ const ADMIN_NAV: NavItem[] = [
     path: '/define',
     icon: Workflow,
     match: (pathname) => pathname === '/define' || pathname.startsWith('/define/'),
+  },
+  {
+    key: 'flow-orchestration',
+    label: '流程编排',
+    path: '/admin/flow-list',
+    icon: Waypoints,
+    match: (pathname) => pathname === '/admin/flow-list' || pathname.startsWith('/admin/flow-editor'),
   },
   {
     key: 'admin-rules',
@@ -190,10 +206,32 @@ export default function AppShell({ children }: AppShellProps) {
   const isWorkbenchPage = pathname.startsWith('/workbench/');
   const isIntentPage = pathname.startsWith('/intent/');
   const isAdminRulesPage = pathname === '/admin/rules';
+  const isFlowEditorPage = pathname.startsWith('/admin/flow-editor') || pathname === '/admin/flow-list';
   useAppContext();
   const { isAdmin, profile } = useRole();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarActive, setSidebarActive] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // 消息中心未读角标：拉 /notifications，筛掉 localStorage 已读
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const resp = await fetch('/orchestrator/notifications');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const readIds: string[] = (() => {
+          try { return JSON.parse(localStorage.getItem('msg_read_ids') || '[]'); }
+          catch { return []; }
+        })();
+        const readSet = new Set(readIds);
+        const count = (data.notifications || []).filter((n: any) => !readSet.has(n.id)).length;
+        if (!cancelled) setUnreadCount(count);
+      } catch { /* best-effort */ }
+    })();
+    return () => { cancelled = true; };
+  }, [pathname]);  // 路由变化时刷新
 
   useEffect(() => {
     setSidebarActive(false);
@@ -253,7 +291,7 @@ export default function AppShell({ children }: AppShellProps) {
               <ThemeToggle />
             </div>
           </header>
-          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
+          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage || isFlowEditorPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
             {children}
           </main>
         </div>
@@ -288,6 +326,14 @@ export default function AppShell({ children }: AppShellProps) {
                   <NavLink to={item.path} className={`b-sidebar-nav-link ${active ? 'active' : ''}`}>
                     <span className="b-sidebar-nav-icon"><Icon /></span>
                     <span className="b-sidebar-nav-text">{item.label}</span>
+                    {item.key === 'messages' && unreadCount > 0 && (
+                      <span style={{
+                        marginLeft: 'auto', background: 'var(--color-error-red)',
+                        color: '#fff', fontSize: 11, borderRadius: 10,
+                        minWidth: 18, height: 18, display: 'inline-flex',
+                        alignItems: 'center', justifyContent: 'center', padding: '0 5px',
+                      }}>{unreadCount}</span>
+                    )}
                   </NavLink>
                 </li>
               );
@@ -367,7 +413,7 @@ export default function AppShell({ children }: AppShellProps) {
           </div>
         </header>
 
-        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
+        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage || isFlowEditorPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
       </div>
     </div>
   );

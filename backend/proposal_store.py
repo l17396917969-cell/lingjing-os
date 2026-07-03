@@ -310,6 +310,39 @@ def get_proposal(proposal_id: str):
     return {"id": proposal_id, **_proposal_store[proposal_id]}
 
 
+@router.get("/orchestrator/notifications")
+def list_notifications(role: str = ""):
+    """返回所有知会（status=notified）记录，按 scanned_at 倒序。
+
+    可选用 role 参数过滤（匹配 agentRole）。
+    """
+    items = []
+    for pid, entry in _proposal_store.items():
+        if entry.get("status") != "notified":
+            continue
+        if role and entry.get("agentRole", "") != role:
+            continue
+        # 从 *_context 中取 scanned_at
+        scanned_at = entry.get("scanned_at", "")
+        if not scanned_at:
+            for key in entry:
+                if key.endswith("_context") and isinstance(entry[key], dict):
+                    scanned_at = entry[key].get("scanned_at", "")
+                    if scanned_at:
+                        break
+        items.append({
+            "id": pid,
+            "eventId": entry.get("eventId", ""),
+            "partName": entry.get("partName", ""),
+            "category": entry.get("category", ""),
+            "agentRole": entry.get("agentRole", ""),
+            "scanned_at": scanned_at,
+            "recommendation": entry.get("recommendation", {}).get("path", ""),
+        })
+    items.sort(key=lambda x: x.get("scanned_at", ""), reverse=True)
+    return {"notifications": items}
+
+
 @router.get("/orchestrator/receipts")
 def list_receipts():
     """最新回执列表，供首页时间轴增量读取。"""

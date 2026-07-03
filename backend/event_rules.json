@@ -542,6 +542,39 @@
       "heal": {
         "dismiss_reason": ""
       }
+    },
+    {
+      "rule_id": "equip_calib_approaching",
+      "description": "设备校准即将到期提醒（知会）",
+      "source": {
+        "driver": "mock_objects",
+        "object_prefix": "equipment:"
+      },
+      "filter": [
+        {
+          "field": "data.status",
+          "eq": "active"
+        }
+      ],
+      "trigger": {
+        "field": "data.calibration_due",
+        "operator": "near_days",
+        "threshold": {
+          "kind": "const",
+          "value": 60
+        }
+      },
+      "emit": {
+        "proposal_id_tpl": "PROP-CALIB-APPROACH-{equipment_id}",
+        "event_id_tpl": "EVT-CALIB-APPROACH-{equipment_id}",
+        "category": "equip_calib_approaching",
+        "recommendation_path": "equip_calib_approaching",
+        "agent_role": "inspector",
+        "disposition": "notify"
+      },
+      "heal": {
+        "dismiss_reason": "校准已完成或设备状态变更，提醒自动消除"
+      }
     }
   ]
 }
