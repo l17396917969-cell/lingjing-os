@@ -8501,7 +8501,20 @@ def admin_delete_rule(rule_id: str):
     return {"code": 0, "message": f"rule '{rule_id}' deleted"}
 
 
-# ── /define 三层注册表写入 ────────────────────────────────────────────────────
+
+@app.get("/api/v1/admin/rule-hits")
+def admin_list_rule_hits(rule_id: str = ""):
+    """返回仅记录（log_only）档规则的命中日志，按时间倒序。可选 rule_id 过滤。"""
+    from rule_hit_log import load_rule_hits
+    hits = load_rule_hits()
+    if rule_id:
+        hits = [h for h in hits if h.get("rule_id") == rule_id]
+    hits.sort(key=lambda h: h.get("scanned_at") or h.get("logged_at") or "", reverse=True)
+    return {"hits": hits}
+
+
+# ── /define 三层注册表写入
+
 
 import re as _re
 

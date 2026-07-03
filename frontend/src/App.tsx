@@ -24,6 +24,7 @@ import IntentShortageSnapshotPage from '@/pages/IntentShortageSnapshotPage';
 import IntentAnswerPage from '@/pages/IntentAnswerPage';
 import CosmosPage from '@/pages/CosmosPage';
 import AdminRulesPage from '@/pages/AdminRulesPage';
+import AuditLogPage from '@/pages/AuditLogPage';
 import FlowDemoPage from '@/pages/FlowDemoPage';
 import FlowEditorPage from '@/pages/FlowEditorPage';
 import FlowListPage from '@/pages/FlowListPage';
@@ -58,6 +59,7 @@ export default function App() {
               <Route path="/hr" element={<HRDashboardPage />} />
               <Route path="/settings" element={<SystemSettingsPage />} />
               <Route path="/admin/rules" element={<AdminRulesPage />} />
+              <Route path="/admin/audit-log" element={<AuditLogPage />} />
               <Route path="/admin/flow-demo" element={<FlowDemoPage />} />
               <Route path="/admin/flow-list" element={<FlowListPage />} />
               <Route path="/admin/flow-editor" element={<FlowEditorPage />} />

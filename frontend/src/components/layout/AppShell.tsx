@@ -3,6 +3,7 @@ import {
   Bell,
   ChevronsLeft,
   FileSliders,
+  FileText,
   Globe,
   Home,
   LayoutGrid,
@@ -109,6 +110,13 @@ const ADMIN_NAV: NavItem[] = [
     path: '/admin/rules',
     icon: FileSliders,
     match: (pathname) => pathname === '/admin/rules',
+  },
+  {
+    key: 'audit-log',
+    label: '审计记录',
+    path: '/admin/audit-log',
+    icon: FileText,
+    match: (pathname) => pathname === '/admin/audit-log',
   },
   {
     key: 'settings',
