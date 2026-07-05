@@ -1609,7 +1609,8 @@ def _fetch_source_data(*, need_parts=False, need_suppliers=False) -> "_SourceDat
     """
     src = _SourceData()
 
-    from config import DATA_SOURCE
+    import os as _os
+    DATA_SOURCE = _os.getenv("DATA_SOURCE", "mock")
     if DATA_SOURCE == "mock":
         return _fetch_source_data_from_mock(src, need_parts=need_parts, need_suppliers=need_suppliers)
 
@@ -4828,6 +4829,7 @@ def _merge_orchestrator_receipts(items: list) -> list:
             ),
             "status": "done",
             "eventId": event_id or None,
+            "proposalId": proposal_id or None,
             "partName": part_name if part_name != "该物料" else None,
             "category": category,
             "stage": stage_label,
@@ -5085,6 +5087,7 @@ def _build_event_groups(items: list, events: list) -> list:
             continue
         g = groups.setdefault(eid, {
             "eventId": eid,
+            "proposalId": item.get("proposalId"),
             "partName": item.get("partName") or event_meta.get(eid, {}).get("partName") or "",
             "severity": event_meta.get(eid, {}).get("severity", "normal"),
             "title": event_meta.get(eid, {}).get("title", ""),
@@ -5179,6 +5182,8 @@ def post_home_agent_timeline(item: dict):
         "evidenceLabel": item.get("evidenceLabel") or None,
         "evidenceUrl": item.get("evidenceUrl") or None,
         "status": str(item.get("status", "done")).strip(),
+        "eventId": str(item.get("eventId", "")).strip() or None,
+        "proposalId": str(item.get("proposalId", "")).strip() or None,
     }
     # 去重：同 id 不重复写入
     if not any(e["id"] == entry["id"] for e in _user_timeline_items):
@@ -5515,6 +5520,17 @@ def get_recovery_simulation(
     supplier_id: str = "SUP-001"
 ):
     """恢复模拟：基于 01-本体模型 PurchaseOrder 模拟实例的真实数字。"""
+    # po_expedite 事件没有恢复模拟（PO 已存在，只需催单），返回空模拟
+    if event_id.startswith("EVT-PO-OVERDUE-"):
+        return {
+            "simulation_id": f"SIM-{event_id}-001",
+            "action_description": "催单，无需恢复模拟",
+            "timeline": [],
+            "before": {"delivery_date_committed": "", "delivery_date_estimated": "", "risk": ""},
+            "after": {"delay_days": 0, "sla_status": "催单跟进中"},
+            "cost": {"premium_pct": None, "premium_cost": None, "penalty_avoided": None, "note": "PO 已在途，催单无需额外成本"},
+        }
+
     evt = _get_event_by_id(event_id)
     if not evt:
         raise HTTPException(404, f"Event {event_id} not found")
@@ -5611,15 +5627,19 @@ def get_recovery_simulation(
     }
 
 
+def _resolve_workflow_id(category: str) -> str | None:
+    """查 workflow_bindings.json 和 CATEGORY_META，返回 category 绑定的 workflow_id。"""
+    from workflow_bindings import load_bindings
+    from category_meta import CATEGORY_META
+    return load_bindings().get(category) or CATEGORY_META.get(category, {}).get("workflow_id")
+
+
 @app.get("/ontology/events/{event_id}/draft-po")
 def get_draft_po(event_id: str):
     """返回事件对应的 Draft PO，数据来自 01-本体模型 2.7 PurchaseOrder 实例。"""
-    evt = _get_event_by_id(event_id)
-    if not evt:
-        raise HTTPException(404, f"Event {event_id} not found")
-
     # po_expedite：逾期 PO 催单，数据在 proposals 的 po_overdue_context
-    if evt.get("appId") == "po-overdue" or event_id.startswith("EVT-PO-OVERDUE-"):
+    # 优先检查，因为这类事件只存在于 orchestrator 而不一定在 ontology events 列表
+    if event_id.startswith("EVT-PO-OVERDUE-"):
         proposals = _get_proposals_cached()
         prop = next(
             (p for p in proposals
@@ -5648,6 +5668,47 @@ def get_draft_po(event_id: str):
                     "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
                     "tracking": prop.get("tracking"),
                     "approved_at": prop.get("approved_at"),
+                    "workflow_id": _resolve_workflow_id("po_expedite"),
+                }],
+                "candidates": [],
+                "shortage_without_po": [],
+            }
+
+    evt = _get_event_by_id(event_id)
+    if not evt:
+        raise HTTPException(404, f"Event {event_id} not found")
+
+    # po_expedite：逾期 PO 催单（ontology 中也有此类事件）
+    if evt.get("appId") == "po-overdue":
+        proposals = _get_proposals_cached()
+        prop = next(
+            (p for p in proposals
+             if p.get("eventId") == event_id and p.get("category") == "po_expedite"),
+            None,
+        )
+        if prop:
+            ctx = prop.get("po_overdue_context") or {}
+            rec = prop.get("recommendation") or {}
+            return {
+                "draft_pos": [{
+                    "id": prop.get("id", event_id),
+                    "po_number": ctx.get("po_reference", ctx.get("po_id", "")),
+                    "status": prop.get("status", "pending_approval"),
+                    "part_name": ctx.get("part_name", prop.get("partName", "")),
+                    "supplier_name": ctx.get("supplier_name"),
+                    "quantity": ctx.get("qty_ordered"),
+                    "unit_price": None,
+                    "total_amount": None,
+                    "standard_price": None,
+                    "price_premium_pct": None,
+                    "estimated_delivery": ctx.get("expected_arrival"),
+                    "notes": rec.get("reason", ""),
+                    "category": "po_expedite",
+                    "days_overdue": ctx.get("days_overdue"),
+                    "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+                    "tracking": prop.get("tracking"),
+                    "approved_at": prop.get("approved_at"),
+                    "workflow_id": _resolve_workflow_id("po_expedite"),
                 }],
                 "candidates": [],
                 "shortage_without_po": [],
@@ -5678,6 +5739,8 @@ def get_draft_po(event_id: str):
                     "created_at": po["created_at"],
                     "urgency_flag": po["urgency_flag"],
                     "notes": po["notes"],
+                    "category": "purchase_order",
+                    "workflow_id": _resolve_workflow_id("purchase_order"),
                 }
             ],
             "candidates": _MOCK_CANDIDATES.get(event_id, []),

@@ -151,7 +151,10 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
                   <button
                     type="button"
                     className="pj-hv3-tlg-nav-btn"
-                    onClick={(e) => { e.stopPropagation(); navigate(`/workbench/material-shortage?eventId=${encodeURIComponent(g.eventId)}`); }}
+                    onClick={(e) => { e.stopPropagation(); 
+                      const navId = g.proposalId || g.eventId;
+                      navigate(`/workbench/material-shortage?${g.proposalId ? 'proposalId' : 'eventId'}=${encodeURIComponent(navId)}`); 
+                    }}
                     title="查看处置详情"
                   >
                     查看 →

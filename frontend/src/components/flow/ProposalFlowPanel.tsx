@@ -6,6 +6,9 @@ import { useEffect, useState } from 'react'
 import FlowExecutionView from './FlowExecutionView'
 import type { FlowDefinition, EngineStep, StepStatus, ExecutionReport } from './types'
 
+// 模块级缓存：防止组件重新挂载时重复 loading 闪烁
+const flowCache = new Map<string, FlowDefinition>()
+
 interface ProposalFlowPanelProps {
   workflowId: string
   trackingSteps?: { key: string; label: string; completed_at: string | null }[]
@@ -20,7 +23,7 @@ export default function ProposalFlowPanel({
   currentStep,
   receipt,
 }: ProposalFlowPanelProps) {
-  const [flow, setFlow] = useState<FlowDefinition | null>(null)
+  const [flow, setFlow] = useState<FlowDefinition | null>(() => flowCache.get(workflowId) || null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -32,6 +35,7 @@ export default function ProposalFlowPanel({
         return r.json()
       })
       .then((data: FlowDefinition) => {
+        flowCache.set(workflowId, data)
         if (!cancelled) setFlow(data)
       })
       .catch((e) => {

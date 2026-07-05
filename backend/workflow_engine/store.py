@@ -49,6 +49,32 @@ class WorkflowStore:
             p.stem for p in self._dir.glob("*.json")
         ]
 
+    def mtime(self, workflow_id: str) -> str | None:
+        """Return the file's last-modified time as an ISO date string (YYYY-MM-DD), or None."""
+        path = self._dir / f"{workflow_id}.json"
+        if not path.exists():
+            return None
+        from datetime import datetime, timezone
+        ts = path.stat().st_mtime
+        return datetime.fromtimestamp(ts, tz=timezone.utc).astimezone().strftime("%Y-%m-%d")
+
+    def set_status(self, workflow_id: str, status: str) -> WorkflowDefinition | None:
+        """Flip a flow's lifecycle status ('draft' | 'published') and persist. None if missing."""
+        flow = self.load(workflow_id)
+        if not flow:
+            return None
+        flow.status = status
+        self.save(flow)
+        return flow
+
+    def delete(self, workflow_id: str) -> bool:
+        """Delete a workflow definition from disk and cache."""
+        path = self._dir / f"{workflow_id}.json"
+        existed = path.exists()
+        path.unlink(missing_ok=True)
+        self._cache.pop(workflow_id, None)
+        return existed
+
     def register(self, flow_def: dict) -> WorkflowDefinition:
         """Register a dict-based flow definition (used by tests)."""
         # Convert dict inputs to ParamDef

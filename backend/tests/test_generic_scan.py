@@ -91,7 +91,7 @@ class TestGenericScan:
         save_rule_dicts(self._orig_rules)
 
     def _save_test_rules(self, *rules):
-        save_rule_dicts(self._orig_rules + list(rules))
+        save_rule_dicts(list(rules))
 
     def test_new_rule_produces_proposal(self):
         """新规则被扫描，产出 proposal（骨架建议）。"""

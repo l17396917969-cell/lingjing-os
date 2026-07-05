@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from category_meta import CATEGORY_META
+from workflow_bindings import load_bindings
 from proposal_store import (
     _proposal_store,
     _proposal_tracking_tasks,
@@ -100,12 +101,14 @@ async def proposal_action(req: ProposalActionRequest):
     # 默认值（兜底 else 分支用）
     message = "已处理" if action == "approve" else "已否决"
     agent_label = "采购助手"
+    agent_role = "procurement"
     receipt_action = f"正在跟进 {entry_now.get('partName', '物料')} 补货" if action == "approve" else "方案已否决"
 
     _meta = CATEGORY_META.get(cat_now)
     if _meta:
         _ctx = entry_now.get(_meta["ctx_key"]) or {} if _meta["ctx_key"] else {}
         agent_label = _meta["agent_label"]
+        agent_role = _meta.get("agent_role", "procurement")
         if action == "approve":
             message = _meta["approve_message"](_ctx, entry_now)
             receipt_action = _meta["approve_receipt"](_ctx, entry_now)
@@ -113,10 +116,10 @@ async def proposal_action(req: ProposalActionRequest):
             if post_fn:
                 post_fn(_ctx, entry_now, approved_at)
 
-            # ── 引擎执行：workflow_id 声明在 category_meta 中 → 通用调用 ──
-            # engine 从 flow JSON 的 ${start.xxx} 自动解析上下文字段。
-            # 新增场景只需：flow JSON + category_meta 一行 workflow_id。
-            workflow_id = _meta.get("workflow_id")
+            # ── 引擎执行：workflow_id 优先读 workflow_bindings.json（数据覆盖层），
+            # 命中则用它，否则回退 CATEGORY_META 的硬编码值。
+            # 既有的 po_expedite / process_revision 硬编码线因 JSON 无对应 key 自动走回退
+            workflow_id = load_bindings().get(cat_now) or _meta.get("workflow_id")
             if workflow_id:
                 from workflow_engine.engine import WorkflowEngine
                 from workflow_engine.store import WorkflowStore
@@ -138,6 +141,33 @@ async def proposal_action(req: ProposalActionRequest):
                             tracking["current_step"] = last_key
                         entry["tracking"] = tracking
                         _save_proposals()
+                        # ── 为引擎完成的步骤创建回执，让首页时间轴可读 ──
+                        _append_receipt({
+                            "proposal_id": pid,
+                            "event_id": entry.get("eventId", ""),
+                            "category": entry.get("category", "purchase_order"),
+                            "status": "mock_executed",
+                            "part_name": entry.get("partName", "该物料"),
+                            "timestamp": approved_at,
+                        })
+                        for s in steps:
+                            if s.get("key") in engine_keys:
+                                _append_receipt({
+                                    "proposal_id": pid,
+                                    "event_id": entry.get("eventId", ""),
+                                    "category": entry.get("category", "purchase_order"),
+                                    "status": "tracking_progress",
+                                    "tracking_step": s.get("key"),
+                                    "tracking_label": s.get("label", s.get("key")),
+                                    "part_name": entry.get("partName", "该物料"),
+                                    "timestamp": s.get("completed_at", now_ts),
+                                })
+                # ── D2: 引擎执行报告落盘（断层 6 修复）──
+                # 只存 node_details 必要字段（入参/出参摘要/耗时/状态），不存全量中间态。
+                receipt = wf_result.get("receipt")
+                if receipt:
+                    entry["execution_receipt"] = receipt
+                    _save_proposals()
         else:
             message = _meta["reject_message"](_ctx, entry_now)
             receipt_action = _meta["reject_receipt"](_ctx, entry_now)
@@ -148,6 +178,7 @@ async def proposal_action(req: ProposalActionRequest):
         "message": message,
         "receipt": {
             "agentLabel": agent_label,
+            "agentRole": agent_role,
             "action": receipt_action,
             "trigger": f"你确认了处理建议 {pid}" if action == "approve" else f"你否决了处理建议 {pid}",
             "timestamp": _now(),

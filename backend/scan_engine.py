@@ -246,6 +246,16 @@ def _ensure_proposal(
         normalized["substitution"] = entry["substitution"]
     if entry.get("approval_context"):
         normalized["approval_context"] = entry["approval_context"]
+    if entry.get("execution_receipt"):
+        normalized["execution_receipt"] = entry["execution_receipt"]
+    # 注入 workflow_id（前端 DAG 展示用）
+    cat = entry.get("category", "")
+    if cat:
+        from workflow_bindings import load_bindings
+        from category_meta import CATEGORY_META
+        wid = load_bindings().get(cat) or CATEGORY_META.get(cat, {}).get("workflow_id")
+        if wid:
+            normalized["workflow_id"] = wid
     _proposal_store[proposal_id] = normalized
     return normalized
 

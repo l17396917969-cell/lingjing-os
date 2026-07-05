@@ -101,7 +101,8 @@ class TestExecuteNodeBehavior:
         }
         engine._register_flow(flow)
         result = engine.run("test_fail2_v1", {"x": 1})
-        assert result["receipt"] is None
+        assert result["receipt"] is not None  # receipt always returned
+        assert result["receipt"]["status"] == "failed"
 
     def test_steps_contain_input_output_logging(self, engine, simple_flow):
         """Steps log input/output data for traceability (logger + result.steps)."""

@@ -1,22 +1,18 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { CheckCircle, XCircle, AlertTriangle, Wrench, Loader2, RefreshCw } from 'lucide-react';
-import ProposalFlowPanel from '@/components/flow/ProposalFlowPanel';
+import { AlertTriangle, Wrench, RefreshCw } from 'lucide-react';
+import ProposalActionPanel from '@/components/workbench/proposal/ProposalActionPanel';
+import DraftPODetails from './DraftPODetails';
+import type { ProposalActionVM, ContextFact, CategoryDisposition } from '@/components/workbench/proposal/proposalVm';
+import { fetchDisposition } from '@/components/workbench/proposal/proposalVm';
+import { FALLBACK_DISPOSITION } from '@/components/workbench/proposal/proposalVm';
+import { proposalToDraftPO } from './draftPoAdapter';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 const ORCHESTRATOR_URL = import.meta.env.VITE_ORCHESTRATOR_URL || '';
 const TRACKING_POLL_MS = 5000;
 
-type POStatus = 'pending_approval' | 'pending' | 'approved' | 'mock_executed' | 'rejected';
-
-const TRACKING_ETA_SECONDS: Record<string, number> = {
-  check_po: 0,
-  notify_supp: 0,
-  build_receipt: 0,
-  supplier_acknowledged: 8,
-  in_transit: 15,
-  delivered: 22,
-};
+export type POStatus = 'pending_approval' | 'pending' | 'approved' | 'mock_executed' | 'rejected';
 
 function normalizeStatus(s: string | undefined): POStatus {
   if (s === 'mock_executed') return 'mock_executed';
@@ -44,7 +40,7 @@ interface ProposalState {
   execution_receipt?: Record<string, unknown> | null;
 }
 
-interface DraftPO {
+export interface DraftPO {
   id: string;
   part_name: string;
   supplier_name: string | null;
@@ -63,6 +59,8 @@ interface DraftPO {
   po_number?: string | null;
   days_overdue?: number | null;
   supplier_on_time_rate?: number | null;
+  // DAG 流程可视化
+  workflow_id?: string;
 }
 
 interface ShortageWithoutPO {
@@ -72,7 +70,7 @@ interface ShortageWithoutPO {
   event_id: string;
 }
 
-interface RecoverySim {
+export interface RecoverySim {
   action_description: string;
   timeline: Array<{ day: string; date: string; event: string; type: string }>;
   after: { delay_days: number; sla_status: string };
@@ -81,23 +79,47 @@ interface RecoverySim {
 
 interface Props {
   eventId: string;
+  /** 预加载的 PO 数据——页面编排层传入，有则跳过内部 ontology fetch */
+  preloadedPOData?: DraftPO[] | null;
   /** 确认成功后回调，传 partName 供首页时间轴 prepend */
   onApproved?: (partName: string, proposalId: string, category: string | null, eventId: string) => void;
 }
 
-function formatHm(value: string | null | undefined): string {
-  if (!value) return '';
-  const dt = new Date(value);
-  if (Number.isNaN(dt.getTime())) return '';
-  return dt.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+// ── DraftPO → orchestrator proposal 转换（PO 上下文字段归一化）──
+
+function buildContextFacts(po: DraftPO): ContextFact[] {
+  const facts: ContextFact[] = [];
+  if (po.po_number) facts.push({ label: 'PO编号', value: po.po_number });
+  if (po.supplier_name) facts.push({ label: '供应商', value: po.supplier_name });
+  if (po.days_overdue != null) facts.push({ label: '逾期天数', value: `${po.days_overdue}天` });
+  if (po.estimated_delivery) facts.push({ label: '预计到货', value: po.estimated_delivery });
+  return facts;
 }
 
-function getEtaLabel(stepKey: string): string {
-  const sec = TRACKING_ETA_SECONDS[stepKey];
-  return sec ? `预计 +${sec} 秒` : '待推进';
+function buildActionVM(
+  po: DraftPO,
+  eventId: string,
+  proposalState: ProposalState | undefined,
+  disposition: CategoryDisposition,
+): ProposalActionVM {
+  return {
+    id: po.id,
+    eventId,
+    category: po.category ?? '',
+    title: po.part_name,
+    status: proposalState?.status ?? normalizeStatus(po.status),
+    recommendation: po.notes ?? '',
+    contextFacts: buildContextFacts(po),
+    workflowId: po.workflow_id,
+    tracking: proposalState?.tracking ?? po.tracking ?? null,
+    executionReceipt: proposalState?.execution_receipt ?? null,
+    disposition,
+  };
 }
 
-export default function DraftPOCard({ eventId, onApproved }: Props) {
+// ── DraftPOCard ──────────────────────────────────────────────────────────────
+
+export default function DraftPOCard({ eventId, preloadedPOData, onApproved }: Props) {
   const navigate = useNavigate();
   const [draftPos, setDraftPos] = useState<DraftPO[]>([]);
   const [shortageWithoutPO, setShortageWithoutPO] = useState<ShortageWithoutPO[]>([]);
@@ -106,6 +128,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
   const [fetchError, setFetchError] = useState(false);
   const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
+  const [dispMap, setDispMap] = useState<Record<string, CategoryDisposition>>({});
 
   const mergeProposalState = useCallback((proposalId: string, patch: Partial<ProposalState>) => {
     setProposalStates((prev) => {
@@ -149,7 +172,27 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
   }, [mergeProposalState]);
 
   const loadData = useCallback(() => {
+    // 页面编排层已预加载数据，直接使用（不依赖 eventId）
+    if (preloadedPOData) {
+      setDraftPos(preloadedPOData);
+      const init: Record<string, ProposalState> = {};
+      preloadedPOData.forEach((p) => {
+        init[p.id] = {
+          status: normalizeStatus(p.status),
+          approved_at: p.approved_at ?? null,
+          tracking: p.tracking ?? null,
+        };
+      });
+      setProposalStates(init);
+      setLoading(false);
+      Promise.allSettled(
+        preloadedPOData.map((p) => fetchProposalState(p.id))
+      ).catch(() => {});
+      return;
+    }
+
     if (!eventId) return;
+
     setLoading(true);
     setFetchError(false);
     setDraftPos([]);
@@ -164,10 +207,41 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
         .then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     ])
       .then(([poData, simData]) => {
-        const pos: DraftPO[] = poData.draft_pos ?? [];
+        let pos: DraftPO[] = poData.draft_pos ?? [];
+        // 非 po_expedite 类 proposal 在 draft-po 中无数据，fallback 到 orchestrator
+        if (pos.length === 0) {
+          return fetch(`${ORCHESTRATOR_URL}/orchestrator/proposals`)
+            .then(r => (r.ok ? r.json() : { proposals: [] }))
+            .then((propData: { proposals?: Record<string, any>[] }) => {
+              const allProposals = propData.proposals || [];
+              const match = allProposals.filter(
+                (p: Record<string, any>) => p.eventId === eventId && p.status === 'pending_approval'
+              );
+              if (match.length > 0) {
+                pos = match.map((p: Record<string, any>) => proposalToDraftPO(p) as DraftPO);
+              }
+              return { pos, simData, shortageWithoutPO: pos.length === 0 ? (poData.shortage_without_po ?? []) : [] };
+            })
+            .catch(() => ({ pos, simData, shortageWithoutPO: poData.shortage_without_po ?? [] }));
+        }
+        return { pos, simData, shortageWithoutPO: poData.shortage_without_po ?? [] };
+      })
+      .then(({ pos, simData, shortageWithoutPO }) => {
         setDraftPos(pos);
-        setShortageWithoutPO(poData.shortage_without_po ?? []);
+        setShortageWithoutPO(shortageWithoutPO);
         setRecovery(simData);
+
+        // R1: disposition 从后端 category-meta 端点取（单一真相源）
+        const uniqueCats = [...new Set(pos.map(p => p.category).filter(Boolean))] as string[];
+        Promise.all(
+          uniqueCats.map(cat =>
+            fetchDisposition(cat).then(d => ({ cat, d }))
+          )
+        ).then(entries => {
+          const map: Record<string, CategoryDisposition> = {};
+          for (const { cat, d } of entries) map[cat] = d;
+          setDispMap(map);
+        });
 
         const init: Record<string, ProposalState> = {};
         pos.forEach((p) => {
@@ -181,11 +255,11 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
 
         Promise.allSettled(
           pos.map((p) => fetchProposalState(p.id))
-        ).catch(() => { /* 单条状态查不到不影响主卡加载 */ });
+        ).catch(() => {});
       })
       .catch(() => setFetchError(true))
       .finally(() => setLoading(false));
-  }, [eventId, fetchProposalState]);
+  }, [eventId, preloadedPOData, fetchProposalState]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -239,7 +313,7 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
             agentLabel: receipt.agentLabel ?? '采购助手',
             action: receipt.action ?? '',
             trigger: receipt.trigger ?? '',
-            agentRole: receipt.agentLabel === '工艺助手' ? 'engineer' : 'procurement',
+            agentRole: receipt.agentRole ?? 'procurement',
           }));
           onApproved?.(po.part_name, pid, po.category ?? null, eventId);
         }
@@ -249,6 +323,8 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
       setBusyIds(prev => { const s = new Set(prev); s.delete(pid); return s; });
     }
   }, [fetchProposalState, mergeProposalState, onApproved]);
+
+  // ── Render ──
 
   if (loading) return <div className="pj-dpo-loading">方案加载中…</div>;
 
@@ -283,186 +359,27 @@ export default function DraftPOCard({ eventId, onApproved }: Props) {
       {draftPos.map(po => {
         const proposalState = proposalStates[po.id];
         const status = proposalState?.status ?? normalizeStatus(po.status);
-        const tracking = proposalState?.tracking ?? po.tracking ?? null;
         const busy = busyIds.has(po.id);
-        const isDone = status === 'mock_executed' || status === 'approved' || status === 'rejected';
-        const statusLabel: Record<POStatus, string> = {
-          pending_approval: '草案', pending: '草案',
-          approved: '已确认', mock_executed: '执行中', rejected: '已否决',
-        };
+        const disposition = dispMap[po.category ?? ''] ?? FALLBACK_DISPOSITION;
 
-        const isExpedite = po.category === 'po_expedite';
+        // 构建通用 ProposalActionVM
+        const vm = buildActionVM(po, eventId, proposalState, disposition);
 
         return (
-          <div key={po.id} className={`pj-dpo-card pj-dpo-card--${status}`}>
-            {/* PO 头部 */}
-            <div className="pj-dpo-header">
-              <div>
-                <span className="pj-dpo-part">{po.part_name}</span>
-                <span className="pj-dpo-id">{po.po_number ?? po.id}</span>
-              </div>
-              <span className={`pj-dpo-status pj-dpo-status--${status}`}>
-                {isExpedite && status === 'pending_approval' ? '待催单' : statusLabel[status]}
-              </span>
-            </div>
-
-            {/* 逾期告警（po_expedite 专属） */}
-            {isExpedite && po.days_overdue != null && (
-              <div className="pj-dpo-overdue-banner">
-                <AlertTriangle size={13} />
-                <span>已逾期 <strong>{po.days_overdue}</strong> 天</span>
-                {po.supplier_on_time_rate != null && (
-                  <span className="pj-dpo-overdue-rate">
-                    供应商准时率 {Math.round(po.supplier_on_time_rate * 100)}%
-                  </span>
-                )}
-              </div>
-            )}
-
-            {/* 关键数字 */}
-            <div className="pj-dpo-meta-grid">
-              <div className="pj-dpo-meta-item">
-                <span className="pj-dpo-meta-label">供应商</span>
-                <span className="pj-dpo-meta-val">{po.supplier_name ?? '待确认'}</span>
-              </div>
-              {po.quantity != null && (
-                <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">{isExpedite ? '订购数量' : '数量'}</span>
-                  <span className="pj-dpo-meta-val">{po.quantity} 件</span>
-                </div>
-              )}
-              {po.unit_price != null && (
-                <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">单价</span>
-                  <span className="pj-dpo-meta-val">¥{po.unit_price}</span>
-                </div>
-              )}
-              {po.price_premium_pct != null && (
-                <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">溢价</span>
-                  <span className="pj-dpo-meta-val pj-dpo-meta-val--warn">+{po.price_premium_pct}%</span>
-                </div>
-              )}
-              {po.estimated_delivery && (
-                <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">{isExpedite ? '原计划到货' : '预计到货'}</span>
-                  <span className="pj-dpo-meta-val">{po.estimated_delivery}</span>
-                </div>
-              )}
-              {po.total_amount != null && (
-                <div className="pj-dpo-meta-item">
-                  <span className="pj-dpo-meta-label">总额</span>
-                  <span className="pj-dpo-meta-val">¥{po.total_amount}</span>
-                </div>
-              )}
-            </div>
-
-            {/* 催单建议（po_expedite + notes） */}
-            {isExpedite && po.notes && (
-              <p className="pj-dpo-expedite-note">{po.notes}</p>
-            )}
-
-            {/* 恢复预测摘要（仅缺料场景） */}
-            {!isExpedite && recovery && (status === 'pending_approval' || status === 'pending') && (
-              <div className="pj-dpo-recovery">
-                <p className="pj-dpo-recovery-title">恢复预测</p>
-                <div className="pj-dpo-timeline">
-                  {recovery.timeline.map((t, i) => (
-                    <div key={i} className={`pj-dpo-tl-item pj-dpo-tl-item--${t.type}`}>
-                      <span className="pj-dpo-tl-day">{t.day}</span>
-                      <span className="pj-dpo-tl-event">{t.event}</span>
-                    </div>
-                  ))}
-                </div>
-                <div className="pj-dpo-recovery-footer">
-                  <span className="pj-dpo-sla">{recovery.after.sla_status}</span>
-                  {recovery.cost.note && (
-                    <span className="pj-dpo-cost-note">{recovery.cost.note}</span>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {(status === 'mock_executed' || status === 'approved') && tracking && (
-              <div className="pj-dpo-recovery">
-                <p className="pj-dpo-recovery-title">实际推进进度</p>
-                <div className="pj-dpo-timeline">
-                  {tracking.steps.map((step, idx) => {
-                    const hasNextStep = idx < tracking.steps.length - 1;
-                    const nextCompleted = tracking.steps[idx + 1]?.completed_at ?? null;
-                    const isCurrent = tracking.current_step === step.key && hasNextStep && !nextCompleted;
-                    const isCompleted = !!step.completed_at;
-                    const itemCls = isCompleted
-                      ? (isCurrent ? 'pj-dpo-tl-item--active' : 'pj-dpo-tl-item--completed')
-                      : 'pj-dpo-tl-item--pending';
-                    return (
-                      <div key={step.key} className={`pj-dpo-tl-item ${itemCls}`}>
-                        <span className="pj-dpo-tl-day">
-                          {isCompleted ? formatHm(step.completed_at) : 'ETA'}
-                        </span>
-                        <div className="pj-dpo-tl-copy">
-                          <span className="pj-dpo-tl-event">{step.label}</span>
-                          <span className="pj-dpo-tl-sub">
-                            {isCompleted
-                              ? `${formatHm(step.completed_at)} 已完成`
-                              : isCurrent
-                                ? '正在进行...'
-                                : getEtaLabel(step.key)}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* 流程执行可视化：审批前也显示 DAG（全灰待命态），审批后节点按 tracking 变色 */}
-            {isExpedite && (
-              <div className="mt-3">
-                <ProposalFlowPanel
-                  workflowId="po_expedite_v1"
-                  trackingSteps={tracking?.steps ?? []}
-                  currentStep={tracking?.current_step}
-                  receipt={proposalState?.execution_receipt as any}
-                />
-              </div>
-            )}
-
-            {/* 操作区 */}
-            {!isDone ? (
-              <div className="pj-dpo-actions">
-                <button
-                  type="button"
-                  className="pj-dpo-btn pj-dpo-btn--confirm"
-                  disabled={busy}
-                  onClick={() => callAction(po, 'approve')}
-                >
-                  {busy ? <Loader2 size={13} className="pj-stepflow-spin" /> : <CheckCircle size={13} />}
-                  {isExpedite ? '发送催单' : '确认下达'}
-                </button>
-                <button
-                  type="button"
-                  className="pj-dpo-btn pj-dpo-btn--reject"
-                  disabled={busy}
-                  onClick={() => callAction(po, 'reject')}
-                >
-                  {busy ? <Loader2 size={13} className="pj-stepflow-spin" /> : <XCircle size={13} />}
-                  {isExpedite ? '暂不处理' : '否决'}
-                </button>
-                <button type="button" className="pj-dpo-btn pj-dpo-btn--alt" onClick={() => navigate('/workbench/substitution-review')}>
-                  <Wrench size={13} /> 申请替代件
-                </button>
-              </div>
-            ) : (status === 'mock_executed' || status === 'approved') ? (
-              <p className="pj-dpo-receipt pj-dpo-receipt--approved">
-                <CheckCircle size={13} /> 采购助手正在按最新进度推进补货
-              </p>
-            ) : (
-              <div className="pj-dpo-receipt pj-dpo-receipt--rejected">
-                <XCircle size={13} /> 已否决，本次不处理
-              </div>
-            )}
+          <div key={po.id}>
+            <ProposalActionPanel
+              vm={vm}
+              busy={busy}
+              onApprove={() => callAction(po, 'approve')}
+              onReject={() => callAction(po, 'reject')}
+              onAlternatives={() => navigate('/workbench/substitution-review')}
+            />
+            <DraftPODetails
+              po={po}
+              recovery={recovery}
+              status={status}
+              disposition={disposition}
+            />
           </div>
         );
       })}

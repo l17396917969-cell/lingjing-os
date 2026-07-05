@@ -120,9 +120,9 @@ async def test_permission_expire_has_dedicated_message():
 
 
 async def test_process_upgrade_approve_message():
-    """process_upgrade 批准：工艺助手 + 升版处置文案。"""
-    _seed("PROP-UPG", "process_upgrade", {
-        "process_upgrade_context": {
+    """process_revision 批准：工艺助手 + 升版处置文案。"""
+    _seed("PROP-UPG", "process_revision", {
+        "process_revision_context": {
             "route_id": "ROUTE-FLY-CTRL-V1",
             "route_name": "飞控板 V1 工艺路线",
             "new_version": "v2.0",
@@ -145,8 +145,8 @@ async def test_process_upgrade_approve_message():
 
 async def test_process_upgrade_missing_completeness_still_returns():
     """缺失 completeness → 引擎不走错分支，流程仍正常返回。"""
-    _seed("PROP-UPG-MISS", "process_upgrade", {
-        "process_upgrade_context": {
+    _seed("PROP-UPG-MISS", "process_revision", {
+        "process_revision_context": {
             "route_id": "ROUTE-FLY-CTRL-V1",
             "route_name": "飞控板 V1 工艺路线",
             "new_version": "v2.0",

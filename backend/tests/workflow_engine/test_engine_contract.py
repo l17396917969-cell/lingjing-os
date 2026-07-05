@@ -312,3 +312,37 @@ class TestCompoundCondition:
             f"completeness 缺失不应走 notify_switch, 得到 {executed}"
         assert "build_receipt_direct" not in executed, \
             f"mo_count=3 不满足 ==0, 不应走 direct, 得到 {executed}"
+
+
+# ── OR 复合条件测试 ────────────────────────────────────────
+
+class TestOrCondition:
+    """P0+: _eval_condition OR (||) 复合条件测试。
+
+    编辑器分支可视化允许 and/or 组合，引擎必须真能执行 ||，
+    否则前端造出的 OR 分支就是死条件（不做展品铁律）。
+    """
+
+    def test_or_first_true__matches(self):
+        """a>10 || b>10：a=20 首段真 → 整体真。"""
+        from workflow_engine.engine import _eval_condition
+
+        assert _eval_condition("a > 10 || b > 10", {"a": 20, "b": 0}) is True
+
+    def test_or_second_true__matches(self):
+        """a>10 || b>10：b=20 次段真 → 整体真。"""
+        from workflow_engine.engine import _eval_condition
+
+        assert _eval_condition("a > 10 || b > 10", {"a": 0, "b": 20}) is True
+
+    def test_or_none_true__fails(self):
+        """a>10 || b>10：都不满足 → 整体假。"""
+        from workflow_engine.engine import _eval_condition
+
+        assert _eval_condition("a > 10 || b > 10", {"a": 1, "b": 2}) is False
+
+    def test_or_missing_var__still_evaluates_other(self):
+        """a>10 || b>10：a 缺失但 b=20 真 → 整体真（缺失段不拖垮 OR）。"""
+        from workflow_engine.engine import _eval_condition
+
+        assert _eval_condition("a > 10 || b > 10", {"b": 20}) is True

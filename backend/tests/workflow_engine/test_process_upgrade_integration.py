@@ -15,7 +15,7 @@ def engine_with_upgrade_flow():
     engine = WorkflowEngine()
     flow_path = (
         Path(__file__).parent.parent.parent
-        / "workflow_engine" / "flows" / "process_upgrade.json"
+        / "workflow_engine" / "flows" / "process_upgrade_v1.json"
     )
     flow_data = json.loads(flow_path.read_text(encoding="utf-8"))
     engine._register_flow(flow_data)
@@ -64,7 +64,7 @@ class TestProcessUpgradeIntegration:
         # 验证 receipt 携带 recommendation
         receipt = result["receipt"]
         assert receipt["status"] == "completed"
-        assert receipt["category"] == "process_upgrade"
+        assert receipt["category"] == "process_revision"
 
         # 从 notify_wait 节点输出中验证 recommendation
         wait_step = next(
@@ -108,7 +108,7 @@ class TestProcessUpgradeIntegration:
 
         receipt = result["receipt"]
         assert receipt["workflow_id"] == "process_upgrade_v1"
-        assert receipt["category"] == "process_upgrade"
+        assert receipt["category"] == "process_revision"
 
         # 从实际执行的 notify 节点输出中取回执内容
         wait_step = next(

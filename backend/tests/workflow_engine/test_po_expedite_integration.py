@@ -16,7 +16,7 @@ from workflow_engine.models import WorkflowDefinition
 def engine_with_flow():
     """Engine with po_expedite flow loaded."""
     engine = WorkflowEngine()
-    flow_path = Path(__file__).parent.parent.parent / "workflow_engine" / "flows" / "po_expedite.json"
+    flow_path = Path(__file__).parent.parent.parent / "workflow_engine" / "flows" / "po_expedite_v1.json"
     flow_data = json.loads(flow_path.read_text(encoding="utf-8"))
     engine._register_flow(flow_data)
     return engine

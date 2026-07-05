@@ -37,6 +37,10 @@ def _meta(
     reject_receipt: _MsgFn,
     post_approve: _PostFn | None = None,
     workflow_id: str | None = None,
+    confirm_label: str = "确认下达",
+    reject_label: str = "否决",
+    show_alternatives: bool = False,
+    show_po_details: bool = False,
 ) -> dict:
     return dict(
         agent_label=agent_label,
@@ -48,6 +52,10 @@ def _meta(
         reject_receipt=reject_receipt,
         post_approve=post_approve,
         workflow_id=workflow_id,
+        confirm_label=confirm_label,
+        reject_label=reject_label,
+        show_alternatives=show_alternatives,
+        show_po_details=show_po_details,
     )
 
 
@@ -83,6 +91,8 @@ CATEGORY_META: dict[str, dict] = {
         reject_message=lambda ctx, e: f"已暂缓 {ctx.get('person_name', '相关人员')} 权限续期申请",
         approve_receipt=lambda ctx, e: f"已提交 {ctx.get('person_name', '相关人员')} 权限续期申请",
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('person_name', '相关人员')} 权限续期",
+        confirm_label="确认续期",
+        reject_label="否决续期",
     ),
     "po_expedite": _meta(
         agent_label="采购助手",
@@ -93,7 +103,10 @@ CATEGORY_META: dict[str, dict] = {
         approve_receipt=lambda ctx, e: f"已发催单函给 {ctx.get('supplier_name', '供应商')},跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 加急到货",
         reject_receipt=lambda ctx, e: f"已暂缓催单 {ctx.get('po_reference') or ctx.get('po_id', '')}",
         post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
-        workflow_id="po_expedite_v1",
+        confirm_label="发送催单",
+        reject_label="暂不处理",
+        show_alternatives=True,
+        show_po_details=True,
     ),
     "po_at_risk": _meta(
         agent_label="采购助手",
@@ -104,6 +117,8 @@ CATEGORY_META: dict[str, dict] = {
         approve_receipt=lambda ctx, e: f"已向 {ctx.get('supplier_name', '供应商')} 发确认函,跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 发货状态",
         reject_receipt=lambda ctx, e: f"已暂缓确认 {ctx.get('po_reference') or ctx.get('po_id', '')}",
         post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
+        show_alternatives=True,
+        show_po_details=True,
     ),
     "equipment_calibration": _meta(
         agent_label="设备助手",
@@ -116,16 +131,28 @@ CATEGORY_META: dict[str, dict] = {
             f"（超期 {ctx.get('days_overdue', 0)} 天，原定 {ctx.get('calibration_due', '')}）"
         ),
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('name', '设备')} 送检安排",
+        confirm_label="安排送检",
+        reject_label="暂缓送检",
     ),
-    "process_upgrade": _meta(
+    "process_revision": _meta(
         agent_label="工艺助手",
         agent_role="engineer",
-        ctx_key="process_upgrade_context",
+        ctx_key="process_revision_context",
         approve_message=lambda ctx, e: f"{ctx.get('route_name', '工艺路线')} 升版处置已执行",
         reject_message=lambda ctx, e: f"已暂缓 {ctx.get('route_name', '工艺路线')} 升版处置",
         approve_receipt=lambda ctx, e: f"已处理 {ctx.get('route_name', '工艺路线')} 升版至 {ctx.get('new_version', '')}",
         reject_receipt=lambda ctx, e: f"已暂缓 {ctx.get('route_name', '工艺路线')} 升版处置",
-        workflow_id="process_upgrade_v1",
+        confirm_label="确认执行",
+        reject_label="暂不执行",
+    ),
+    "early_purchase": _meta(
+        agent_label="采购助手",
+        agent_role="procurement",
+        ctx_key="completeness_context",
+        approve_message=lambda ctx, e: f"提前采购单已生成，{ctx.get('part_name', '物料')} 已进入加急通道",
+        reject_message=lambda ctx, e: "已暂缓提前采购",
+        approve_receipt=lambda ctx, e: f"已生成 {ctx.get('part_name', '物料')} 提前采购单",
+        reject_receipt=lambda ctx, e: "已暂缓提前采购",
     ),
     "evt_6566e8": _meta(
         agent_label="待配置",
@@ -140,8 +167,7 @@ CATEGORY_META: dict[str, dict] = {
 }
 
 
-# 未注册的 category（purchase_order / early_purchase 等）
-# 回落采购助手——这些是采购线默认角色，与 orchestrator else 兜底一致。
+# 未注册的 category 回落采购助手——这些是采购线默认角色，与 orchestrator else 兜底一致。
 _DEFAULT_AGENT_LABEL = "采购助手"
 _DEFAULT_AGENT_ROLE = "procurement"
 

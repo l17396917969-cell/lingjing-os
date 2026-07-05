@@ -2,7 +2,7 @@
  * FlowExecutionView — read-only DAG flow visualization.
  * Renders a ReactFlow canvas. No custom chrome — matches FlowEditorPage preview.
  */
-import { useMemo, useState, useCallback } from 'react'
+import { useMemo, useState, useCallback, memo } from 'react'
 import {
   ReactFlow,
   Background,
@@ -25,6 +25,31 @@ const STATUS_LABEL: Record<string, string> = {
   completed: '已完成', failed: '失败', running: '执行中', skipped: '未走到', pending: '待命',
 }
 
+const FIELD_LABEL: Record<string, string> = {
+  proposal_id: '处置单号', po_id: '采购订单', po_reference: '订单编号',
+  supplier_name: '供应商', supplier_on_time_rate: '供应商准时率',
+  part_name: '物料名称', days_overdue: '逾期天数',
+  quantity: '数量', unit_price: '单价', total_amount: '总金额',
+  estimated_delivery: '预计到货', status: '状态',
+  mo_count: '在制工单数', completeness: '齐套率',
+  route_id: '工艺路线', route_name: '路线名称', new_version: '新版本号',
+  recommendation: '处置建议', reason: '原因',
+  equipment_id: '设备编号', name: '设备名称', calibration_due: '校准到期日',
+  person_name: '人员', remaining_days: '剩余天数', permission_id: '权限编号',
+}
+
+function fmtFields(obj: Record<string, unknown>): [string, string][] {
+  if (!obj) return []
+  const pairs: [string, string][] = []
+  for (const [k, v] of Object.entries(obj)) {
+    if (k.startsWith('_')) continue
+    const label = FIELD_LABEL[k] || k
+    const val = typeof v === 'object' ? JSON.stringify(v) : String(v ?? '—')
+    pairs.push([label, val])
+  }
+  return pairs
+}
+
 function NodeDetailCard({ detail, x, y }: { detail: NodeDetail; x: number; y: number }) {
   const statusColor =
     detail.status === 'completed' ? 'var(--success-base)'
@@ -32,18 +57,15 @@ function NodeDetailCard({ detail, x, y }: { detail: NodeDetail; x: number; y: nu
     : detail.status === 'running' ? 'var(--theme-primary)'
     : 'var(--theme-text-tertiary, #94a3b8)'
 
-  const fmt = (obj: Record<string, unknown>) => {
-    const keys = Object.keys(obj || {})
-    if (keys.length === 0) return '—'
-    try { return JSON.stringify(obj, null, 2) } catch { return String(obj) }
-  }
+  const inputFields = fmtFields(detail.input)
+  const outputFields = fmtFields(detail.output)
 
   return (
     <div
       className="fixed z-50 pointer-events-none rounded-lg border p-3 text-[11px] shadow-xl max-w-xs"
       style={{
         left: Math.min(x + 12, window.innerWidth - 300),
-        top: Math.min(y + 12, window.innerHeight - 260),
+        top: Math.min(y + 12, window.innerHeight - 300),
         background: 'var(--bg-card-solid, #fff)',
         borderColor: 'color-mix(in srgb, var(--theme-primary) 30%, transparent)',
         color: 'var(--theme-text-primary)',
@@ -55,27 +77,45 @@ function NodeDetailCard({ detail, x, y }: { detail: NodeDetail; x: number; y: nu
           {STATUS_LABEL[detail.status] || detail.status}
         </span>
       </div>
-      <div className="text-[10px] mb-1" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>
+      <div className="text-[10px] mb-2" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>
         {detail.node_type} · {detail.duration_ms}ms
       </div>
       {detail.error && (
-        <div className="mb-1 px-1.5 py-1 rounded text-[10px]" style={{ background: 'color-mix(in srgb, var(--error-base) 15%, transparent)', color: 'var(--error-base)' }}>
+        <div className="mb-1.5 px-1.5 py-1 rounded text-[10px]" style={{ background: 'color-mix(in srgb, var(--error-base) 15%, transparent)', color: 'var(--error-base)' }}>
           {detail.error}
         </div>
       )}
-      <div className="mb-1">
-        <div className="text-[10px] mb-0.5" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>入参</div>
-        <pre className="whitespace-pre-wrap break-all font-mono text-[10px] max-h-20 overflow-hidden" style={{ color: 'var(--theme-text-secondary)' }}>{fmt(detail.input)}</pre>
-      </div>
-      <div>
-        <div className="text-[10px] mb-0.5" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>出参</div>
-        <pre className="whitespace-pre-wrap break-all font-mono text-[10px] max-h-20 overflow-hidden" style={{ color: 'var(--theme-text-secondary)' }}>{fmt(detail.output)}</pre>
-      </div>
+      {inputFields.length > 0 && (
+        <div className="mb-1.5">
+          <div className="text-[10px] mb-1" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>输入</div>
+          <div className="space-y-0.5">
+            {inputFields.map(([k, v]) => (
+              <div key={k} className="flex gap-2">
+                <span className="shrink-0 text-[10px]" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>{k}</span>
+                <span className="text-[10px] break-all" style={{ color: 'var(--theme-text-secondary)' }}>{v}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {outputFields.length > 0 && (
+        <div>
+          <div className="text-[10px] mb-1" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>输出</div>
+          <div className="space-y-0.5">
+            {outputFields.map(([k, v]) => (
+              <div key={k} className="flex gap-2">
+                <span className="shrink-0 text-[10px]" style={{ color: 'var(--theme-text-tertiary, #94a3b8)' }}>{k}</span>
+                <span className="text-[10px] break-all" style={{ color: 'var(--theme-text-secondary)' }}>{v}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function FlowExecutionViewInner({ flow, steps = [], report }: FlowExecutionViewProps) {
+const FlowExecutionViewInner = memo(function FlowExecutionViewInner({ flow, steps = [], report }: FlowExecutionViewProps) {
   const [hovered, setHovered] = useState<{ detail: NodeDetail; x: number; y: number } | null>(null)
 
   const detailMap = useMemo<Record<string, NodeDetail>>(() => {
@@ -146,7 +186,7 @@ function FlowExecutionViewInner({ flow, steps = [], report }: FlowExecutionViewP
       {hovered && <NodeDetailCard detail={hovered.detail} x={hovered.x} y={hovered.y} />}
     </div>
   )
-}
+})
 
 export default function FlowExecutionView(props: FlowExecutionViewProps) {
   return (

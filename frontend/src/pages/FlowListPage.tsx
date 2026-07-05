@@ -23,7 +23,7 @@ interface FlowSummary {
 
 const CATEGORY_LABEL: Record<string, string> = {
   po_expedite: '采购催单',
-  process_upgrade: '工艺升版',
+  process_revision: '工艺升版',
   po_overdue: 'PO 逾期',
   po_at_risk: 'PO 风险',
   low_completeness: '齐套不足',

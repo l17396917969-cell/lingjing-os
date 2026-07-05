@@ -2,7 +2,7 @@
   "workflow_id": "process_upgrade_v1",
   "version": 2,
   "name": "工艺升版处置",
-  "category": "process_upgrade",
+  "category": "process_revision",
   "nodes": [
     {
       "id": "start",

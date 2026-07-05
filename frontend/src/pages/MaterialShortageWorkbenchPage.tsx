@@ -3,7 +3,8 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, RefreshCw, PackageOpen, History, TrendingUp, Zap, Info, AlertTriangle, CheckCircle2, ChevronDown } from 'lucide-react';
 import PageTransition from '@/components/layout/PageTransition';
 import ImpactCascadeChain from '@/components/workbench/material-shortage/ImpactCascadeChain';
-import DraftPOCard from '@/components/workbench/material-shortage/DraftPOCard';
+import DraftPOCard, { type DraftPO } from '@/components/workbench/material-shortage/DraftPOCard';
+import { proposalToDraftPO } from '@/components/workbench/material-shortage/draftPoAdapter';
 import CandidatesCompareCard, { type Candidate } from '@/components/workbench/material-shortage/CandidatesCompareCard';
 import AgentWorkPanel from '@/components/workbench/AgentWorkPanel';
 import { useAgentTimeline } from '@/hooks/useAgentTimeline';
@@ -86,11 +87,14 @@ function CascadeSkeleton() {
   );
 }
 
+/** 将 orchestrator proposal 转为 DraftPO——由 draftPoAdapter 提供单一真相源 */
+
 export default function MaterialShortageWorkbenchPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const initialEventId = searchParams.get('eventId') ?? '';
+  const initialProposalId = searchParams.get('proposalId') ?? '';
 
   const [events, setEvents]               = useState<ShortageEvent[]>([]);
   const [selectedId, setSelectedId]       = useState(initialEventId);
@@ -105,6 +109,10 @@ export default function MaterialShortageWorkbenchPage() {
   const [candidates, setCandidates]       = useState<Candidate[]>([]);
   const [panelInfo, setPanelInfo]         = useState(true);
   const [panelImpact, setPanelImpact]     = useState(true);
+
+  // 从 orchestrator proposal 预加载 PO 数据（时间轴 proposalId 跳转路径）
+  const [preloadedPOData, setPreloadedPOData] = useState<DraftPO[] | null>(null);
+  const ORCHESTRATOR_URL = import.meta.env.VITE_ORCHESTRATOR_URL || '';
   const [panelAction, setPanelAction]     = useState(true);
 
   const selectedItemRef = useRef<HTMLButtonElement>(null);
@@ -117,20 +125,38 @@ export default function MaterialShortageWorkbenchPage() {
 
   const { prepend: prependTimeline } = useAgentTimeline();
 
-  const handleApproved = useCallback((partName: string, proposalId: string, category: string | null, eventId: string) => {
-    const isSub = category === 'substitution_request';
+  // proposalId 存在时从 orchestrator 预加载 PO 数据，跳过 ontology draft-po
+  useEffect(() => {
+    if (!initialProposalId) return;
+    let cancelled = false;
+    fetch(`${ORCHESTRATOR_URL}/orchestrator/proposals/${initialProposalId}`)
+      .then(r => r.ok ? r.json() : null)
+      .then((prop: any) => {
+        if (!cancelled && prop) {
+          setPreloadedPOData([proposalToDraftPO(prop, initialProposalId) as DraftPO]);
+        }
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [initialProposalId]);
+
+  const handleApproved = useCallback((_partName: string, proposalId: string, _category: string | null, eventId: string) => {
+    // 从 sessionStorage 读 POST /action 返回的真实 receipt（含正确 agentRole）
+    const raw = sessionStorage.getItem('wb_pending_receipt');
+    const receipt: Record<string, string> = raw ? JSON.parse(raw) : {};
     prependTimeline({
       id: `wb-approve-${proposalId}-${Date.now()}`,
       time: new Date().toISOString(),
-      agentRole: isSub ? 'engineer' : 'procurement',
-      agentLabel: isSub ? '工艺助手' : '采购助手',
-      action: isSub ? `正在跟进 ${partName} 替代件审批` : `正在跟进 ${partName} 补货`,
-      trigger: isSub ? `你提交了 ${proposalId} 替代件审批申请` : `你确认了处理建议 ${proposalId}`,
+      agentRole: receipt.agentRole || 'procurement',
+      agentLabel: receipt.agentLabel || '采购助手',
+      action: receipt.action || '已确认',
+      trigger: receipt.trigger || `你确认了处理建议 ${proposalId}`,
       evidenceLabel: null,
       evidenceUrl: null,
       status: 'in_progress',
       source: 'system',
       eventId,
+      proposalId,
     });
   }, [prependTimeline]);
 
@@ -448,7 +474,7 @@ export default function MaterialShortageWorkbenchPage() {
                       {candidates.length > 0 && (
                         <CandidatesCompareCard candidates={candidates} />
                       )}
-                      <DraftPOCard eventId={selectedId} onApproved={handleApproved} />
+                      <DraftPOCard eventId={selectedId} preloadedPOData={preloadedPOData} onApproved={handleApproved} />
                     </div>
                   )}
                 </div>

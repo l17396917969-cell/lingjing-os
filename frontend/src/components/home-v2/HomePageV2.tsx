@@ -730,7 +730,7 @@ export default function HomePageV2() {
                 prepend({
                   id: `cc-approve-${id}-${Date.now()}`,
                   time: new Date().toISOString(),
-                  agentRole: agentLabel === '工艺助手' ? 'engineer' : 'procurement',
+                  agentRole: receipt.agentRole || 'procurement',
                   agentLabel,
                   action: receipt.action || (data?.message as string) || '',
                   trigger: receipt.trigger || '',

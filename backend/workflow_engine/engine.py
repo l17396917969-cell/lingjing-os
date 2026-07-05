@@ -11,7 +11,7 @@ import logging
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from workflow_engine.models import (
     EdgeDefinition,
@@ -110,23 +110,33 @@ def _eval_condition(condition: str | None, variables: dict[str, Any]) -> bool:
 
     Supports:
       - Single comparison: >, <, >=, <=, ==, !=
-      - Compound: segments joined by && (AND logic)
-    Example: "days_overdue > 0" or "mo_count > 0 && completeness < 50"
+      - Compound AND: segments joined by && (all must be true)
+      - Compound OR: groups joined by || (any true → true)
+    OR binds looser than AND: "a>0 && b<5 || c==1" reads as (a>0 && b<5) || (c==1).
+    Example: "days_overdue > 0" / "mo_count > 0 && completeness < 50" / "a > 10 || b > 10"
     """
     if condition is None:
         return True  # unconditional edge → always active
 
     import re
 
-    # Compound condition: split by &&, all segments must be true
-    if "&&" in condition:
-        segments = [seg.strip() for seg in condition.split("&&")]
+    # OR has lowest precedence: split by ||, any group true → overall true
+    if "||" in condition:
+        groups = [g.strip() for g in condition.split("||") if g.strip()]
+        return any(_eval_and_group(g, variables, re) for g in groups)
+
+    return _eval_and_group(condition, variables, re)
+
+
+def _eval_and_group(group: str, variables: dict[str, Any], re_module=None) -> bool:
+    """Evaluate an AND group: segments joined by && (all must be true)."""
+    if "&&" in group:
+        segments = [seg.strip() for seg in group.split("&&")]
         return all(
-            _eval_single_condition(seg, variables, re)
+            _eval_single_condition(seg, variables, re_module)
             for seg in segments
         )
-
-    return _eval_single_condition(condition, variables, re)
+    return _eval_single_condition(group, variables, re_module)
 
 
 def _eval_single_condition(
@@ -231,9 +241,18 @@ class WorkflowEngine:
     def __init__(self, store: Any = None):
         self._flows: dict[str, WorkflowDefinition] = {}
         self._store = store
+        self._on_step_complete: Callable | None = None  # step callback hook
         # Preload flows from store if available
         if self._store:
             self._reload_from_store()
+
+    def set_step_callback(self, callback: Callable[[str, dict], None]) -> None:
+        """Register a step completion callback (e.g. for WebSocket push).
+
+        Callback receives (node_id, step_dict). Errors in callback are
+        caught and logged — they never affect the main workflow execution.
+        """
+        self._on_step_complete = callback
 
     def _reload_from_store(self):
         """Reload all flows from the store into cache, keyed by workflow_id."""
@@ -241,7 +260,7 @@ class WorkflowEngine:
             return
         for wf_id in self._store.list():
             flow = self._store.load(wf_id)
-            if flow:
+            if flow and flow.status == "published":
                 self._flows[flow.workflow_id] = flow
 
     # ── Public API ──
@@ -279,10 +298,11 @@ class WorkflowEngine:
         except Exception as e:
             logger.exception("Workflow %s failed", workflow_id)
             ctx.error = str(e)
+            receipt = self._build_receipt(flow, ctx)
             return {
                 "status": "failed",
                 "steps": ctx.steps,
-                "receipt": None,
+                "receipt": receipt,
                 "outputs": {},
                 "error": str(e),
             }
@@ -315,7 +335,9 @@ class WorkflowEngine:
         ctx: ExecutionContext,
     ) -> dict[str, Any]:
         """Execute workflow using dynamic edge routing."""
-        graph = _build_graph(flow.edges)
+        # Sort edges by order for deterministic first-hit matching
+        sorted_edges = sorted(flow.edges, key=lambda e: e.order)
+        graph = _build_graph(sorted_edges)
         active: set[str] = set()
         executed: set[str] = set()
         queue: deque[str] = deque()
@@ -386,6 +408,7 @@ class WorkflowEngine:
 
         step = {
             "node_id": node_id,
+            "node_name": node.name,
             "node_type": node_type,
             "input": node_input,
             "status": "running",
@@ -404,6 +427,8 @@ class WorkflowEngine:
                 result = self._execute_connector_node(node, ctx)
             elif node_type == "action":
                 result = self._execute_action_node(node, ctx)
+            elif node_type == "sub_flow":
+                result = self._execute_sub_flow_node(node, ctx)
             else:
                 raise ValueError(f"Unknown node type: {node_type}")
 
@@ -427,6 +452,13 @@ class WorkflowEngine:
 
         step["finished_at"] = ctx._now()
         ctx.steps.append(step)
+
+        # Notify step callback (isolated — errors don't affect workflow)
+        if self._on_step_complete:
+            try:
+                self._on_step_complete(node_id, step.copy())
+            except Exception:
+                logger.exception("step callback failed for %s", node_id)
 
     # ── Node-type executors ──
 
@@ -485,21 +517,112 @@ class WorkflowEngine:
 
     # ── Receipt builder ──
 
+    def _execute_sub_flow_node(
+        self,
+        node: NodeDefinition,
+        ctx: ExecutionContext,
+    ) -> dict[str, Any]:
+        """Execute a sub-flow node — creates independent child context."""
+        target_id = node.target_workflow_id
+        if not target_id:
+            raise ValueError(f"子流程节点 {node.id} 缺少 target_workflow_id")
+
+        target_flow = self._flows.get(target_id)
+        if not target_flow:
+            raise ValueError(f"子流程 {target_id} 不存在")
+
+        # Resolve sub-flow inputs (node.inputs may be list[ParamDef] or dict)
+        child_input: dict[str, Any] = {}
+        raw_inputs = node.inputs
+        if isinstance(raw_inputs, dict):
+            for k, v in raw_inputs.items():
+                s = str(v)
+                if s.startswith("${"):
+                    child_input[k] = _resolve_ref(s, ctx.variables)
+                else:
+                    child_input[k] = v
+        elif isinstance(raw_inputs, list):
+            for p in raw_inputs:
+                val = _resolve_ref(p.source, ctx.variables) if p.source else p.default
+                child_input[p.name] = val
+
+        # Create independent child context
+        child_ctx = ExecutionContext(
+            workflow_id=target_id,
+            input_data=child_input,
+        )
+
+        # Execute sub-flow
+        child_outputs = self._execute_sub_flow(target_flow, child_ctx)
+
+        # Also record child steps in parent context for traceability
+        for cs in child_ctx.steps:
+            step_copy = dict(cs)
+            step_copy["node_id"] = f"{node.id}/{cs['node_id']}"
+            step_copy["node_name"] = f"{node.name}/{cs.get('node_name', cs['node_id'])}"
+            ctx.steps.append(step_copy)
+
+        return child_outputs
+
     def _build_receipt(
         self,
         flow: WorkflowDefinition,
         ctx: ExecutionContext,
     ) -> dict[str, Any]:
-        """Build receipt data from workflow execution result.
+        """Build full execution report — per-step details + skipped nodes."""
+        from datetime import datetime
 
-        Engine produces receipt data (build_receipt semantics);
-        proposal_action calls _append_receipt to persist. (Boundary rule 4)
-        """
+        node_details = []
+        for step in ctx.steps:
+            started = step.get("started_at", "")
+            finished = step.get("finished_at", "")
+            duration_ms = 0
+            if started and finished:
+                try:
+                    st = datetime.fromisoformat(started)
+                    ft = datetime.fromisoformat(finished)
+                    duration_ms = int((ft - st).total_seconds() * 1000)
+                except Exception:
+                    pass
+
+            node_details.append({
+                "node_id": step.get("node_id"),
+                "node_name": step.get("node_name", ""),
+                "node_type": step.get("node_type", ""),
+                "status": step.get("status", "completed"),
+                "input": step.get("input", {}),
+                "output": step.get("output", {}),
+                "error": step.get("error"),
+                "duration_ms": duration_ms,
+            })
+
+        # Include nodes that were never reached (skipped / not activated)
+        executed_ids = {s["node_id"] for s in node_details
+                        if s["status"] in ("completed", "failed")}
+        for node in flow.nodes:
+            if node.id not in executed_ids and node.type != "start":
+                node_details.append({
+                    "node_id": node.id,
+                    "node_name": node.name,
+                    "node_type": node.type,
+                    "status": "skipped",
+                    "input": {},
+                    "output": {},
+                    "error": None,
+                    "duration_ms": 0,
+                })
+
         return {
             "workflow_id": ctx.workflow_id,
             "category": flow.category,
-            "status": "completed" if not ctx.error else "failed",
-            "steps_count": len(ctx.steps),
+            "status": "failed" if ctx.error else "completed",
+            "steps_count": len(node_details),
+            "completed_count": sum(1 for s in node_details if s["status"] == "completed"),
+            "failed_count": sum(1 for s in node_details if s["status"] == "failed"),
+            "skipped_count": sum(1 for s in node_details if s["status"] == "skipped"),
+            "total_duration_ms": sum(s["duration_ms"] for s in node_details),
+            "node_details": node_details,
+            "error": ctx.error,
             "timestamp": ctx._now(),
         }
 
@@ -519,7 +642,10 @@ def _activate_next_nodes(
     if eval_fn is None:
         eval_fn = _eval_condition
 
-    outgoing = [e for e in flow.edges if e.from_node == node_id]
+    outgoing = sorted(
+        [e for e in flow.edges if e.from_node == node_id],
+        key=lambda e: e.order,
+    )
     logger.info("[%s] Node %s has %d outgoing edges", ctx.workflow_id, node_id, len(outgoing))
 
     for edge in outgoing:

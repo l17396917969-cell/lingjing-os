@@ -13,7 +13,7 @@ class NodeType(StrEnum):
     CONNECTOR = "connector"
     ACTION = "action"
     SET_VARIABLE = "set_variable"
-    EVENT = "event"  # deprecated — boundary rule 3
+    SUB_FLOW = "sub_flow"  # activated: calls another workflow as sub-flow
 
 
 class ParamDef(BaseModel):
@@ -37,16 +37,21 @@ class EdgeDefinition(BaseModel):
     to_node: str = Field(alias="to")
     condition: str | None = None  # e.g. "days_overdue > 0"
     label: str | None = None      # human-readable, for canvas rendering
+    order: int = 0                # edge ordering for first-hit matching
 
 
 class NodeDefinition(BaseModel):
-    """Base node in a workflow."""
+    """Base node in a workflow. extra='allow' permits connector_config et al."""
+    model_config = {"extra": "allow"}
+
     id: str
     type: str
     name: str = ""
-    action: str | None = None  # for action nodes
-    ref: str | None = None     # for connector nodes
+    action: str | None = None              # action nodes
+    ref: str | None = None                 # connector nodes (registry key)
     inputs: list[ParamDef] | dict[str, Any] = Field(default_factory=list)
+    target_workflow_id: str | None = None  # sub_flow nodes
+    connector_config: dict[str, Any] | None = None  # connector nodes (no secrets)
 
     @property
     def node_id(self) -> str:
@@ -65,6 +70,7 @@ class WorkflowDefinition(BaseModel):
     version: int = 2
     name: str = ""
     category: str = ""
+    status: Literal["draft", "published"] = "published"
     nodes: list[NodeDefinition] = Field(default_factory=list)
     edges: list[EdgeDefinition] = Field(default_factory=list)
     globals: list[GlobalVarDef] = Field(default_factory=list)
