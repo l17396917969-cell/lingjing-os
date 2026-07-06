@@ -189,7 +189,7 @@
       }
     }
   },
-  "early_purchase": {
+  "completeness": {
     "ctx": {
       "mo_ref": "MO-2026-005",
       "completeness_pct": 45,
@@ -205,7 +205,7 @@
       "appName": "齐套率预警",
       "title": "工单 MO-2026-005 齐套率 45%",
       "subtitle": "3 件物料未达交付量,提前采购可避免缺料",
-      "businessSummary": "工单 MO-2026-005(成都飞机制造) 齐套率 45%,3 件物料未达交付量,提前采购可避免缺料",
+      "businessSummary": "工单 MO-2026-005 齐套率 45%,3 件物料未达交付量,提前采购可避免缺料",
       "priority": "P1",
       "status": "pending",
       "sourceSystem": "Ontology",
@@ -219,7 +219,6 @@
       "createdAt": "2026-07-01T00:00:00Z",
       "updatedAt": "2026-07-01T00:00:00Z",
       "data": {
-        "name": "MO-2026-005",
         "trigger_mo": "MO-2026-005",
         "customer": "成都飞机制造",
         "completeness_pct": 45,

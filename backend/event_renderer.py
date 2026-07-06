@@ -116,9 +116,10 @@ def render_event(template: dict, ctx: dict, now: str) -> Optional[dict]:
     data_spec = template.get("category_D_data", {})
     data: dict[str, Any] = {}
     for key in data_spec.get("data_keys", []):
-        val = ctx.get(key)
-        if val is not None:
-            data[key] = val
+        data[key] = ctx.get(key)
+    # data_key_map: {data_key: ctx_key} — 字段重命名映射
+    for dk, ck in data_spec.get("data_key_map", {}).items():
+        data[dk] = ctx.get(ck)
     for k, v in data_spec.get("data_const", {}).items():
         data[k] = v
     if data:

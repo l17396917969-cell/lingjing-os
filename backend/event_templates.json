@@ -45,5 +45,188 @@
         "source": "equipment_calibration_scan"
       }
     }
+  },
+  "po_expedite": {
+    "event_id_tpl": "EVT-PO-OVERDUE-{po_id}",
+    "guard": "ctx.po_id != null",
+    "category_B_constants": {
+      "appId": "material-shortage",
+      "appName": "采购订单逾期",
+      "priority": "P1",
+      "sourceSystem": "WMS",
+      "ontologyNode": "obj:PurchaseOrder"
+    },
+    "category_C_templates": {
+      "title": "{po_reference|po_id} 逾期 {days_overdue} 天",
+      "subtitle": "{part_name} × {qty_ordered} 件,{supplier_name} 应到 {expected_arrival}",
+      "businessSummary": "采购订单 {po_reference|po_id}({part_name} × {qty_ordered})已逾期 {days_overdue} 天,供应商 {supplier_name} 应到 {expected_arrival} 未到货,需决策催单或换供应商",
+      "sourceObject": "PurchaseOrder#{po_id}",
+      "affectedEntity": "{part_name|po_reference|po_id}",
+      "affectedScope": "采购订单 {po_reference|po_id} 应到 {expected_arrival} 已逾 {days_overdue} 天,涉及物料 {part_name} × {qty_ordered} 件",
+      "impactSummary": "PO {po_reference|po_id} 逾 {days_overdue} 天,影响后续工单齐套"
+    },
+    "thresholds": [
+      {
+        "field": "days_overdue",
+        "gte": 5,
+        "then": "critical",
+        "else": "high",
+        "applied_to": "businessImpactLevel"
+      }
+    ],
+    "category_D_data": {
+      "data_keys": [
+        "po_id",
+        "po_reference",
+        "supplier_id",
+        "supplier_name",
+        "supplier_on_time_rate",
+        "supplier_risk_flag",
+        "qty_ordered",
+        "qty_received",
+        "expected_arrival",
+        "days_overdue",
+        "creation_date"
+      ],
+      "data_const": {
+        "is_po_overdue": true,
+        "source": "po_overdue_scan"
+      },
+      "data_key_map": {
+        "name": "part_name"
+      }
+    }
+  },
+  "po_at_risk": {
+    "event_id_tpl": "EVT-PO-ATRISK-{po_id}",
+    "guard": "ctx.po_id != null",
+    "category_B_constants": {
+      "appId": "material-shortage",
+      "appName": "采购订单逾期风险",
+      "priority": "P1",
+      "sourceSystem": "WMS",
+      "ontologyNode": "obj:PurchaseOrder",
+      "businessImpactLevel": "high"
+    },
+    "category_C_templates": {
+      "title": "{po_reference|po_id} 到货风险(还有 {days_until_due} 天)",
+      "subtitle": "{part_name} × {qty_ordered} 件,{supplier_name} 预计 {expected_arrival} 到货",
+      "businessSummary": "采购订单 {po_reference|po_id}({part_name} × {qty_ordered})预计 {expected_arrival} 到货(还有 {days_until_due} 天),供应商 {supplier_name} 履约偏弱,建议提前确认发货状态",
+      "sourceObject": "PurchaseOrder#{po_id}",
+      "affectedEntity": "{part_name|po_reference|po_id}",
+      "affectedScope": "采购订单 {po_reference|po_id} 预计 {expected_arrival} 到货(还有 {days_until_due} 天),涉及物料 {part_name} × {qty_ordered} 件",
+      "impactSummary": "PO {po_reference|po_id} 有逾期风险,提前确认可避免缺料"
+    },
+    "thresholds": [],
+    "category_D_data": {
+      "data_keys": [
+        "po_id",
+        "po_reference",
+        "supplier_id",
+        "supplier_name",
+        "supplier_on_time_rate",
+        "supplier_risk_flag",
+        "lead_time_days",
+        "qty_ordered",
+        "qty_received",
+        "expected_arrival",
+        "days_until_due",
+        "risk_score",
+        "signals_used",
+        "long_lead",
+        "creation_date"
+      ],
+      "data_const": {
+        "is_po_at_risk": true,
+        "source": "po_at_risk_scan"
+      },
+      "data_key_map": {
+        "name": "part_name"
+      }
+    }
+  },
+  "permission_expire": {
+    "event_id_tpl": "EVT-901-EXPIRE-{permission_id}",
+    "guard": "ctx.permission_id != null",
+    "category_B_constants": {
+      "appId": "facility-access",
+      "appName": "厂房权限到期",
+      "priority": "P1",
+      "sourceSystem": "SmartPark",
+      "ontologyNode": "obj:AccessPermission"
+    },
+    "category_C_templates": {
+      "title": "{person_name} 进{building_code}厂房权限将到期",
+      "subtitle": "{auth_type}，{expire_date} 到期（剩 {remaining_days} 天）",
+      "businessSummary": "{person_name} 进{building_code}厂房{auth_type}将于 {expire_date} 到期（剩 {remaining_days} 天），需确认是否续期，如需续期请跳转智能园区系统办理",
+      "sourceObject": "AccessPermission#{permission_id}",
+      "affectedEntity": "{person_name}",
+      "affectedScope": "生产区通行权限到期，{person_name} 将无法正常进入{building_code}厂房参与生产",
+      "impactSummary": "{person_name} 权限剩 {remaining_days} 天，影响正常到岗"
+    },
+    "thresholds": [
+      {
+        "field": "remaining_days",
+        "lte": 2,
+        "then": "critical",
+        "else": "high",
+        "applied_to": "businessImpactLevel"
+      }
+    ],
+    "category_D_data": {
+      "data_keys": [
+        "permission_id",
+        "person_name",
+        "building_code",
+        "expire_date",
+        "remaining_days",
+        "supervisor_name",
+        "auth_type"
+      ],
+      "data_const": {
+        "is_permission_expire": true,
+        "source": "permission_expire_scan"
+      },
+      "data_key_map": {
+        "name": "person_name"
+      }
+    }
+  },
+  "completeness": {
+    "event_id_tpl": "EVT-EARLY-{mo_ref}",
+    "guard": "ctx.mo_ref != null",
+    "category_B_constants": {
+      "appId": "material-shortage",
+      "appName": "齐套率预警",
+      "priority": "P1",
+      "sourceSystem": "Ontology",
+      "ontologyNode": "obj:ManufacturingOrder",
+      "businessImpactLevel": "high"
+    },
+    "category_C_templates": {
+      "title": "工单 {mo_ref} 齐套率 {completeness_pct}%",
+      "subtitle": "{risky_parts_count} 件物料未达交付量,提前采购可避免缺料",
+      "businessSummary": "工单 {mo_ref} 齐套率 {completeness_pct}%,{risky_parts_count} 件物料未达交付量,提前采购可避免缺料",
+      "sourceObject": "MO#{mo_ref}",
+      "affectedEntity": "{mo_ref}",
+      "affectedScope": "工单 {mo_ref} 缺料涉及:{top_part_names}",
+      "impactSummary": "齐套率 {completeness_pct}%,提前采购可避免触发缺料事件"
+    },
+    "thresholds": [],
+    "category_D_data": {
+      "data_keys": [
+        "customer",
+        "completeness_pct",
+        "top_part_names"
+      ],
+      "data_const": {
+        "source": "low_completeness_scan"
+      },
+      "data_key_map": {
+        "trigger_mo": "mo_ref",
+        "all_risky_count": "risky_parts_count",
+        "shortage": "risky_parts_count"
+      }
+    }
   }
 }

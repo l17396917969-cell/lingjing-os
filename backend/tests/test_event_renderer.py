@@ -75,10 +75,7 @@ class TestRenderEventGolden:
 
     def test_permission_expire(self, golden, templates):
         entry = golden["permission_expire"]
-        tpl = templates.get("permission_expire")
-        # 权限模板尚未迁移 → 跳过（P3 铺开时补）
-        if not tpl:
-            pytest.skip("permission_expire template not yet declared")
+        tpl = templates["permission_expire"]
         rendered = render_event(tpl, entry["ctx"], "2026-07-01T00:00:00Z")
         assert rendered is not None
         diffs = _deep_equal(entry["output"], rendered)
@@ -86,9 +83,7 @@ class TestRenderEventGolden:
 
     def test_po_overdue(self, golden, templates):
         entry = golden["po_overdue"]
-        tpl = templates.get("po_expedite")
-        if not tpl:
-            pytest.skip("po_expedite template not yet declared")
+        tpl = templates["po_expedite"]
         rendered = render_event(tpl, entry["ctx"], "2026-07-01T00:00:00Z")
         assert rendered is not None
         diffs = _deep_equal(entry["output"], rendered)
@@ -96,19 +91,15 @@ class TestRenderEventGolden:
 
     def test_po_at_risk(self, golden, templates):
         entry = golden["po_at_risk"]
-        tpl = templates.get("po_at_risk")
-        if not tpl:
-            pytest.skip("po_at_risk template not yet declared")
+        tpl = templates["po_at_risk"]
         rendered = render_event(tpl, entry["ctx"], "2026-07-01T00:00:00Z")
         assert rendered is not None
         diffs = _deep_equal(entry["output"], rendered)
         assert not diffs, f"differences:\n" + "\n".join(diffs)
 
     def test_early_purchase(self, golden, templates):
-        entry = golden["early_purchase"]
-        tpl = templates.get("early_purchase")
-        if not tpl:
-            pytest.skip("early_purchase template not yet declared")
+        entry = golden["completeness"]
+        tpl = templates["completeness"]
         rendered = render_event(tpl, entry["ctx"], "2026-07-01T00:00:00Z")
         assert rendered is not None
         diffs = _deep_equal(entry["output"], rendered)
