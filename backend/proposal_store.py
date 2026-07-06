@@ -151,10 +151,8 @@ def _workflow_for(category: str | None) -> list[dict[str, object]]:
     # po_expedite is the only special case — it appends future tracking steps
     # (supplier_acknowledged / in_transit / delivered) after engine steps.
     if category:
-        from category_meta import CATEGORY_META
-        from workflow_bindings import load_bindings
-        # E3-5: workflow_id 优先读 workflow_bindings.json，否则回退 CATEGORY_META
-        wf_id = load_bindings().get(category) or CATEGORY_META.get(category, {}).get("workflow_id")
+        from category_meta import resolve_category_meta
+        wf_id = resolve_category_meta(category).get("workflow_id")
         if wf_id:
             if category == "po_expedite":
                 return _po_expedite_all_steps()

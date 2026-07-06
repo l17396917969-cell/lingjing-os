@@ -65,14 +65,17 @@ class TestWorkflowBindingPriority:
     """
 
     async def test_fallback_to_meta_when_bindings_empty(self, monkeypatch):
-        """空 JSON + CATEGORY_META 无 workflow_id → 不跑引擎（E3-5 后硬编码已迁到 JSON）。"""
+        """空 JSON + CATEGORY_META 无 workflow_id → 不跑引擎（P1 后走 resolve_category_meta）。"""
         import proposal_action as pa
         import orchestrator as orch
+        import category_meta
 
         monkeypatch.setattr(pa, "_save_proposals", lambda *a, **k: None)
         monkeypatch.setattr(orch, "_schedule_proposal_tracking", lambda *a, **k: None)
         monkeypatch.setattr(orch, "_complete_tracking_step", lambda *a, **k: None)
         monkeypatch.setattr(pa, "_append_receipt", lambda *a, **k: None)
+        # P1: monkeypatch resolve_category_meta 的 load_bindings 源，返回空 {}
+        monkeypatch.setattr(category_meta, "_get_load_bindings", lambda: lambda: {})
 
         orch._proposal_store["PROP-BIND-FB"] = {
             "status": "pending_approval",
@@ -87,24 +90,26 @@ class TestWorkflowBindingPriority:
             "recommendation": {"path": "x", "summary": "y"},
         }
 
-        with patch.object(pa, "load_bindings", return_value={}):
-            with patch("workflow_engine.engine.WorkflowEngine") as mock_eng_cls:
-                result = await orch.proposal_action(
-                    orch.ProposalActionRequest(proposal_id="PROP-BIND-FB", action="approve")
-                )
+        with patch("workflow_engine.engine.WorkflowEngine") as mock_eng_cls:
+            result = await orch.proposal_action(
+                orch.ProposalActionRequest(proposal_id="PROP-BIND-FB", action="approve")
+            )
 
-        # E3-5 后 CATEGORY_META 不再硬编码 workflow_id，空 bindings → 无引擎
+        # P0 后 CATEGORY_META 不再硬编码 workflow_id，空 bindings → 无引擎
         mock_eng_cls.assert_not_called()
 
     async def test_binding_overrides_meta(self, monkeypatch):
         """JSON 有绑定 → 优先读 JSON，不读 CATEGORY_META。"""
         import proposal_action as pa
         import orchestrator as orch
+        import category_meta
 
         monkeypatch.setattr(pa, "_save_proposals", lambda *a, **k: None)
         monkeypatch.setattr(orch, "_schedule_proposal_tracking", lambda *a, **k: None)
         monkeypatch.setattr(orch, "_complete_tracking_step", lambda *a, **k: None)
         monkeypatch.setattr(pa, "_append_receipt", lambda *a, **k: None)
+        # P1: monkeypatch resolve_category_meta 的 load_bindings 源
+        monkeypatch.setattr(category_meta, "_get_load_bindings", lambda: lambda: {"po_expedite": "my_custom_wf"})
 
         orch._proposal_store["PROP-BIND-OV"] = {
             "status": "pending_approval",
@@ -119,13 +124,12 @@ class TestWorkflowBindingPriority:
             "recommendation": {"path": "x", "summary": "y"},
         }
 
-        with patch.object(pa, "load_bindings", return_value={"po_expedite": "my_custom_wf"}):
-            with patch("workflow_engine.engine.WorkflowEngine") as mock_eng_cls:
-                mock_eng = mock_eng_cls.return_value
-                mock_eng.run.return_value = {"status": "completed", "steps": [], "receipt": {}}
-                result = await orch.proposal_action(
-                    orch.ProposalActionRequest(proposal_id="PROP-BIND-OV", action="approve")
-                )
+        with patch("workflow_engine.engine.WorkflowEngine") as mock_eng_cls:
+            mock_eng = mock_eng_cls.return_value
+            mock_eng.run.return_value = {"status": "completed", "steps": [], "receipt": {}}
+            result = await orch.proposal_action(
+                orch.ProposalActionRequest(proposal_id="PROP-BIND-OV", action="approve")
+            )
 
         mock_eng.run.assert_called_once()
         call_args = mock_eng.run.call_args[0]

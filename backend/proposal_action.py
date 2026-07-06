@@ -119,7 +119,8 @@ async def proposal_action(req: ProposalActionRequest):
             # ── 引擎执行：workflow_id 优先读 workflow_bindings.json（数据覆盖层），
             # 命中则用它，否则回退 CATEGORY_META 的硬编码值。
             # 既有的 po_expedite / process_revision 硬编码线因 JSON 无对应 key 自动走回退
-            workflow_id = load_bindings().get(cat_now) or _meta.get("workflow_id")
+            from category_meta import resolve_category_meta
+            workflow_id = resolve_category_meta(cat_now).get("workflow_id")
             if workflow_id:
                 from workflow_engine.engine import WorkflowEngine
                 from workflow_engine.store import WorkflowStore

@@ -251,9 +251,8 @@ def _ensure_proposal(
     # 注入 workflow_id（前端 DAG 展示用）
     cat = entry.get("category", "")
     if cat:
-        from workflow_bindings import load_bindings
-        from category_meta import CATEGORY_META
-        wid = load_bindings().get(cat) or CATEGORY_META.get(cat, {}).get("workflow_id")
+        from category_meta import resolve_category_meta
+        wid = resolve_category_meta(cat).get("workflow_id")
         if wid:
             normalized["workflow_id"] = wid
     _proposal_store[proposal_id] = normalized

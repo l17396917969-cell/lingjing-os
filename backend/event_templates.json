@@ -1,0 +1,48 @@
+{
+  "_meta": {
+    "description": "事件模板 — ②层声明化。render_event 消费此文件。",
+    "scope": "仅 cover card_scenarios.py event_factory 族；不含 api.py 内联构建器",
+    "scope_doc": "docs/specs/declarative_scope.md"
+  },
+
+  "equipment_calibration": {
+    "event_id_tpl": "EVT-EQUIP-CALIB-{equipment_id}",
+    "guard": "ctx.equipment_id != null",
+
+    "category_B_constants": {
+      "appId": "equipment-calibration",
+      "appName": "设备校准超期",
+      "priority": "P1",
+      "sourceSystem": "MES",
+      "ontologyNode": "obj:Equipment"
+    },
+
+    "category_C_templates": {
+      "title": "{name} 校准超期 {days_overdue} 天",
+      "subtitle": "原定校准日 {calibration_due}，当前位置 {location}",
+      "businessSummary": "{name} 校准已超期 {days_overdue} 天（原定 {calibration_due}），测量数据合规性存疑，需决策是否立即送检",
+      "sourceObject": "Equipment#{equipment_id}",
+      "affectedEntity": "{name|equipment_id}",
+      "affectedScope": "设备 {name} 校准超期，检测数据可靠性受影响，生产质量存在合规风险",
+      "impactSummary": "{name} 超期 {days_overdue} 天，影响质量检测合规"
+    },
+
+    "thresholds": [
+      {
+        "field": "days_overdue",
+        "gte": 14,
+        "then": "critical",
+        "else": "high",
+        "applied_to": "businessImpactLevel"
+      }
+    ],
+
+    "category_D_data": {
+      "data_keys": ["equipment_id", "name", "location", "calibration_due", "days_overdue"],
+      "data_const": {
+        "is_equipment_calibration": true,
+        "source": "equipment_calibration_scan"
+      }
+    }
+  }
+}

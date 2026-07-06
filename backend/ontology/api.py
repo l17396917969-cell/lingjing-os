@@ -1697,6 +1697,9 @@ def _build_scenario_events(scn, now: str) -> list:
     except Exception:
         return events
 
+    # P1: 声明化开关
+    _tpl = _get_event_template(scn.key)
+
     for p in proposals:
         if not isinstance(p, dict):
             continue
@@ -1705,10 +1708,48 @@ def _build_scenario_events(scn, now: str) -> list:
         if p.get("status") != "pending_approval":
             continue
         ctx = p.get(scn.context_key) or {}
-        evt = scn.event_factory(ctx, p, now)
+
+        if _tpl:
+            evt = _render_from_template(_tpl, ctx, now)
+        else:
+            evt = scn.event_factory(ctx, p, now)
         if evt is not None:
             events.append(evt)
     return events
+
+
+# ── P1: 声明化辅助函数 ──
+
+_EVENT_TEMPLATES: dict = {}
+
+
+def _load_event_templates() -> dict:
+    """event_templates.json 内存缓存，首次访问时加载。"""
+    global _EVENT_TEMPLATES
+    if not _EVENT_TEMPLATES:
+        import json, os
+        _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "event_templates.json")
+        try:
+            with open(_path, "r", encoding="utf-8") as fh:
+                _EVENT_TEMPLATES = json.load(fh)
+        except Exception:
+            _EVENT_TEMPLATES = {}
+    return _EVENT_TEMPLATES
+
+
+def _get_event_template(key: str) -> dict | None:
+    """获取场景的事件模板，无模板返回 None（走旧 factory）。"""
+    templates = _load_event_templates()
+    tpl = templates.get(key)
+    if tpl and isinstance(tpl, dict) and not key.startswith("_"):
+        return tpl
+    return None
+
+
+def _render_from_template(tpl: dict, ctx: dict, now: str) -> dict | None:
+    """用声明式模板渲染事件 dict。"""
+    from event_renderer import render_event
+    return render_event(tpl, ctx, now)
 
 
 def _warn_priority_thresholds() -> list[dict]:
@@ -1745,6 +1786,9 @@ def _enrich_warn_events_with_proposals(events: list) -> None:
 
     # 收集所有 PROP-EARLY-WARN proposal 的 part_id → ctx
     warn_ctx_by_part: dict = {}
+    # P1: 声明化开关
+    _tpl = _get_event_template(scn.key)
+
     for p in proposals:
         if not isinstance(p, dict):
             continue
@@ -1817,6 +1861,9 @@ def _build_process_revision_events(now: str) -> list:
         proposals = _get_proposals_cached()
     except Exception:
         return events
+
+    # P1: 声明化开关
+    _tpl = _get_event_template(scn.key)
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -5662,10 +5709,9 @@ def get_recovery_simulation(
 
 
 def _resolve_workflow_id(category: str) -> str | None:
-    """查 workflow_bindings.json 和 CATEGORY_META，返回 category 绑定的 workflow_id。"""
-    from workflow_bindings import load_bindings
-    from category_meta import CATEGORY_META
-    return load_bindings().get(category) or CATEGORY_META.get(category, {}).get("workflow_id")
+    """查 resolve_category_meta 返回绑定的 workflow_id（P1 收敛版）。"""
+    from category_meta import resolve_category_meta
+    return resolve_category_meta(category).get("workflow_id")
 
 
 def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:

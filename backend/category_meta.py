@@ -22,6 +22,18 @@ flow JSON 声明 ${start.xxx} 字段，引擎自动解析——proposal_action �
 from typing import Callable, Any
 
 _Entry = dict[str, Any]
+
+# P1: load_bindings 函数引用（模块级，允许测试 monkeypatch）
+_load_bindings_fn = None
+
+
+def _get_load_bindings():
+    """懒加载 workflow_bindings.load_bindings，返回可调用的函数。"""
+    global _load_bindings_fn
+    if _load_bindings_fn is None:
+        from workflow_bindings import load_bindings
+        _load_bindings_fn = load_bindings
+    return _load_bindings_fn
 _Ctx = dict[str, Any]
 _MsgFn = Callable[[_Ctx, _Entry], str]
 _PostFn = Callable[[_Ctx, _Entry, str], None]
@@ -180,3 +192,59 @@ def agent_label_for(category: str | None) -> str:
 def agent_role_for(category: str | None) -> str:
     meta = CATEGORY_META.get(category or "")
     return meta["agent_role"] if meta else _DEFAULT_AGENT_ROLE
+
+
+# ── P1: 单一真相源合并 —— resolve_category_meta ──
+
+_DISPOSITION_META_CACHE: dict | None = None
+"""disposition_meta.json 内存缓存。"""
+
+
+def _load_disposition_meta() -> dict:
+    """加载 disposition_meta.json，首次访问时缓存。"""
+    global _DISPOSITION_META_CACHE
+    if _DISPOSITION_META_CACHE is None:
+        import json, os
+        _path = os.path.join(os.path.dirname(__file__), "disposition_meta.json")
+        try:
+            with open(_path, "r", encoding="utf-8") as fh:
+                _DISPOSITION_META_CACHE = json.load(fh)
+        except Exception:
+            _DISPOSITION_META_CACHE = {}
+    return _DISPOSITION_META_CACHE
+
+
+def resolve_category_meta(category: str | None) -> dict:
+    """返回 category 的合并后完整 meta。
+
+    分层优先级（高→低）：
+      1. disposition_meta.json   — 处置文案/按钮/回执模板（P1 声明化）
+      2. workflow_bindings.json  — workflow_id（E3 声明化）
+      3. CATEGORY_META           — Python 基线（agent_label/role 等）
+
+    返回值始终为 dict（未注册 category 返回空 {}）。
+    这是整个系统里唯一允许合并 CATEGORY_META 的函数。
+
+    ⚠️ agent_role 仅用于前端标签展示和降级判断，不得用于解析真实 worker。
+       真 worker 仍只认 backend/agents/ 目录，查不到就 worker=null 降级。
+    """
+    cat = category or ""
+    base = dict(CATEGORY_META.get(cat, {}))
+
+    # Layer 2: workflow_bindings → workflow_id
+    try:
+        load_bindings = _get_load_bindings()
+        wf_id = load_bindings().get(cat)
+        if wf_id:
+            base["workflow_id"] = wf_id
+    except Exception:
+        pass
+
+    # Layer 1: disposition_meta → disposition 字段（P1）
+    disp = _load_disposition_meta().get(cat, {})
+    if isinstance(disp, dict) and not cat.startswith("_"):
+        for k, v in disp.items():
+            if not k.startswith("_"):
+                base[k] = v
+
+    return base
