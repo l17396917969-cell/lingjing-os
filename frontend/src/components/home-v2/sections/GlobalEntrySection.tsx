@@ -1,6 +1,7 @@
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { useGlobalSummary } from '@/hooks/useGlobalSummary';
+import { GLOBAL_ENTRY_ICONS } from '@/config/homepageAssets';
 
 export default function GlobalEntrySection() {
   const navigate = useNavigate();
@@ -8,56 +9,77 @@ export default function GlobalEntrySection() {
 
   const entries = [
     {
-      id: 'cosmos',
-      label: '本体图谱',
-      desc: '查看实体维度的本体图谱，按角色翻译',
-      badge: `节点 ${summary.cosmosNodes ?? '—'}`,
-      path: '/cosmos',
-    },
-    {
       id: 'events',
       label: '事件与风险',
-      desc: '查看更多异常、告警与风险变化',
-      badge: `今日新增 ${summary.eventsToday}`,
+      line1: `当前 ${summary.eventsToday} 条`,
+      line2: '异常、告警与风险变化',
+      link: '进入事件库',
       path: '/library',
-    },
-    {
-      id: 'agents',
-      label: '助手与跟进',
-      desc: '查看有哪些链路仍在持续推进',
-      badge: `运行中 ${summary.agentsRunning}`,
-      path: '/hr',
     },
     {
       id: 'apps',
       label: '业务应用',
-      desc: '进入应用侧继续处理具体流程与任务',
-      badge: `待处理 ${summary.appsPending}`,
+      line1: `待处理 ${summary.appsPending}`,
+      line2: '业务应用与接入配置',
+      link: '应用中心',
       path: '/apps',
+    },
+    {
+      id: 'cosmos',
+      label: '本体图谱',
+      line1: `节点 ${summary.cosmosNodes ?? '—'}`,
+      line2: '实体维度本体图谱',
+      link: '探索图谱',
+      path: '/cosmos',
+    },
+    {
+      id: 'agents',
+      label: '助手跟进',
+      line1: `运行中 ${summary.agentsRunning}`,
+      line2: '持续推进的链路',
+      link: '查看状态',
+      path: '/hr',
     },
   ];
 
   return (
-    <section className="pj-hv3-global-entry" aria-label="继续查看全局">
-      <div className="pj-hv3-ge-header">
-        <span className="pj-hv3-ge-title">继续查看全局</span>
+    <section className="pj-hv3-ge-card-section" aria-label="继续查看全局">
+      <div className="pj-hv3-ge-card-section-header">
+        <span className="pj-hv3-section-title">继续查看全局</span>
       </div>
-      <ul className="pj-hv3-ge-list" role="list">
+      <div className="pj-hv3-ge-card-grid">
         {entries.map((entry) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              className="pj-hv3-ge-row"
-              onClick={() => navigate(entry.path)}
-            >
-              <span className="pj-hv3-ge-row-label">{entry.label}</span>
-              <span className="pj-hv3-ge-row-desc">{entry.desc}</span>
-              <span className="pj-hv3-ge-row-badge">{entry.badge}</span>
-              <ArrowRight size={13} className="pj-hv3-ge-row-arrow" aria-hidden="true" />
-            </button>
-          </li>
+          <button
+            key={entry.id}
+            type="button"
+            className="pj-hv3-ge-card"
+            onClick={() => navigate(entry.path)}
+          >
+            <div className="pj-hv3-ge-card-main">
+              <div className="pj-hv3-ge-card-head">
+                <span className="pj-hv3-ge-card-bar" aria-hidden="true" />
+                <span className="pj-hv3-ge-card-title">{entry.label}</span>
+              </div>
+              <div className="pj-hv3-ge-card-stats">
+                <span className="pj-hv3-ge-card-stat">{entry.line1}</span>
+                <span className="pj-hv3-ge-card-stat">{entry.line2}</span>
+              </div>
+              <span className="pj-hv3-ge-card-link">
+                {entry.link}
+                <ArrowRight size={13} className="pj-hv3-ge-card-link-arrow" />
+              </span>
+            </div>
+            {GLOBAL_ENTRY_ICONS[entry.id] && (
+              <img
+                className="pj-hv3-ge-card-illus"
+                src={GLOBAL_ENTRY_ICONS[entry.id]}
+                alt=""
+                aria-hidden="true"
+              />
+            )}
+          </button>
         ))}
-      </ul>
+      </div>
     </section>
   );
 }

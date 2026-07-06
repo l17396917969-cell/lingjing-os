@@ -22,6 +22,7 @@ import { useRole } from '@/context/RoleContext';
 import RoleSwitcher from '@/components/layout/RoleSwitcher';
 import AIGradientBackdrop from '@/components/shell/AIGradientBackdrop';
 import ThemeToggle from '@/components/shell/ThemeToggle';
+import MessageBell from '@/components/shell/MessageBell';
 
 interface AppShellProps {
   children: ReactNode;
@@ -295,6 +296,7 @@ export default function AppShell({ children }: AppShellProps) {
               )}
             </div>
             <div className="b-header-right pj-system-topbar__actions">
+              <MessageBell />
               <RoleSwitcher />
               <ThemeToggle />
             </div>
@@ -335,12 +337,11 @@ export default function AppShell({ children }: AppShellProps) {
                     <span className="b-sidebar-nav-icon"><Icon /></span>
                     <span className="b-sidebar-nav-text">{item.label}</span>
                     {item.key === 'messages' && unreadCount > 0 && (
-                      <span style={{
-                        marginLeft: 'auto', background: 'var(--color-error-red)',
-                        color: '#fff', fontSize: 11, borderRadius: 10,
-                        minWidth: 18, height: 18, display: 'inline-flex',
-                        alignItems: 'center', justifyContent: 'center', padding: '0 5px',
-                      }}>{unreadCount}</span>
+                      sidebarCollapsed ? (
+                        <span className="pj-sidebar-badge-dot" />
+                      ) : (
+                        <span className="pj-sidebar-badge-count">{unreadCount}</span>
+                      )
                     )}
                   </NavLink>
                 </li>

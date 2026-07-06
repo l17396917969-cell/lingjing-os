@@ -284,14 +284,53 @@ def mock_parts() -> list[dict]:
 
 
 def mock_suppliers() -> list[dict]:
-    """全部 Supplier → wms_list_suppliers 契约。"""
+    """全部 Supplier → wms_list_suppliers 契约。含完整字段供态势仪表盘聚合。"""
     out = []
     for n in _objects_by_api("Supplier"):
         d = n["data"]
         out.append({
             "id": n["id"],
+            "supplier_id": d.get("supplier_id"),
             "name": d.get("name") or d.get("supplier_id") or n["label"],
-            "description": d.get("tier"),
+            "on_time_rate": d.get("on_time_rate"),
+            "on_time_rate_prev": d.get("on_time_rate_prev"),
+            "risk_flag": d.get("risk_flag"),
+            "tier": d.get("tier"),
+        })
+    return out
+
+
+def mock_purchase_orders() -> list[dict]:
+    """全部 PurchaseOrder 原始数据，供供应商风险/消息种子聚合。"""
+    out = []
+    for n in _objects_by_api("PurchaseOrder"):
+        d = n["data"]
+        out.append({
+            "id": n["id"],
+            "po_id": d.get("po_id"),
+            "reference": d.get("reference"),
+            "supplier_id": d.get("supplier_id"),
+            "part_name": d.get("part_name"),
+            "qty_ordered": d.get("qty_ordered"),
+            "qty_received": d.get("qty_received", 0),
+            "status": d.get("status"),
+            "expected_arrival": d.get("expected_arrival"),
+            "actual_arrival": d.get("actual_arrival"),
+        })
+    return out
+
+
+def mock_materials() -> list[dict]:
+    """全部 Material 原始数据，供物料缺口聚合。"""
+    out = []
+    for n in _objects_by_api("Material"):
+        d = n["data"]
+        out.append({
+            "id": n["id"],
+            "part_name": d.get("name") or d.get("part_name") or n.get("label", ""),
+            "in_stock": d.get("in_stock", 0),
+            "min_stock": d.get("min_stock", d.get("safety_stock", 0)),
+            "unit": d.get("unit", "件"),
         })
     return out
 

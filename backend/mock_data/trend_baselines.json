@@ -1,0 +1,10 @@
+{
+  "procurement": {
+    "material_shortage": 4,
+    "po_overdue": 2,
+    "permission_expire": 1,
+    "equipment_calibration": 2,
+    "substitution_request": 1,
+    "process_revision": 0
+  }
+}

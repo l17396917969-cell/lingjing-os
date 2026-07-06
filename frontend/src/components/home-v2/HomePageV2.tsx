@@ -4,7 +4,6 @@ import { useNavigate } from 'react-router-dom';
 import { RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
 import DispatchBriefing from '@/components/home-v2/sections/DispatchBriefing';
 import SituationDashboard from '@/components/home-v2/sections/SituationDashboard';
-import SystemInsights from '@/components/home-v2/sections/SystemInsights';
 import MessageCenter from '@/components/home-v2/sections/MessageCenter';
 import DecisionCards from '@/components/home-v2/sections/DecisionCards';
 import AgentTimelineSection from '@/components/home-v2/sections/AgentTimelineSection';
@@ -76,7 +75,16 @@ function pickOpenQuery(pool: string[], fallbackRole: string): string {
   return `请帮我分析一下当前 ${fallbackRole} 视角下最需要关注的问题`;
 }
 
-// highlightNumbers removed — briefing text now handled by SituationDashboard
+function highlightNumbers(text: string): ReactNode {
+  const trimmed = text.replace(/[。.]+$/, '');
+  const parts = trimmed.split(/(\d+)/);
+  if (parts.length === 1) return trimmed;
+  return parts.map((part, i) =>
+    /^\d+$/.test(part)
+      ? <strong key={i} className="pj-hv3-briefing-headline-num">{part}</strong>
+      : part,
+  );
+}
 
 const PRI_CLS: Record<string, string> = {
   p1: 'pj-wb2-pri--p1', p2: 'pj-wb2-pri--p2', p3: 'pj-wb2-pri--p3',
@@ -109,7 +117,7 @@ export default function HomePageV2() {
     reload: reloadDecision,
   } = useDecisionItems(role);
 
-  const { /* foldedSummary no longer used - replaced by SituationDashboard */ } = useAgentSummary(role);
+  const { foldedSummary } = useAgentSummary(role);
   const { items: timelineItems, groups: timelineGroups, state: timelineState, prepend } = useAgentTimeline();
   const {
     submit, steps, result, isWorking, error: intentError, clear: clearIntent,
@@ -672,10 +680,12 @@ export default function HomePageV2() {
         {/* 左列 */}
         <div className="pj-hv3-main-col">
 
-          {/* standby：态势仪表盘 + 待拍板 + 系统洞察 + 消息中心 + 全局入口 */}
+          {/* standby：待拍板 + 态势仪表盘 + 系统洞察 + 消息中心 + 全局入口 */}
           {phase === 'standby' && (
             <>
-              <SituationDashboard />
+              <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
+                <h1 className="pj-hv3-briefing-headline">{highlightNumbers(foldedSummary)}</h1>
+              </div>
               <section aria-label="待你拍板">
                 <DecisionCards
                   loading={decisionState === 'loading'}
@@ -692,7 +702,7 @@ export default function HomePageV2() {
                   currentRole={role}
                 />
               </section>
-              <SystemInsights />
+              <SituationDashboard />
               <MessageCenter />
               <GlobalEntrySection />
             </>
