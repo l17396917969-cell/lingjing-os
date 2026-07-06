@@ -21,7 +21,19 @@ interface ShortageEvent {
   affectedScope: string;
   businessSummary: string;
   businessImpactLevel: string;
+  appId?: string;
 }
+
+/** appId → { worker, label } 映射
+ *  worker 对应 agents_service/ 目录的真数字员工（agent.yaml），
+ *  label 对应 role_registry 的 agentLabel，用于面板标题。
+ *  当前仅 procurement 有真数字员工，其余场景优雅降级。 */
+const APP_AGENT_MAP: Record<string, { worker: string; label: string }> = {
+  'material-shortage':       { worker: 'procurement-agent', label: '采购助手' },
+  'equipment-calibration':   { worker: 'inspector-agent',    label: '设备助手' },
+  'facility-access':         { worker: 'workshop-agent',     label: '车间主任' },
+  'evt_6566e8':             { worker: 'engineer-agent',     label: '工艺助手' },
+};
 
 interface PoContext {
   poId?: string;
@@ -134,6 +146,8 @@ export default function MaterialShortageWorkbenchPage() {
       .then((prop: any) => {
         if (!cancelled && prop) {
           setPreloadedPOData([proposalToDraftPO(prop, initialProposalId) as DraftPO]);
+          // 同步选中 proposal 对应的 eventId，让左侧事件列表高亮正确条目
+          if (prop.eventId) setSelectedId(prop.eventId);
         }
       })
       .catch(() => {});
@@ -211,6 +225,10 @@ export default function MaterialShortageWorkbenchPage() {
   }, [selectedId]);
 
   const selected = events.find(e => e.eventId === selectedId);
+  const isShortage = selected?.appId === 'material-shortage';
+  const agentInfo = selected?.appId ? APP_AGENT_MAP[selected.appId] : null;
+  const agentWorkerName = agentInfo?.worker || 'procurement-agent';
+  const agentTitle = agentInfo?.label;
 
   return (
     <PageTransition>
@@ -221,7 +239,7 @@ export default function MaterialShortageWorkbenchPage() {
           <button type="button" className="pj-msw-back" onClick={() => navigate(-1)}>
             <ArrowLeft size={13} /> 返回
           </button>
-          <h1 className="pj-msw-title">{selected?.affectedEntity || selected?.title || '缺料处置'}</h1>
+          <h1 className="pj-msw-title">{selected?.affectedEntity || selected?.title || '处置工作台'}</h1>
           <div className="pj-msw-ai-badge">
             <span className="pj-msw-ai-dot" />
             系统持续监控中
@@ -234,7 +252,7 @@ export default function MaterialShortageWorkbenchPage() {
           {/* 列1：事件列表 */}
           <div className="pj-msw-col">
             <div className="pj-msw-col-head">
-              <span className="pj-msw-col-label">缺料明细</span>
+              <span className="pj-msw-col-label">待处置事件</span>
               {!loadingEvents && !eventsError && (
                 <span className="pj-msw-col-cnt">{events.length}</span>
               )}
@@ -252,7 +270,7 @@ export default function MaterialShortageWorkbenchPage() {
               {!loadingEvents && !eventsError && events.length === 0 && (
                 <div className="pj-msw-empty">
                   <PackageOpen size={28} opacity={0.35} />
-                  <span>今日无缺料风险</span>
+                  <span>暂无待处置事件</span>
                 </div>
               )}
               {!loadingEvents && events.map(evt => {
@@ -286,7 +304,7 @@ export default function MaterialShortageWorkbenchPage() {
             {!selectedId && (
               <div className="pj-msw-empty">
                 <PackageOpen size={32} opacity={0.25} />
-                <span>从左侧选择一条缺料事件</span>
+                <span>从左侧选择一条事件</span>
               </div>
             )}
 
@@ -309,6 +327,7 @@ export default function MaterialShortageWorkbenchPage() {
                       {/* 指标 + 进度条同一行 */}
                       <div className="pj-msw-ov-stats">
                         <div className="pj-msw-ov-metrics">
+                          {isShortage && (<>
                           <div className="pj-msw-ov-stat">
                             <span className="pj-msw-ov-stat-val pj-msw-ov-stat-val--critical">
                               {eventDetail?.data?.shortage != null ? eventDetail.data.shortage : '—'}
@@ -326,6 +345,7 @@ export default function MaterialShortageWorkbenchPage() {
                             <span className="pj-msw-ov-stat-label">件库存</span>
                           </div>
                           <div className="pj-msw-ov-vsep" />
+                          </>)}
                           <div className="pj-msw-ov-stat">
                             <span className={`pj-msw-ov-stat-val pj-msw-ov-stat-val--pri pj-msw-ov-stat-val--${(selected?.priority ?? '').toLowerCase()}`}>
                               {selected?.priority ?? '—'}
@@ -340,7 +360,7 @@ export default function MaterialShortageWorkbenchPage() {
                             <span className="pj-msw-ov-stat-label">来源</span>
                           </div>
                         </div>
-                        {eventDetail?.data?.stock != null && eventDetail?.data?.shortage != null && (() => {
+                        {isShortage && eventDetail?.data?.stock != null && eventDetail?.data?.shortage != null && (() => {
                           const total = eventDetail.data.stock + eventDetail.data.shortage;
                           const pct = total > 0 ? Math.round((eventDetail.data.stock / total) * 100) : 0;
                           const tier = pct < 30 ? 'critical' : pct < 70 ? 'warn' : 'ok';
@@ -360,7 +380,7 @@ export default function MaterialShortageWorkbenchPage() {
                           );
                         })()}
                       </div>
-                      {/* PO 段（卡 3：采购订单逾期专属，普通缺料事件无 poContext 不渲染） */}
+                      {/* PO 段（采购订单逾期专属，非 PO 场景无 poContext 不渲染） */}
                       {eventDetail?.poContext && (() => {
                         const po = eventDetail.poContext!;
                         const overdue = po.daysOverdue ?? 0;
@@ -427,7 +447,8 @@ export default function MaterialShortageWorkbenchPage() {
                   )}
                 </div>
 
-                {/* 面板2：根因分析 */}
+                {/* 面板2：根因分析（仅物料短缺场景） */}
+                {isShortage && (
                 <div className="pj-msw-panel">
                   <button
                     type="button"
@@ -456,6 +477,7 @@ export default function MaterialShortageWorkbenchPage() {
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* 面板3：落地行动建议 */}
                 <div className="pj-msw-panel">
@@ -471,10 +493,10 @@ export default function MaterialShortageWorkbenchPage() {
                   </button>
                   {panelAction && (
                     <div className="pj-msw-panel-body">
-                      {candidates.length > 0 && (
+                      {isShortage && candidates.length > 0 && (
                         <CandidatesCompareCard candidates={candidates} />
                       )}
-                      <DraftPOCard eventId={selectedId} preloadedPOData={preloadedPOData} onApproved={handleApproved} />
+                      <DraftPOCard eventId={selectedId} preloadedPOData={preloadedPOData} appId={selected?.appId} onApproved={handleApproved} />
                     </div>
                   )}
                 </div>
@@ -484,7 +506,7 @@ export default function MaterialShortageWorkbenchPage() {
 
           {/* 列3：右侧面板 */}
           <div className="pj-msw-side">
-            <AgentWorkPanel agentName="procurement-agent" />
+            <AgentWorkPanel agentName={agentWorkerName} title={agentTitle} />
 
             {selected && (
               <div className="pj-msw-side-card">

@@ -1,0 +1,35 @@
+{
+  "_meta": {
+    "description": "处置语义声明化 — ③层 disposition_meta schema",
+    "principle": "可声明字段走 JSON + 解释器；副作用走 named-effect registry（JSON 引用名，效果在代码）",
+    "source": "backend/category_meta.py CATEGORY_META",
+    "version": "P0-final",
+    "template_syntax": {
+      "interpolation": "{ctx.field} — ctx 字段插值",
+      "fallback": "{field|默认值} — 字段为空时使用默认值"
+    }
+  },
+
+  "equipment_calibration": {
+    "agent_label": "设备助手",
+    "agent_role": "inspector",
+    "ctx_key": "equipment_calibration_context",
+    "confirm_label": "安排送检",
+    "reject_label": "暂缓送检",
+    "approve_message_tpl": "{name|设备} 送检已安排，校准单已提交",
+    "reject_message_tpl": "已暂缓 {name|设备} 送检安排",
+    "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天，原定 {calibration_due|}）",
+    "reject_receipt_tpl": "已暂缓 {name|设备} 送检安排",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": null,
+    "contextLabels": {
+      "_comment": "F1 归属 — category→标签映射。前端从 vm.disposition.contextLabels 读取，零 category 分支。",
+      "_status": "placeholder — P1-P3 异步填充",
+      "name": "设备",
+      "calibration_due": "校准到期",
+      "days_overdue": "超期天数",
+      "location": "位置"
+    }
+  }
+}

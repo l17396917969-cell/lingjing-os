@@ -6,7 +6,6 @@ import DraftPODetails from './DraftPODetails';
 import type { ProposalActionVM, ContextFact, CategoryDisposition } from '@/components/workbench/proposal/proposalVm';
 import { fetchDisposition } from '@/components/workbench/proposal/proposalVm';
 import { FALLBACK_DISPOSITION } from '@/components/workbench/proposal/proposalVm';
-import { proposalToDraftPO } from './draftPoAdapter';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || '/ontology';
 const ORCHESTRATOR_URL = import.meta.env.VITE_ORCHESTRATOR_URL || '';
@@ -81,6 +80,8 @@ interface Props {
   eventId: string;
   /** 预加载的 PO 数据——页面编排层传入，有则跳过内部 ontology fetch */
   preloadedPOData?: DraftPO[] | null;
+  /** 事件 appId——用于空态门控（如替代件按钮仅缺料场景显示） */
+  appId?: string;
   /** 确认成功后回调，传 partName 供首页时间轴 prepend */
   onApproved?: (partName: string, proposalId: string, category: string | null, eventId: string) => void;
 }
@@ -89,10 +90,13 @@ interface Props {
 
 function buildContextFacts(po: DraftPO): ContextFact[] {
   const facts: ContextFact[] = [];
-  if (po.po_number) facts.push({ label: 'PO编号', value: po.po_number });
+  if (po.part_name) facts.push({ label: '名称', value: po.part_name });
   if (po.supplier_name) facts.push({ label: '供应商', value: po.supplier_name });
-  if (po.days_overdue != null) facts.push({ label: '逾期天数', value: `${po.days_overdue}天` });
-  if (po.estimated_delivery) facts.push({ label: '预计到货', value: po.estimated_delivery });
+  if (po.quantity != null) facts.push({ label: '数量', value: `${po.quantity} 件` });
+  if (po.estimated_delivery) facts.push({ label: '到期/到货', value: po.estimated_delivery });
+  if (po.days_overdue != null) facts.push({ label: '超期/剩余天数', value: `${po.days_overdue}天` });
+  if (po.po_number && po.po_number !== po.id) facts.push({ label: '编号', value: po.po_number });
+  if (po.notes) facts.push({ label: '建议', value: po.notes });
   return facts;
 }
 
@@ -119,7 +123,7 @@ function buildActionVM(
 
 // ── DraftPOCard ──────────────────────────────────────────────────────────────
 
-export default function DraftPOCard({ eventId, preloadedPOData, onApproved }: Props) {
+export default function DraftPOCard({ eventId, preloadedPOData, appId, onApproved }: Props) {
   const navigate = useNavigate();
   const [draftPos, setDraftPos] = useState<DraftPO[]>([]);
   const [shortageWithoutPO, setShortageWithoutPO] = useState<ShortageWithoutPO[]>([]);
@@ -207,28 +211,9 @@ export default function DraftPOCard({ eventId, preloadedPOData, onApproved }: Pr
         .then(r => { if (!r.ok) throw new Error(); return r.json(); }),
     ])
       .then(([poData, simData]) => {
-        let pos: DraftPO[] = poData.draft_pos ?? [];
-        // 非 po_expedite 类 proposal 在 draft-po 中无数据，fallback 到 orchestrator
-        if (pos.length === 0) {
-          return fetch(`${ORCHESTRATOR_URL}/orchestrator/proposals`)
-            .then(r => (r.ok ? r.json() : { proposals: [] }))
-            .then((propData: { proposals?: Record<string, any>[] }) => {
-              const allProposals = propData.proposals || [];
-              const match = allProposals.filter(
-                (p: Record<string, any>) => p.eventId === eventId && p.status === 'pending_approval'
-              );
-              if (match.length > 0) {
-                pos = match.map((p: Record<string, any>) => proposalToDraftPO(p) as DraftPO);
-              }
-              return { pos, simData, shortageWithoutPO: pos.length === 0 ? (poData.shortage_without_po ?? []) : [] };
-            })
-            .catch(() => ({ pos, simData, shortageWithoutPO: poData.shortage_without_po ?? [] }));
-        }
-        return { pos, simData, shortageWithoutPO: poData.shortage_without_po ?? [] };
-      })
-      .then(({ pos, simData, shortageWithoutPO }) => {
+        const pos: DraftPO[] = poData.draft_pos ?? [];
         setDraftPos(pos);
-        setShortageWithoutPO(shortageWithoutPO);
+        setShortageWithoutPO(poData.shortage_without_po ?? []);
         setRecovery(simData);
 
         // R1: disposition 从后端 category-meta 端点取（单一真相源）
@@ -343,13 +328,15 @@ export default function DraftPOCard({ eventId, preloadedPOData, onApproved }: Pr
     return (
       <div className="pj-dpo-empty-card">
         <div className="pj-dpo-empty-icon"><AlertTriangle size={16} /></div>
-        <p className="pj-dpo-empty-title">暂无采购方案</p>
+        <p className="pj-dpo-empty-title">暂无处置方案</p>
         {shortageWithoutPO.map((s, i) => (
           <p key={i} className="pj-dpo-empty-reason">{s.reason}</p>
         ))}
+        {appId === 'material-shortage' && (
         <button type="button" className="pj-dpo-alt-btn" onClick={() => navigate('/workbench/substitution-review')}>
           <Wrench size={13} /> 申请替代件分析
         </button>
+        )}
       </div>
     );
   }
@@ -367,18 +354,20 @@ export default function DraftPOCard({ eventId, preloadedPOData, onApproved }: Pr
 
         return (
           <div key={po.id}>
+            <div style={{ marginBottom: 12 }}>
+            <DraftPODetails
+              po={po}
+              recovery={recovery}
+              status={status}
+              disposition={disposition}
+            />
+            </div>
             <ProposalActionPanel
               vm={vm}
               busy={busy}
               onApprove={() => callAction(po, 'approve')}
               onReject={() => callAction(po, 'reject')}
               onAlternatives={() => navigate('/workbench/substitution-review')}
-            />
-            <DraftPODetails
-              po={po}
-              recovery={recovery}
-              status={status}
-              disposition={disposition}
             />
           </div>
         );

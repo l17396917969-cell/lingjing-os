@@ -469,8 +469,7 @@ export default function HomePageV2() {
       navigate(item.targetPath);
       return;
     }
-    // 901 厂房门禁权限续期 → 门禁权限工作面
-    // proposalCategory 取自 recommendation.path = permission_renew(既定契约,非 category)
+    // 901 厂房门禁权限续期 → 门禁权限工作面（仅 901 门禁系统，非 proposal permission_expire）
     if (item?.proposalCategory === 'permission_renew') {
       const params = new URLSearchParams();
       if (item.proposalId) params.set('proposalId', item.proposalId);
@@ -478,9 +477,20 @@ export default function HomePageV2() {
       navigate(`/workbench/facility-access?${params.toString()}`);
       return;
     }
-    // 缺料决策卡 → 缺料工作面,自动选中该事件(MaterialShortageWorkbenchPage 已接 eventId 参数)
+    // 设备校准 → 通用处置面板
+    if (item?.proposalCategory === 'equipment_calibration_schedule') {
+      const params = new URLSearchParams();
+      if (item.proposalId) params.set('proposalId', item.proposalId);
+      if (item.sourceEventId) params.set('eventId', item.sourceEventId);
+      navigate(`/workbench/material-shortage?${params.toString()}`);
+      return;
+    }
+    // 缺料决策卡 → 缺料工作面
     if (item?.sourceEventId) {
-      navigate(`/workbench/material-shortage?eventId=${item.sourceEventId}`);
+      const params = new URLSearchParams();
+      params.set('eventId', item.sourceEventId);
+      if (item.proposalId) params.set('proposalId', item.proposalId);
+      navigate(`/workbench/material-shortage?${params.toString()}`);
       return;
     }
     // 兜底:回工作面首屏
