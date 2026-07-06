@@ -97,54 +97,6 @@
       }
     }
   },
-  "po_at_risk": {
-    "event_id_tpl": "EVT-PO-ATRISK-{po_id}",
-    "guard": "ctx.po_id != null",
-    "category_B_constants": {
-      "appId": "material-shortage",
-      "appName": "采购订单逾期风险",
-      "priority": "P1",
-      "sourceSystem": "WMS",
-      "ontologyNode": "obj:PurchaseOrder",
-      "businessImpactLevel": "high"
-    },
-    "category_C_templates": {
-      "title": "{po_reference|po_id} 到货风险(还有 {days_until_due} 天)",
-      "subtitle": "{part_name} × {qty_ordered} 件,{supplier_name} 预计 {expected_arrival} 到货",
-      "businessSummary": "采购订单 {po_reference|po_id}({part_name} × {qty_ordered})预计 {expected_arrival} 到货(还有 {days_until_due} 天),供应商 {supplier_name} 履约偏弱,建议提前确认发货状态",
-      "sourceObject": "PurchaseOrder#{po_id}",
-      "affectedEntity": "{part_name|po_reference|po_id}",
-      "affectedScope": "采购订单 {po_reference|po_id} 预计 {expected_arrival} 到货(还有 {days_until_due} 天),涉及物料 {part_name} × {qty_ordered} 件",
-      "impactSummary": "PO {po_reference|po_id} 有逾期风险,提前确认可避免缺料"
-    },
-    "thresholds": [],
-    "category_D_data": {
-      "data_keys": [
-        "po_id",
-        "po_reference",
-        "supplier_id",
-        "supplier_name",
-        "supplier_on_time_rate",
-        "supplier_risk_flag",
-        "lead_time_days",
-        "qty_ordered",
-        "qty_received",
-        "expected_arrival",
-        "days_until_due",
-        "risk_score",
-        "signals_used",
-        "long_lead",
-        "creation_date"
-      ],
-      "data_const": {
-        "is_po_at_risk": true,
-        "source": "po_at_risk_scan"
-      },
-      "data_key_map": {
-        "name": "part_name"
-      }
-    }
-  },
   "permission_expire": {
     "event_id_tpl": "EVT-901-EXPIRE-{permission_id}",
     "guard": "ctx.permission_id != null",
@@ -226,6 +178,54 @@
         "trigger_mo": "mo_ref",
         "all_risky_count": "risky_parts_count",
         "shortage": "risky_parts_count"
+      }
+    }
+  },
+  "po_confirm_shipment": {
+    "event_id_tpl": "EVT-PO-ATRISK-{po_id}",
+    "guard": "ctx.po_id != null",
+    "category_B_constants": {
+      "appId": "material-shortage",
+      "appName": "采购订单逾期风险",
+      "priority": "P1",
+      "sourceSystem": "WMS",
+      "ontologyNode": "obj:PurchaseOrder",
+      "businessImpactLevel": "high"
+    },
+    "category_C_templates": {
+      "title": "{po_reference|po_id} 到货风险(还有 {days_until_due} 天)",
+      "subtitle": "{part_name} × {qty_ordered} 件,{supplier_name} 预计 {expected_arrival} 到货",
+      "businessSummary": "采购订单 {po_reference|po_id}({part_name} × {qty_ordered})预计 {expected_arrival} 到货(还有 {days_until_due} 天),供应商 {supplier_name} 履约偏弱,建议提前确认发货状态",
+      "sourceObject": "PurchaseOrder#{po_id}",
+      "affectedEntity": "{part_name|po_reference|po_id}",
+      "affectedScope": "采购订单 {po_reference|po_id} 预计 {expected_arrival} 到货(还有 {days_until_due} 天),涉及物料 {part_name} × {qty_ordered} 件",
+      "impactSummary": "PO {po_reference|po_id} 有逾期风险,提前确认可避免缺料"
+    },
+    "thresholds": [],
+    "category_D_data": {
+      "data_keys": [
+        "po_id",
+        "po_reference",
+        "supplier_id",
+        "supplier_name",
+        "supplier_on_time_rate",
+        "supplier_risk_flag",
+        "lead_time_days",
+        "qty_ordered",
+        "qty_received",
+        "expected_arrival",
+        "days_until_due",
+        "risk_score",
+        "signals_used",
+        "long_lead",
+        "creation_date"
+      ],
+      "data_const": {
+        "is_po_at_risk": true,
+        "source": "po_at_risk_scan"
+      },
+      "data_key_map": {
+        "name": "part_name"
       }
     }
   }

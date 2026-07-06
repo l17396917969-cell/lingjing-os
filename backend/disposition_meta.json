@@ -36,16 +36,6 @@
     "show_po_details": true,
     "post_approve_effect": "overlay_po"
   },
-  "po_at_risk": {
-    "agent_label": "采购助手",
-    "agent_role": "procurement",
-    "ctx_key": "po_overdue_context",
-    "confirm_label": "确认发货状态",
-    "reject_label": "暂不处理",
-    "show_alternatives": false,
-    "show_po_details": true,
-    "post_approve_effect": null
-  },
   "permission_expire": {
     "agent_label": "安全助手",
     "agent_role": "security",
@@ -64,6 +54,16 @@
     "reject_label": "暂不处理",
     "show_alternatives": false,
     "show_po_details": false,
+    "post_approve_effect": null
+  },
+  "po_confirm_shipment": {
+    "agent_label": "采购助手",
+    "agent_role": "procurement",
+    "ctx_key": "po_overdue_context",
+    "confirm_label": "确认发货状态",
+    "reject_label": "暂不处理",
+    "show_alternatives": false,
+    "show_po_details": true,
     "post_approve_effect": null
   }
 }

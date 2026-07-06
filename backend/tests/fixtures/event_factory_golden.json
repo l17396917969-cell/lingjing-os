@@ -134,7 +134,47 @@
       }
     }
   },
-  "po_at_risk": {
+  "completeness": {
+    "ctx": {
+      "mo_ref": "MO-2026-005",
+      "completeness_pct": 45,
+      "risky_parts_count": 3,
+      "customer": "成都飞机制造",
+      "top_part_names": "IC ATmega328P, Polyfuse 1A 1812"
+    },
+    "output": {
+      "id": "EVT-EARLY-MO-2026-005",
+      "eventId": "EVT-EARLY-MO-2026-005",
+      "eventCode": "EVT-EARLY-MO-2026-005",
+      "appId": "material-shortage",
+      "appName": "齐套率预警",
+      "title": "工单 MO-2026-005 齐套率 45%",
+      "subtitle": "3 件物料未达交付量,提前采购可避免缺料",
+      "businessSummary": "工单 MO-2026-005 齐套率 45%,3 件物料未达交付量,提前采购可避免缺料",
+      "priority": "P1",
+      "status": "pending",
+      "sourceSystem": "Ontology",
+      "sourceObject": "MO#MO-2026-005",
+      "ontologyNode": "obj:ManufacturingOrder",
+      "affectedEntity": "MO-2026-005",
+      "affectedScope": "工单 MO-2026-005 缺料涉及:IC ATmega328P, Polyfuse 1A 1812",
+      "impactSummary": "齐套率 45%,提前采购可避免触发缺料事件",
+      "businessImpactLevel": "high",
+      "timestamp": "2026-07-01T00:00:00Z",
+      "createdAt": "2026-07-01T00:00:00Z",
+      "updatedAt": "2026-07-01T00:00:00Z",
+      "data": {
+        "trigger_mo": "MO-2026-005",
+        "customer": "成都飞机制造",
+        "completeness_pct": 45,
+        "all_risky_count": 3,
+        "shortage": 3,
+        "top_part_names": "IC ATmega328P, Polyfuse 1A 1812",
+        "source": "low_completeness_scan"
+      }
+    }
+  },
+  "po_confirm_shipment": {
     "ctx": {
       "po_id": "PO-2026-0515",
       "part_name": "IC ATmega328P",
@@ -186,46 +226,6 @@
         "creation_date": null,
         "is_po_at_risk": true,
         "source": "po_at_risk_scan"
-      }
-    }
-  },
-  "completeness": {
-    "ctx": {
-      "mo_ref": "MO-2026-005",
-      "completeness_pct": 45,
-      "risky_parts_count": 3,
-      "customer": "成都飞机制造",
-      "top_part_names": "IC ATmega328P, Polyfuse 1A 1812"
-    },
-    "output": {
-      "id": "EVT-EARLY-MO-2026-005",
-      "eventId": "EVT-EARLY-MO-2026-005",
-      "eventCode": "EVT-EARLY-MO-2026-005",
-      "appId": "material-shortage",
-      "appName": "齐套率预警",
-      "title": "工单 MO-2026-005 齐套率 45%",
-      "subtitle": "3 件物料未达交付量,提前采购可避免缺料",
-      "businessSummary": "工单 MO-2026-005 齐套率 45%,3 件物料未达交付量,提前采购可避免缺料",
-      "priority": "P1",
-      "status": "pending",
-      "sourceSystem": "Ontology",
-      "sourceObject": "MO#MO-2026-005",
-      "ontologyNode": "obj:ManufacturingOrder",
-      "affectedEntity": "MO-2026-005",
-      "affectedScope": "工单 MO-2026-005 缺料涉及:IC ATmega328P, Polyfuse 1A 1812",
-      "impactSummary": "齐套率 45%,提前采购可避免触发缺料事件",
-      "businessImpactLevel": "high",
-      "timestamp": "2026-07-01T00:00:00Z",
-      "createdAt": "2026-07-01T00:00:00Z",
-      "updatedAt": "2026-07-01T00:00:00Z",
-      "data": {
-        "trigger_mo": "MO-2026-005",
-        "customer": "成都飞机制造",
-        "completeness_pct": 45,
-        "all_risky_count": 3,
-        "shortage": 3,
-        "top_part_names": "IC ATmega328P, Polyfuse 1A 1812",
-        "source": "low_completeness_scan"
       }
     }
   }
