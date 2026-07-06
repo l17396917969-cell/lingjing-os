@@ -2,7 +2,8 @@
   "_meta": {
     "description": "处置语义 — ③层声明化。category_meta.py 加载此文件。",
     "template_syntax": "{field|默认值}",
-    "scope_doc": "docs/specs/declarative_scope.md"
+    "scope_doc": "docs/specs/declarative_scope.md",
+    "key_axis": "proposal_category — 与 resolve_category_meta(category) 对齐。completeness ≠ proposal_category(early_purchase) 故意不同名。"
   },
   "equipment_calibration": {
     "agent_label": "设备助手",
@@ -46,17 +47,7 @@
     "show_po_details": false,
     "post_approve_effect": null
   },
-  "completeness": {
-    "agent_label": "采购助手",
-    "agent_role": "procurement",
-    "ctx_key": "completeness_context",
-    "confirm_label": "提前采购",
-    "reject_label": "暂不处理",
-    "show_alternatives": false,
-    "show_po_details": false,
-    "post_approve_effect": null
-  },
-  "po_confirm_shipment": {
+  "po_at_risk": {
     "agent_label": "采购助手",
     "agent_role": "procurement",
     "ctx_key": "po_overdue_context",
@@ -64,6 +55,16 @@
     "reject_label": "暂不处理",
     "show_alternatives": false,
     "show_po_details": true,
+    "post_approve_effect": null
+  },
+  "early_purchase": {
+    "agent_label": "采购助手",
+    "agent_role": "procurement",
+    "ctx_key": "completeness_context",
+    "confirm_label": "提前采购",
+    "reject_label": "暂不处理",
+    "show_alternatives": false,
+    "show_po_details": false,
     "post_approve_effect": null
   }
 }

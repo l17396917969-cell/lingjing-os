@@ -2,7 +2,8 @@
   "_meta": {
     "description": "事件模板 — ②层声明化。render_event 消费此文件。",
     "scope": "仅 cover card_scenarios.py event_factory 族；不含 api.py 内联构建器",
-    "scope_doc": "docs/specs/declarative_scope.md"
+    "scope_doc": "docs/specs/declarative_scope.md",
+    "key_axis": "scn.key — 与 _get_event_template(scn.key) 对齐。completeness ≠ proposal_category(early_purchase) 故意不同名。"
   },
   "equipment_calibration": {
     "event_id_tpl": "EVT-EQUIP-CALIB-{equipment_id}",
@@ -181,7 +182,7 @@
       }
     }
   },
-  "po_confirm_shipment": {
+  "po_at_risk": {
     "event_id_tpl": "EVT-PO-ATRISK-{po_id}",
     "guard": "ctx.po_id != null",
     "category_B_constants": {

@@ -90,8 +90,8 @@ class TestRenderEventGolden:
         assert not diffs, f"differences:\n" + "\n".join(diffs)
 
     def test_po_at_risk(self, golden, templates):
-        entry = golden["po_confirm_shipment"]
-        tpl = templates["po_confirm_shipment"]
+        entry = golden["po_at_risk"]
+        tpl = templates["po_at_risk"]
         rendered = render_event(tpl, entry["ctx"], "2026-07-01T00:00:00Z")
         assert rendered is not None
         diffs = _deep_equal(entry["output"], rendered)
