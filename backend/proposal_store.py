@@ -64,9 +64,9 @@ _EARLY_PURCHASE_STEPS: list[dict[str, object]] = [
 ]
 
 _PROCESS_REVISION_STEPS: list[dict[str, object]] = [
-    {"key": "mock_executed",        "label": "工艺员已批准,经验进入规程审定流程"},
-    {"key": "route_v2_published",   "label": "工艺规程 v2 已发布(APS 写回)"},
-    {"key": "recommend_updated",    "label": "系统推荐已基于新规程更新"},
+    {"key": "mock_executed",        "label": "工艺员已批准,经验进入规程审定流程", "offset_seconds": 0},
+    {"key": "route_v2_published",   "label": "工艺规程 v2 已发布(APS 写回)",     "offset_seconds": 0},
+    {"key": "recommend_updated",    "label": "系统推荐已基于新规程更新",          "offset_seconds": 0},
 ]
 
 _PO_EXPEDITE_STEPS: list[dict[str, object]] = [
@@ -147,13 +147,14 @@ def _po_expedite_all_steps() -> list[dict[str, object]]:
 
 
 def _workflow_for(category: str | None) -> list[dict[str, object]]:
-    # Engine-driven categories: derive steps from flow JSON via category_meta.
+    # Engine-driven categories: derive steps from flow JSON via category_meta + workflow_bindings.
     # po_expedite is the only special case — it appends future tracking steps
     # (supplier_acknowledged / in_transit / delivered) after engine steps.
     if category:
         from category_meta import CATEGORY_META
-        meta = CATEGORY_META.get(category, {})
-        wf_id = meta.get("workflow_id")
+        from workflow_bindings import load_bindings
+        # E3-5: workflow_id 优先读 workflow_bindings.json，否则回退 CATEGORY_META
+        wf_id = load_bindings().get(category) or CATEGORY_META.get(category, {}).get("workflow_id")
         if wf_id:
             if category == "po_expedite":
                 return _po_expedite_all_steps()

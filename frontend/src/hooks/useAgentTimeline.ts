@@ -47,6 +47,7 @@ export interface TimelineGroupVM {
   currentStatus: 'in_progress' | 'resolved' | 'rejected' | 'needs_redecision';
   hasRejection: boolean;
   hasRedecision: boolean;
+  agentRole?: string;
 }
 
 type AgentTimelineState = 'loading' | 'ready' | 'error' | 'empty';

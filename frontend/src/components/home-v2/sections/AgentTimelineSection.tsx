@@ -54,7 +54,11 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
     <ol className="pj-hv3-timeline-list" role="list">
       {list.map((item) => (
         <li key={item.id} className={`pj-hv3-timeline-item${item.source === 'user' ? ' pj-hv3-timeline-item--user' : ''}${item.eventId ? ' pj-hv3-timeline-item--clickable' : ''}`}
-          onClick={item.eventId ? () => navigate(`/workbench/material-shortage?eventId=${encodeURIComponent(item.eventId!)}`) : undefined}
+          onClick={item.eventId ? () => {
+            const navId = (item as any).proposalId || item.eventId;
+            const param = (item as any).proposalId ? 'proposalId' : 'eventId';
+            navigate(`/workbench/material-shortage?${param}=${encodeURIComponent(navId!)}`);
+          } : undefined}
           title={item.eventId ? '点击查看处置详情' : undefined}>
           <div className="pj-hv3-timeline-rail">
             <span className={`pj-hv3-tl-dot ${statusDot(item.status)}`} aria-hidden="true" />
@@ -153,7 +157,7 @@ export default function AgentTimelineSection({ items, groups = [], state = 'read
                     className="pj-hv3-tlg-nav-btn"
                     onClick={(e) => { e.stopPropagation(); 
                       const navId = g.proposalId || g.eventId;
-                      navigate(`/workbench/material-shortage?${g.proposalId ? 'proposalId' : 'eventId'}=${encodeURIComponent(navId)}`); 
+                      navigate(`/workbench/material-shortage?${g.proposalId ? 'proposalId' : 'eventId'}=${encodeURIComponent(navId)}`);
                     }}
                     title="查看处置详情"
                   >

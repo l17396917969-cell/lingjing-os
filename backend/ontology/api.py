@@ -4679,6 +4679,8 @@ def _build_agent_timeline(events: list, role: str = "") -> list:
             _quality_timeline(items, role_events, meta, now)
         elif agent_role == "inspector":
             _inspector_timeline(items, role_events, meta, now)
+        elif agent_role == "security":
+            _security_timeline(items, role_events, meta, now)
         elif agent_role == "workshop_supervisor":
             _workshop_supervisor_timeline(items, role_events, meta, now)
 
@@ -5013,6 +5015,38 @@ def _inspector_timeline(items: list, events: list, meta: dict, now):
             "agentRole": meta["agentRole"],
             "agentLabel": meta["agentLabel"],
             "action": "设备校准台账扫描完成，当前无超期设备",
+            "trigger": "每日 09:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "done",
+        })
+
+
+def _security_timeline(items: list, events: list, meta: dict, now):
+    """T5: 安全助手时间轴——权限续期事件。"""
+    from datetime import timedelta
+    if events:
+        expire_events = [e for e in events if e.get("appId") == "facility-access"]
+        count = len(expire_events)
+        person = expire_events[0].get("affectedEntity", "相关人员") if expire_events else "相关人员"
+        items.append({
+            "id": "timeline-security-summary",
+            "time": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": f"权限台账扫描完成，{count} 条待续期",
+            "trigger": "每日 09:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "in_progress" if count > 0 else "done",
+        })
+    else:
+        items.append({
+            "id": "timeline-security-empty",
+            "time": (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": "权限台账扫描完成，当前无待续期人员",
             "trigger": "每日 09:00 节拍触发",
             "evidenceLabel": None,
             "evidenceUrl": None,
@@ -5634,9 +5668,48 @@ def _resolve_workflow_id(category: str) -> str | None:
     return load_bindings().get(category) or CATEGORY_META.get(category, {}).get("workflow_id")
 
 
+def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
+    """T1: 将 orchestrator proposal 转为 draft-po 响应格式。
+    
+    通用兜底——从 proposal 的 *_context 中提取字段，不依赖 category 分支。
+    """
+    # 聚合所有 *_context 字段
+    ctx: dict = {}
+    for k, v in prop.items():
+        if k.endswith("_context") and isinstance(v, dict):
+            ctx.update(v)
+
+    cat = prop.get("category", "")
+    rec = prop.get("recommendation") or {}
+    return {
+        "draft_pos": [{
+            "id": prop.get("id", event_id),
+            "po_number": ctx.get("po_reference") or ctx.get("route_name") or ctx.get("name") or prop.get("id", ""),
+            "status": prop.get("status", "pending_approval"),
+            "part_name": prop.get("partName") or ctx.get("name") or ctx.get("part_name", ""),
+            "supplier_name": ctx.get("supplier_name") or ctx.get("person_name"),
+            "quantity": ctx.get("qty_ordered"),
+            "unit_price": None,
+            "total_amount": None,
+            "standard_price": None,
+            "price_premium_pct": None,
+            "estimated_delivery": ctx.get("expected_arrival") or ctx.get("calibration_due"),
+            "notes": rec.get("reason", "") if isinstance(rec, dict) else str(rec),
+            "category": cat,
+            "days_overdue": ctx.get("days_overdue") or ctx.get("remaining_days"),
+            "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+            "tracking": prop.get("tracking"),
+            "approved_at": prop.get("approved_at"),
+            "workflow_id": _resolve_workflow_id(cat),
+        }],
+        "candidates": [],
+        "shortage_without_po": [],
+    }
+
+
 @app.get("/ontology/events/{event_id}/draft-po")
 def get_draft_po(event_id: str):
-    """返回事件对应的 Draft PO，数据来自 01-本体模型 2.7 PurchaseOrder 实例。"""
+    """返回事件对应的 Draft PO。T1: event 未生成时从 proposal 兜底。"""
     # po_expedite：逾期 PO 催单，数据在 proposals 的 po_overdue_context
     # 优先检查，因为这类事件只存在于 orchestrator 而不一定在 ontology events 列表
     if event_id.startswith("EVT-PO-OVERDUE-"):
@@ -5674,8 +5747,18 @@ def get_draft_po(event_id: str):
                 "shortage_without_po": [],
             }
 
+    # ── T1: 通用兜底（event 不存在时从 proposal 解析）──
     evt = _get_event_by_id(event_id)
     if not evt:
+        proposals = _get_proposals_cached()
+        prop = next(
+            (p for p in proposals
+             if p.get("eventId") == event_id
+             and p.get("status") not in ("rejected", "auto_dismissed")),
+            None,
+        )
+        if prop:
+            return _proposal_to_draft_po_response(prop, event_id)
         raise HTTPException(404, f"Event {event_id} not found")
 
     # po_expedite：逾期 PO 催单（ontology 中也有此类事件）
@@ -5747,7 +5830,17 @@ def get_draft_po(event_id: str):
             "shortage_without_po": [],
         }
 
-    # 无 Draft PO 的事件：返回空 draft_pos + 原因说明
+    # 无 Draft PO 的事件：尝试 proposal 兜底（T1）
+    proposals = _get_proposals_cached()
+    prop = next(
+        (p for p in proposals
+         if p.get("eventId") == event_id
+         and p.get("status") not in ("rejected", "auto_dismissed")),
+        None,
+    )
+    if prop:
+        return _proposal_to_draft_po_response(prop, event_id)
+
     entity = evt.get("affectedEntity", "该物料")
     scope  = evt.get("affectedScope", "")
     shortage = _parse_shortage_qty_local(scope)

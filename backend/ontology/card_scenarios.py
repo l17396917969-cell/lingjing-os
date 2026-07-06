@@ -357,9 +357,15 @@ def _equip_deep(item: dict) -> str:
 
 
 def _equip_route(item: dict) -> str:
+    """T1: 设备校准统一走通用处置面板，不再进图谱。"""
     eid = item.get("sourceEventId") or ""
-    equip_id = eid.replace("EVT-EQUIP-CALIB-", "", 1) if eid else ""
-    return f"/cosmos?focus=Equipment%23{equip_id}"
+    pid = item.get("proposalId") or ""
+    params = []
+    if pid:
+        params.append(f"proposalId={pid}")
+    if eid:
+        params.append(f"eventId={eid}")
+    return f"/workbench/material-shortage?{'&'.join(params)}"
 
 
 # ══ event_factory：proposal context → 事件 dict（阶段2，从 ontology/api.py 逐字搬入）══
