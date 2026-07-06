@@ -76,16 +76,7 @@ function pickOpenQuery(pool: string[], fallbackRole: string): string {
   return `请帮我分析一下当前 ${fallbackRole} 视角下最需要关注的问题`;
 }
 
-function highlightNumbers(text: string): ReactNode {
-  const trimmed = text.replace(/[。.]+$/, '');
-  const parts = trimmed.split(/(\d+)/);
-  if (parts.length === 1) return trimmed;
-  return parts.map((part, i) =>
-    /^\d+$/.test(part)
-      ? <strong key={i} className="pj-hv3-briefing-headline-num">{part}</strong>
-      : part,
-  );
-}
+// highlightNumbers removed — briefing text now handled by SituationDashboard
 
 const PRI_CLS: Record<string, string> = {
   p1: 'pj-wb2-pri--p1', p2: 'pj-wb2-pri--p2', p3: 'pj-wb2-pri--p3',
@@ -118,7 +109,7 @@ export default function HomePageV2() {
     reload: reloadDecision,
   } = useDecisionItems(role);
 
-  const { foldedSummary } = useAgentSummary(role);
+  const { /* foldedSummary no longer used - replaced by SituationDashboard */ } = useAgentSummary(role);
   const { items: timelineItems, groups: timelineGroups, state: timelineState, prepend } = useAgentTimeline();
   const {
     submit, steps, result, isWorking, error: intentError, clear: clearIntent,
@@ -133,10 +124,6 @@ export default function HomePageV2() {
     () => buildSuggestions(profile.chips, role, decisionItems, phase),
     [profile.chips, role, decisionItems, phase],
   );
-
-  const rawHeadline = decisionState === 'loading' ? '正在整理今日事项…' : foldedSummary;
-  const headline = highlightNumbers(rawHeadline);
-  const subtitle = '';
 
   // conclusion 拿到 → 切换到 conclusion 态
   useEffect(() => {
@@ -474,6 +461,7 @@ export default function HomePageV2() {
     }
 
     // P5: category → 工作面路由声明映射
+    // 仅 permission_renew 走专用工作面(901门禁系统,非 proposal permission_expire)
     const CATEGORY_WORKBENCH: Record<string, string> = {
       permission_renew: '/workbench/facility-access',
     };
@@ -684,15 +672,31 @@ export default function HomePageV2() {
         {/* 左列 */}
         <div className="pj-hv3-main-col">
 
-          {/* standby：标题文案 */}
+          {/* standby：态势仪表盘 + 待拍板 + 系统洞察 + 消息中心 + 全局入口 */}
           {phase === 'standby' && (
-            <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
-              <h1 className="pj-hv3-briefing-headline">{headline}</h1>
-              <p className="pj-hv3-briefing-subtitle">{subtitle}</p>
-            </div>
+            <>
+              <SituationDashboard />
+              <section aria-label="待你拍板">
+                <DecisionCards
+                  loading={decisionState === 'loading'}
+                  errorMessage={decisionError ?? undefined}
+                  items={decisionItems}
+                  totalCount={decisionTotalCount}
+                  emptyStateText={decisionEmptyText}
+                  onRetry={reloadDecision}
+                  onAction={handleDecisionAction}
+                  onViewDetail={handleViewDetail}
+                  submittingId={submittingId}
+                  onEngineerDecision={handleEngineerDecision}
+                  onProcessRevisionDecision={handleProcessRevisionDecision}
+                  currentRole={role}
+                />
+              </section>
+              <SystemInsights />
+              <MessageCenter />
+              <GlobalEntrySection />
+            </>
           )}
-
-          {/* workbench：结论摘要行 */}
           {phase === 'workbench' && result.conclusion && (
             <div className="pj-hv3-wb-headline">
               <span className="pj-hv3-wb-headline-text">{result.conclusion.headline}</span>
@@ -750,28 +754,6 @@ export default function HomePageV2() {
 
           {/* workbench 态：内联工作面 */}
           {phase === 'workbench' && WorkbenchInline}
-
-          {/* standby：待拍板卡片 */}
-          {phase === 'standby' && (
-            <section className="pj-hv3-decision-col" aria-label="待你拍板">
-              <DecisionCards
-                loading={decisionState === 'loading'}
-                errorMessage={decisionError ?? undefined}
-                items={decisionItems}
-                totalCount={decisionTotalCount}
-                emptyStateText={decisionEmptyText}
-                onRetry={reloadDecision}
-                onAction={handleDecisionAction}
-                onViewDetail={handleViewDetail}
-                submittingId={submittingId}
-                onEngineerDecision={handleEngineerDecision}
-                onProcessRevisionDecision={handleProcessRevisionDecision}
-                currentRole={role}
-              />
-            </section>
-          )}
-
-          {phase === 'standby' && <GlobalEntrySection />}
         </div>
 
         {/* 右列：时间轴（所有状态下显示） */}
