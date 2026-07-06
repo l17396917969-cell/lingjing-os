@@ -3,6 +3,9 @@ import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
 import DispatchBriefing from '@/components/home-v2/sections/DispatchBriefing';
+import SituationDashboard from '@/components/home-v2/sections/SituationDashboard';
+import SystemInsights from '@/components/home-v2/sections/SystemInsights';
+import MessageCenter from '@/components/home-v2/sections/MessageCenter';
 import DecisionCards from '@/components/home-v2/sections/DecisionCards';
 import AgentTimelineSection from '@/components/home-v2/sections/AgentTimelineSection';
 import ReceiptBar from '@/components/home-v2/sections/ReceiptBar';
@@ -469,32 +472,20 @@ export default function HomePageV2() {
       navigate(item.targetPath);
       return;
     }
-    // 901 厂房门禁权限续期 → 门禁权限工作面（仅 901 门禁系统，非 proposal permission_expire）
-    if (item?.proposalCategory === 'permission_renew') {
-      const params = new URLSearchParams();
-      if (item.proposalId) params.set('proposalId', item.proposalId);
-      if (item.permissionPersonName) params.set('personName', item.permissionPersonName);
-      navigate(`/workbench/facility-access?${params.toString()}`);
-      return;
-    }
-    // 设备校准 → 通用处置面板
-    if (item?.proposalCategory === 'equipment_calibration_schedule') {
-      const params = new URLSearchParams();
-      if (item.proposalId) params.set('proposalId', item.proposalId);
-      if (item.sourceEventId) params.set('eventId', item.sourceEventId);
-      navigate(`/workbench/material-shortage?${params.toString()}`);
-      return;
-    }
-    // 缺料决策卡 → 缺料工作面
-    if (item?.sourceEventId) {
-      const params = new URLSearchParams();
-      params.set('eventId', item.sourceEventId);
-      if (item.proposalId) params.set('proposalId', item.proposalId);
-      navigate(`/workbench/material-shortage?${params.toString()}`);
-      return;
-    }
-    // 兜底:回工作面首屏
-    navigate('/workbench/material-shortage');
+
+    // P5: category → 工作面路由声明映射
+    const CATEGORY_WORKBENCH: Record<string, string> = {
+      permission_renew: '/workbench/facility-access',
+    };
+    const DEFAULT_WORKBENCH = '/workbench/material-shortage';
+
+    const wb = item?.proposalCategory ? CATEGORY_WORKBENCH[item.proposalCategory] : undefined;
+    const params = new URLSearchParams();
+    if (item?.proposalId) params.set('proposalId', item.proposalId);
+    if (item?.sourceEventId) params.set('eventId', item.sourceEventId);
+    if (item?.permissionPersonName) params.set('personName', item.permissionPersonName);
+    navigate(`${wb || DEFAULT_WORKBENCH}?${params.toString()}`);
+    return;
   };
 
   // ── 工作台内联区块（v2：左清单 + 右详情） ──────────────────────────────
