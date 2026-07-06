@@ -92,14 +92,18 @@
 | `python -m ontology.api` 启 8082 | `python ontology/api.py` |
 | 用 curl 探测端口（Windows） | netstat |
 | **新工作面复制已有页面布局** | **先定义该场景的业务心智，再定交互（缺料≠权限≠预测≠替代件）** |
-| **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |
+| **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |\n| **新决策卡场景写 Python event_factory** | **填写 `event_templates.json` + `disposition_meta.json` 即可，render_event 通用解释器生成事件**。只有需要条件分支/扇出/内联构建器的场景才保留 Python factory |
 | **新引擎流程在 `proposal_action.py` 写 `if cat_now ==`** | **`category_meta.py` 加一行含 `workflow_id` 的条目 + `flows/<id>.json`。引擎调用是通用的 `eng.run(workflow_id, {"proposal_id": pid, **_ctx})`** |
 | 加角色改多处文件 | `backend/role_registry.py` 是唯一真值源；`_APP_TO_AGENT`/`_AGENT_ROLES` 由注册表自动派生，加角色 = 改 `role_registry.py` 一个文件 |
 
-## 决策卡描述符注册表（card_scenarios.py）
+## 决策卡描述符注册表（card_scenarios.py）+ 声明化模板
 
 > 06-26 环节三验收沉淀。新增"走 `_build_decision_items` 渲染路径"的业务场景，**只在
 > `backend/ontology/card_scenarios.py` 的 `CARD_SCENARIOS` 追加一条 `CardScenario`**，消费函数零改动。
+>
+> **P1-P3 声明化（2026-07-06）**：5 个 event_factory 已迁至 `event_templates.json` + 通用解释器
+> `backend/event_renderer.py.render_event()`。加新场景 = 填写 JSON 模板（标题/摘要/阈值/数据字段），无需写 Python。
+> 仅条件分支/扇出/内联构建器保留 Python factory。模板 key 对齐 `scn.key`（非 `proposal_category`）。
 
 一条描述符声明九件套，消费侧全部"查表 + 兜底"：
 

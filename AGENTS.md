@@ -74,5 +74,6 @@ L3a:approve 后把 PO 标 `expedite_status: expedited` 写进 overlay,巡检读�
 - [`README.md`](./README.md) 项目总入口
 - [`docs/架构蓝图.html`](./docs/架构蓝图.html) 愿景架构 + 实现状态
 - [`docs/PRD_详细设计.md`](./docs/PRD_详细设计.md) 产品详细设计正本
+- [`docs/specs/declarative_scope.md`](./docs/specs/declarative_scope.md) 声明化范围边界（P0-P3 产出）
 - [`backend/AGENTS.md`](./backend/AGENTS.md) 后端开发指南
 - [`frontend/AGENTS.md`](./frontend/AGENTS.md) 前端开发指南
