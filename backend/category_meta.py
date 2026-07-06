@@ -12,7 +12,7 @@ flow JSON 声明 ${start.xxx} 字段，引擎自动解析——proposal_action �
   reject_message(ctx, entry)  -> str
   approve_receipt(ctx, entry) -> str
   reject_receipt(ctx, entry)  -> str
-  post_approve    Callable | None   approve 后副作用（overlay 写回等）
+  post_approve    Callable | None   approve 后副作用（overlay 写回等）- 已废弃，改用 disposition_meta.json 的 post_approve_effect
   workflow_id     str | None   流程定义 ID（对应 flows/<id>.json）。有此字段即引擎驱动。
 
 铁律：不许在 proposal_action.py 里为单个 category 写 if cat_now == "xxx" 分支。
@@ -47,7 +47,6 @@ def _meta(
     reject_message: _MsgFn,
     approve_receipt: _MsgFn,
     reject_receipt: _MsgFn,
-    post_approve: _PostFn | None = None,
     workflow_id: str | None = None,
     confirm_label: str = "确认下达",
     reject_label: str = "否决",
@@ -62,7 +61,6 @@ def _meta(
         reject_message=reject_message,
         approve_receipt=approve_receipt,
         reject_receipt=reject_receipt,
-        post_approve=post_approve,
         workflow_id=workflow_id,
         confirm_label=confirm_label,
         reject_label=reject_label,
@@ -71,16 +69,22 @@ def _meta(
     )
 
 
-def _overlay_po(ctx: _Ctx, approved_at: str) -> None:
-    po_id = ctx.get("po_id")
-    if not po_id:
+def _execute_post_approve_effect(ctx: dict, approved_at: str, category: str) -> None:
+    """读取 disposition_meta.json 的 post_approve_effect，通用执行 overlay 写回。"""
+    disp = _load_disposition_meta().get(category, {})
+    effect = disp.get("post_approve_effect")
+    if not effect or effect.get("type") != "overlay":
         return
+    node_id = ctx.get(effect["id_field"])
+    if not node_id:
+        return
+    overlay_key = f"{effect['node_prefix']}:{node_id}"
+    patch = {}
+    for k, v in effect.get("set", {}).items():
+        patch[k] = approved_at if v == "{approved_at}" else v
     try:
         import data_helpers
-        data_helpers.set_object_overlay(f"po:{po_id}", {
-            "expedite_status": "expedited",
-            "expedited_at": approved_at,
-        })
+        data_helpers.set_object_overlay(overlay_key, patch)
     except Exception:
         pass
 
@@ -114,7 +118,6 @@ CATEGORY_META: dict[str, dict] = {
         reject_message=lambda ctx, e: "已暂缓催单",
         approve_receipt=lambda ctx, e: f"已发催单函给 {ctx.get('supplier_name', '供应商')},跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 加急到货",
         reject_receipt=lambda ctx, e: f"已暂缓催单 {ctx.get('po_reference') or ctx.get('po_id', '')}",
-        post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
         confirm_label="发送催单",
         reject_label="暂不处理",
         show_alternatives=True,
@@ -128,7 +131,6 @@ CATEGORY_META: dict[str, dict] = {
         reject_message=lambda ctx, e: "已暂缓确认",
         approve_receipt=lambda ctx, e: f"已向 {ctx.get('supplier_name', '供应商')} 发确认函,跟进 {ctx.get('po_reference') or ctx.get('po_id', '')} 发货状态",
         reject_receipt=lambda ctx, e: f"已暂缓确认 {ctx.get('po_reference') or ctx.get('po_id', '')}",
-        post_approve=lambda ctx, e, at: _overlay_po(ctx, at),
         show_alternatives=True,
         show_po_details=True,
     ),
@@ -185,13 +187,13 @@ _DEFAULT_AGENT_ROLE = "procurement"
 
 
 def agent_label_for(category: str | None) -> str:
-    meta = CATEGORY_META.get(category or "")
-    return meta["agent_label"] if meta else _DEFAULT_AGENT_LABEL
+    meta = resolve_category_meta(category)
+    return meta.get("agent_label", _DEFAULT_AGENT_LABEL) if meta else _DEFAULT_AGENT_LABEL
 
 
 def agent_role_for(category: str | None) -> str:
-    meta = CATEGORY_META.get(category or "")
-    return meta["agent_role"] if meta else _DEFAULT_AGENT_ROLE
+    meta = resolve_category_meta(category)
+    return meta.get("agent_role", _DEFAULT_AGENT_ROLE) if meta else _DEFAULT_AGENT_ROLE
 
 
 # ── P1: 单一真相源合并 —— resolve_category_meta ──
@@ -232,11 +234,19 @@ def resolve_category_meta(category: str | None) -> dict:
     base = dict(CATEGORY_META.get(cat, {}))
 
     # Layer 2: workflow_bindings → workflow_id
+    # P4 L2: 仅当 flow 文件实际存在时才注入，防止通用 category 被意外绑定到
+    # 不存在的 flow 导致 eng.run 抛异常。不影响既有线（po_expedite 等有 flow 文件）。
     try:
         load_bindings = _get_load_bindings()
         wf_id = load_bindings().get(cat)
         if wf_id:
-            base["workflow_id"] = wf_id
+            import os as _os
+            _flow_path = _os.path.join(
+                _os.path.dirname(__file__), "workflow_engine", "flows",
+                f"{wf_id}.json",
+            )
+            if _os.path.isfile(_flow_path):
+                base["workflow_id"] = wf_id
     except Exception:
         pass
 
@@ -246,5 +256,29 @@ def resolve_category_meta(category: str | None) -> dict:
         for k, v in disp.items():
             if not k.startswith("_"):
                 base[k] = v
+
+    # P4 G2a: 编译 disposition_meta.json 的字符串模板为 callable
+    # 仅当 CATEGORY_META 未提供 callable 版本时才编译（Python 基线优先）
+    # K4: lambda 签名 (ctx, e=None) 兼容 proposal_action 传 2 参 + category-meta 端点传空
+    # K5: 编译后删除保留键（str 版），只留 callable
+    _TPL_COMPILE_MAP = {
+        "approve_message_tpl": "approve_message",
+        "reject_message_tpl": "reject_message",
+        "approve_receipt_tpl": "approve_receipt",
+        "reject_receipt_tpl": "reject_receipt",
+    }
+    for tpl_key, fn_key in _TPL_COMPILE_MAP.items():
+        tpl_val = base.get(tpl_key)
+        if tpl_val and isinstance(tpl_val, str):
+            # K5: 始终删除 tpl 保留键。若 CATEGORY_META 已有 callable 则保留它，
+            # 否则编译 disposition_meta 的字符串模板
+            if fn_key not in base or not callable(base[fn_key]):
+                from event_renderer import _resolve_field as _render_tpl
+                base[fn_key] = lambda ctx, e=None, _t=tpl_val: _render_tpl(_t, ctx)
+            del base[tpl_key]
+
+    # 未注册 category: 补默认 ctx_key
+    if "ctx_key" not in base:
+        base["ctx_key"] = f"{cat}_context"
 
     return base

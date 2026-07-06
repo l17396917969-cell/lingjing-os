@@ -1,0 +1,52 @@
+{
+  "workflow_id": "permission_expire",
+  "name": "权限续期审批",
+  "category": "permission_expire",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "verify",
+      "type": "connector",
+      "name": "核实人员权限"
+    },
+    {
+      "id": "generate",
+      "type": "connector",
+      "name": "生成续期申请"
+    },
+    {
+      "id": "build_receipt",
+      "type": "connector",
+      "name": "生成回执"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "generate"
+    },
+    {
+      "from": "generate",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ],
+  "globals": []
+}

@@ -1276,6 +1276,16 @@ class ProcessRevisionDecisionRequest(_BaseModel):
     target_route_id: str | None = None  # APS process_routes/{id},接通真接口后写入对应路线
 
 
+@app.get("/orchestrator/rule-hit-log")
+def get_rule_hit_log(rule_id: str = None, limit: int = 100):
+    """读取规则命中日志（log_only 档位）。支持 ?rule_id=X&limit=N。"""
+    from rule_hit_log import load_rule_hits
+    hits = load_rule_hits()
+    if rule_id:
+        hits = [h for h in hits if h.get("rule_id") == rule_id]
+    return {"hits": hits[-limit:], "total": len(hits)}
+
+
 @app.get("/orchestrator/substitution/applications")
 def list_substitution_applications(status: str | None = None):
     """工艺员视角：列出替代件申请（默认全部，可按 status 过滤）。

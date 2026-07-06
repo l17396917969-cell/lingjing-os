@@ -1,0 +1,52 @@
+{
+  "workflow_id": "early_purchase",
+  "name": "提前采购审批",
+  "category": "early_purchase",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "verify",
+      "type": "connector",
+      "name": "评估库存缺口"
+    },
+    {
+      "id": "generate",
+      "type": "connector",
+      "name": "生成提前采购单"
+    },
+    {
+      "id": "build_receipt",
+      "type": "connector",
+      "name": "生成回执"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "generate"
+    },
+    {
+      "from": "generate",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ],
+  "globals": []
+}

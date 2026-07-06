@@ -19,7 +19,7 @@ import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
-from category_meta import CATEGORY_META
+from category_meta import CATEGORY_META, resolve_category_meta
 from workflow_bindings import load_bindings
 from proposal_store import (
     _proposal_store,
@@ -62,7 +62,7 @@ async def proposal_action(req: ProposalActionRequest):
     if action == "approve":
         approved_at = entry.get("approved_at") or _to_zulu(datetime.now(timezone.utc))
         category = entry.get("category")
-        _cat_meta = CATEGORY_META.get(category, {})
+        _cat_meta = resolve_category_meta(category)
         is_engine_category = bool(_cat_meta.get("workflow_id"))
 
         entry["status"] = "mock_executed"
@@ -104,23 +104,26 @@ async def proposal_action(req: ProposalActionRequest):
     agent_role = "procurement"
     receipt_action = f"正在跟进 {entry_now.get('partName', '物料')} 补货" if action == "approve" else "方案已否决"
 
-    _meta = CATEGORY_META.get(cat_now)
+    # P4: 改为 resolve_category_meta，disposition_meta.json 的字符串模板
+    # 已由 G2a 编译为 callable，对已知/未知 category 统一调用。
+    _meta = resolve_category_meta(cat_now)
     if _meta:
-        _ctx = entry_now.get(_meta["ctx_key"]) or {} if _meta["ctx_key"] else {}
-        agent_label = _meta["agent_label"]
-        agent_role = _meta.get("agent_role", "procurement")
+        _ctx = entry_now.get(_meta.get("ctx_key") or "") or {}
+        if _meta.get("agent_label"):
+            agent_label = _meta["agent_label"]
+        if _meta.get("agent_role"):
+            agent_role = _meta.get("agent_role", "procurement")
         if action == "approve":
-            message = _meta["approve_message"](_ctx, entry_now)
-            receipt_action = _meta["approve_receipt"](_ctx, entry_now)
-            post_fn = _meta.get("post_approve")
-            if post_fn:
-                post_fn(_ctx, entry_now, approved_at)
+            if _meta.get("approve_message"):
+                message = _meta["approve_message"](_ctx, entry_now)
+            if _meta.get("approve_receipt"):
+                receipt_action = _meta["approve_receipt"](_ctx, entry_now)
+            # M1: 通用 overlay 执行器（读 disposition_meta.json 配置）
+            from category_meta import _execute_post_approve_effect
+            _execute_post_approve_effect(_ctx, approved_at, cat_now)
 
-            # ── 引擎执行：workflow_id 优先读 workflow_bindings.json（数据覆盖层），
-            # 命中则用它，否则回退 CATEGORY_META 的硬编码值。
-            # 既有的 po_expedite / process_revision 硬编码线因 JSON 无对应 key 自动走回退
-            from category_meta import resolve_category_meta
-            workflow_id = resolve_category_meta(cat_now).get("workflow_id")
+            # ── 引擎执行：workflow_id 来自 resolve（已含 L2 flow 文件存在检查）──
+            workflow_id = _meta.get("workflow_id")
             if workflow_id:
                 from workflow_engine.engine import WorkflowEngine
                 from workflow_engine.store import WorkflowStore
@@ -170,8 +173,10 @@ async def proposal_action(req: ProposalActionRequest):
                     entry["execution_receipt"] = receipt
                     _save_proposals()
         else:
-            message = _meta["reject_message"](_ctx, entry_now)
-            receipt_action = _meta["reject_receipt"](_ctx, entry_now)
+            if _meta.get("reject_message"):
+                message = _meta["reject_message"](_ctx, entry_now)
+            if _meta.get("reject_receipt"):
+                receipt_action = _meta["reject_receipt"](_ctx, entry_now)
 
     return {
         "proposal_id": pid,

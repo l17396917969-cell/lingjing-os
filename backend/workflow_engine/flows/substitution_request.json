@@ -1,0 +1,52 @@
+{
+  "workflow_id": "substitution_request",
+  "name": "替代件审批",
+  "category": "substitution_request",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "verify",
+      "type": "connector",
+      "name": "评估替代可行性"
+    },
+    {
+      "id": "generate",
+      "type": "connector",
+      "name": "生成替代件申请"
+    },
+    {
+      "id": "build_receipt",
+      "type": "connector",
+      "name": "生成回执"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "generate"
+    },
+    {
+      "from": "generate",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ],
+  "globals": []
+}

@@ -789,6 +789,7 @@ def _scan_low_completeness_proposals() -> int:
                 "completeness_pct": completeness_pct,
                 "risky_parts_count": len(risky_parts),
                 "top_part_names": top_names,
+                "material_id": ref,
                 "scanned_at": _to_zulu(datetime.now(timezone.utc)),
             },
         }
@@ -872,6 +873,7 @@ def _scan_process_revision_proposals() -> int:
                 "rejection_rate_pct": rate,
                 "total_samples": total,
                 "applicable_route_hint": applicable_route_hint,
+                "route_id": cat,
                 "lesson_text": lesson,
                 "scanned_at": _to_zulu(datetime.now(timezone.utc)),
             },

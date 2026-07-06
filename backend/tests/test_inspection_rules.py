@@ -40,7 +40,7 @@ def test_permission_expire_produces_901(all_objects, today, now_zulu, assert_eng
     assert len(out) == 2, f"permission_expire 期望 2 条（李明/陈浩），实得 {len(out)}"
     for proposal in out.values():
         assert_engine_proposal(proposal, expected_category="permission_expire")
-        assert proposal["agentRole"] == "workshop_supervisor"
+        assert proposal["agentRole"] == "security"
         ctx = proposal["permission_expire_context"]
         assert ctx["remaining_days"] >= 0
         assert ctx["building_code"] == "901"
