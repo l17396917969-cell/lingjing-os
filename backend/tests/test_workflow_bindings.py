@@ -109,7 +109,9 @@ class TestWorkflowBindingPriority:
         monkeypatch.setattr(orch, "_complete_tracking_step", lambda *a, **k: None)
         monkeypatch.setattr(pa, "_append_receipt", lambda *a, **k: None)
         # P1: monkeypatch resolve_category_meta 的 load_bindings 源
-        monkeypatch.setattr(category_meta, "_get_load_bindings", lambda: lambda: {"po_expedite": "my_custom_wf"})
+        # P4 L2: 使用真实存在的 flow 文件（po_expedite_v1.json），否则 resolve 会因为
+        # flow 文件不存在而拒绝注入 workflow_id
+        monkeypatch.setattr(category_meta, "_get_load_bindings", lambda: lambda: {"po_expedite": "po_expedite_v1"})
 
         orch._proposal_store["PROP-BIND-OV"] = {
             "status": "pending_approval",
@@ -133,8 +135,8 @@ class TestWorkflowBindingPriority:
 
         mock_eng.run.assert_called_once()
         call_args = mock_eng.run.call_args[0]
-        assert call_args[0] == "my_custom_wf", \
-            f"JSON 命中应优先，期望 my_custom_wf，实际={call_args[0]}"
+        assert call_args[0] == "po_expedite_v1", \
+            f"JSON 命中应优先，期望 po_expedite_v1，实际={call_args[0]}"
 
     async def test_no_workflow_id_in_either_skips_engine(self, monkeypatch):
         """JSON 无绑定 + CATEGORY_META 无 workflow_id → 不跑引擎，原样走旧调度。"""

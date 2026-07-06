@@ -268,7 +268,12 @@ def interpret_rule(
         if recommend_fn is not None:
             recommendation = recommend_fn(node, context, all_objects)
         else:
-            recommendation = {"path": rule.emit.recommendation_path}
+            recommendation = {
+                "path": rule.emit.recommendation_path,
+                "path_label": rule.description or rule.emit.recommendation_path or rule.emit.category,
+                "confidence": 0.5,
+                "reason": rule.description or "",
+            }
 
         # notify=知会（不进决策队列，status=notified）；decision=推决策卡（默认）。
         status = "notified" if disposition == "notify" else "pending_approval"
@@ -277,6 +282,7 @@ def interpret_rule(
             "eventId": event_id,
             "partName": data.get("part_name", ""),
             "category": rule.emit.category,
+            "rule_id": rule.rule_id,  # P4 C1: 通用回退通过它找到 {rule_id}_context
         }
         if rule.emit.agent_role:
             entry["agentRole"] = rule.emit.agent_role

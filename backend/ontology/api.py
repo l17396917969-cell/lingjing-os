@@ -1732,11 +1732,7 @@ def _build_scenario_events(scn, now: str) -> list:
     except Exception:
         return events
 
-    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
-    try:
-        _tpl = _get_event_template(scn.key)
-    except (NameError, Exception):
-        _tpl = None
+    _tpl = _get_event_template(scn.key)
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -1824,12 +1820,6 @@ def _enrich_warn_events_with_proposals(events: list) -> None:
 
     # 收集所有 PROP-EARLY-WARN proposal 的 part_id → ctx
     warn_ctx_by_part: dict = {}
-    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
-    try:
-        _tpl = _get_event_template(scn.key)
-    except (NameError, Exception):
-        _tpl = None
-
     for p in proposals:
         if not isinstance(p, dict):
             continue
@@ -1902,12 +1892,6 @@ def _build_process_revision_events(now: str) -> list:
         proposals = _get_proposals_cached()
     except Exception:
         return events
-
-    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
-    try:
-        _tpl = _get_event_template(scn.key)
-    except (NameError, Exception):
-        _tpl = None
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -2197,6 +2181,67 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(revision_events)
         apps_summary["process-route"] = existing
     _ts2 = time.time()
+
+    # 7.5. P4 G1: 通用规则 proposal→event 回退
+    # CARD_SCENARIOS 不覆盖的 category，从 event_templates.json 渲染事件。
+    # 含 K1 准入闸（priority=P1）、K3 agentRole 注入、K8 eventCode 隔离、C2 eventId 对齐、C8 appId 兜底
+    _known_categories = {scn.proposal_category for scn in CARD_SCENARIOS if scn.proposal_category}
+    _known_categories.add("process_revision")
+    try:
+        _all_props = _get_proposals_cached()
+        _templates = _load_event_templates()
+        _generic_count = 0
+        for _prop in _all_props:
+            if not isinstance(_prop, dict):
+                continue
+            _cat = _prop.get("category", "")
+            if not _cat or _cat in _known_categories:
+                continue
+            if _prop.get("status") != "pending_approval":
+                continue
+            _tpl = _templates.get(_cat) if isinstance(_templates, dict) else None
+            if not _tpl or not isinstance(_tpl, dict) or _cat.startswith("_"):
+                continue
+            # 取 proposal 的 context（{rule_id}_context 或 *_context）
+            _rule_id = _prop.get("rule_id") or _cat
+            _ctx = _prop.get(f"{_rule_id}_context") or {}
+            if not _ctx:
+                for _k, _v in _prop.items():
+                    if _k.endswith("_context") and isinstance(_v, dict):
+                        _ctx = _v
+                        break
+            if not _ctx:
+                continue
+            from event_renderer import render_event as _render_evt
+            _evt = _render_evt(_tpl, _ctx, now)
+            if not _evt:
+                continue
+            # C2+K8: eventId/eventCode 强制对齐 proposal，隔离前缀
+            _evt["category"] = _cat  # P4 G5: 供 targetPath 和 downstream 消费
+            _evt["id"] = _prop["eventId"]
+            _evt["eventId"] = _prop["eventId"]
+            _evt["eventCode"] = _prop["eventId"]
+            # K1: 保证过 _is_decision_item（requires_human_decision 要求 P1 或 critical）
+            if not _evt.get("priority"):
+                _evt["priority"] = "P1"
+            if not _evt.get("businessImpactLevel"):
+                _evt["businessImpactLevel"] = "high"
+            # K3: agentRole 从 proposal 注入
+            if _prop.get("agentRole") and not _evt.get("agentRole"):
+                _evt["agentRole"] = _prop["agentRole"]
+            # C8: appId 未注册时用 category
+            if not _evt.get("appId") or _evt["appId"] not in APP_META:
+                _evt["appId"] = _cat
+            events.append(_evt)
+            _generic_count += 1
+            _app_id = _evt.get("appId", _cat)
+            _ex = apps_summary.get(_app_id, {})
+            _ex["eventCount"] = _ex.get("eventCount", 0) + 1
+            _ex["highPriorityCount"] = _ex.get("highPriorityCount", 0) + 1
+            _ex["pendingCount"] = _ex.get("pendingCount", 0) + 1
+            apps_summary[_app_id] = _ex
+    except Exception:
+        pass
 
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
@@ -4382,10 +4427,14 @@ def _build_primary_action(evt: dict) -> dict:
         return {"label": "确认续期", "type": "confirm"}
     elif app_id == "equipment-calibration":
         return {"label": "安排送检", "type": "confirm"}
-    return {"label": "查看详情", "type": "review"}
+    # P4: 通用回退 — 从 disposition_meta 取 confirm_label
+    from category_meta import resolve_category_meta
+    _gm = resolve_category_meta(evt.get("category", evt.get("appId", "")))
+    _label = _gm.get("confirm_label", "查看详情") if _gm else "查看详情"
+    return {"label": _label, "type": "confirm"}
 
 
-def _fetch_proposal_statuses_by_event() -> dict[str, list[str]]:
+def _fetch_proposal_statuses_by_event():
     try:
         proposals = _get_proposals_cached()
     except Exception:
@@ -4462,7 +4511,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             return True
         app_id = e.get("appId", "")
         card_role = _APP_TO_AGENT.get(app_id, ("", ""))[0]
-        # 无明确归属的卡(兜底 planner 等)对所有非 admin 角色保持原可见性,避免误伤
+        # P4 K3: 无注册 appId 时，用 event 自身的 agentRole 回退
+        if not card_role:
+            card_role = e.get("agentRole", "")
         if not card_role:
             return True
         return card_role == role
@@ -4523,8 +4574,15 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
     items = []
     for evt in decision_events[:10]:
         app_id = evt.get("appId", "")
-        agent_info = _APP_TO_AGENT.get(app_id, ("planner", "排程助手"))
-        agent_role, agent_label = agent_info
+        agent_info = _APP_TO_AGENT.get(app_id)
+        if agent_info:
+            agent_role, agent_label = agent_info
+        else:
+            # P4 K3: 未知 appId → 用 resolve_category_meta 回退
+            from category_meta import resolve_category_meta
+            _rm = resolve_category_meta(evt.get("category", ""))
+            agent_role = evt.get("agentRole") or _rm.get("agent_role", "procurement")
+            agent_label = _rm.get("agent_label", "系统助手")
 
         # 提取核心数据，重构 summary 为业务语言（不是堆数据）
         part_name = (evt.get("affectedEntity") or evt.get("partName") or "").strip()
@@ -4543,6 +4601,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # 业务化 summary
         if scn is not None:
             summary = scn.summary(data, part_name)
+        elif evt.get("businessSummary"):
+            # P4 G1: 通用 category 优先用模板的 businessSummary
+            summary = evt["businessSummary"][:60]
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4673,8 +4734,28 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         else:
             item["metaChips"] = None
             item["deepQuery"] = None
-            item["targetPath"] = None
+            # P4 G5: 通用 category → 从 disposition_meta 读 workbench 构造 targetPath
+            _cat = evt.get("category") or rec.get("path") if rec else None
+            if _cat:
+                from category_meta import resolve_category_meta
+                _gm = resolve_category_meta(_cat)
+                _wb = _gm.get("workbench", "/workbench/material-shortage")
+                _qs = []
+                if item.get("proposalId"):
+                    _qs.append(f"proposalId={item['proposalId']}")
+                if item.get("sourceEventId"):
+                    _qs.append(f"eventId={item['sourceEventId']}")
+                item["targetPath"] = f"{_wb}?{'&'.join(_qs)}" if _qs else _wb
+            else:
+                item["targetPath"] = None
         if rec:
+            # P4: 通用 category — path_label 改用 disposition 的 confirm_label（简短按钮文案）
+            if scn is None and isinstance(rec, dict):
+                from category_meta import resolve_category_meta
+                _gm = resolve_category_meta(evt.get("category", ""))
+                if _gm and _gm.get("confirm_label"):
+                    rec = dict(rec)
+                    rec["path_label"] = _gm["confirm_label"]
             item["recommendation"] = rec
         items.append(item)
 
@@ -5145,10 +5226,12 @@ def _merge_orchestrator_receipts(items: list) -> list:
         timestamp = str(receipt.get("timestamp", "")).strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         is_substitution = (category == "substitution_request")
-        # agent 角色取自 category_meta 注册表（唯一真相源），未注册 category 回落采购助手
-        from category_meta import agent_role_for, agent_label_for
-        agent_role = agent_role_for(category)
-        agent_label = agent_label_for(category)
+        # P4 G3: agent 角色取自 resolve_category_meta（CATEGORY_META + disposition_meta），
+        # 未注册 category 回落采购助手
+        from category_meta import resolve_category_meta
+        _rm = resolve_category_meta(category)
+        agent_role = _rm.get("agent_role", "procurement") if _rm else "procurement"
+        agent_label = _rm.get("agent_label", "采购助手") if _rm else "采购助手"
 
         # 描述符注册表承接：permission_expire / equipment_calibration 的回执文案查表（receipt 非 None）。
         # po_expedite/po_at_risk 等 category 虽命中 key，但 receipt=None → rc=None → 走采购默认 else。[[card_scenarios]]
@@ -5194,17 +5277,17 @@ def _merge_orchestrator_receipts(items: list) -> list:
             else:
                 action = f"系统：{part_name} 替代件被驳回，已生成新的决策建议"
         else:
-            # 采购流程文案
+            # P4 G3: 通用回退 — 用 resolve_category_meta 取 agent，不再硬编码"采购助手"
             if status == "mock_executed":
-                action = f"采购助手：已下单 {part_name}"
+                action = f"{agent_label}：已下单 {part_name}"
             elif status == "tracking_progress" and tracking_step == "supplier_confirmed":
-                action = f"采购助手：供应商已确认 {part_name} 补货"
+                action = f"{agent_label}：供应商已确认 {part_name} 补货"
             elif status == "tracking_progress" and tracking_step == "in_transit":
-                action = f"采购助手：{part_name} 已在途"
+                action = f"{agent_label}：{part_name} 已在途"
             elif status == "tracking_progress" and tracking_step == "delivered":
-                action = f"采购助手：{part_name} 已到货"
+                action = f"{agent_label}：{part_name} 已到货"
             elif status == "rejected":
-                action = f"采购助手：已记录否决（{proposal_id}），本次不处理"
+                action = f"{agent_label}：已记录否决（{proposal_id}），本次不处理"
 
         if not action:
             continue
@@ -5215,7 +5298,7 @@ def _merge_orchestrator_receipts(items: list) -> list:
         elif rc is not None:
             trigger_text = rc["trigger"]
         else:
-            trigger_text = f"{part_name} 直采订单进度"
+            trigger_text = f"{part_name} {agent_label}处置进度"
 
         # 阶段标签：用于前端按 event 分组时显示阶段链
         stage_label = None
@@ -5668,6 +5751,13 @@ def get_home_global_summary():
 
     config_pending = 0
 
+    # 本体图谱节点数：与 /ontology/cosmos 全图（admin 视角）的 node_count 同源，
+    # 保证首页卡片数字与点进 /cosmos 后看到的「在管对象」一致
+    try:
+        cosmos_nodes = len(data_helpers._load_all_objects())
+    except Exception:
+        cosmos_nodes = None
+
     return {
         "code": 0,
         "message": "ok",
@@ -5676,6 +5766,7 @@ def get_home_global_summary():
             "agentsRunning": agents_running,
             "appsPending": apps_pending,
             "configPending": config_pending,
+            "cosmosNodes": cosmos_nodes,
         },
     }
 
@@ -9066,11 +9157,23 @@ def admin_rule_options():
     """前端下拉的单一真相源：合法 category（来自 CATEGORY_META，后端权威）+
     已端到端打通的 recommendation_path（来自现有规则实际在用的值）+
     category→path/agent_role 的观测配对（descriptive，杜绝填出孤儿值）。"""
-    from category_meta import CATEGORY_META
+    from category_meta import CATEGORY_META, _load_disposition_meta, resolve_category_meta
     categories = [
         {"value": key, "agent_role": meta["agent_role"], "agent_label": meta["agent_label"]}
         for key, meta in CATEGORY_META.items()
     ]
+    # P4 G4: 合并 disposition_meta.json 中 CATEGORY_META 不包含的 category
+    _disp = _load_disposition_meta()
+    _seen = {c["value"] for c in categories}
+    for key, disp in _disp.items():
+        if key.startswith("_") or key in _seen:
+            continue
+        if isinstance(disp, dict):
+            categories.append({
+                "value": key,
+                "agent_role": disp.get("agent_role", "procurement"),
+                "agent_label": disp.get("agent_label", key),
+            })
     rules = _rule_store.load_rule_dicts()
     paths: set[str] = set()
     pairings: dict[str, str] = {}

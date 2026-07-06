@@ -383,11 +383,9 @@ def get_category_meta(category: str):
     CATEGORY_META 的 lambda 字段（approve_message 等）传空 ctx 求值为占位文案；
     审批后的真实文案由 POST /action 返回的 receipt 覆盖。
     """
-    from category_meta import CATEGORY_META
+    from category_meta import resolve_category_meta
 
-    meta = CATEGORY_META.get(category)
-    if not meta:
-        raise HTTPException(404, f"Unknown category: {category}")
+    meta = resolve_category_meta(category)
 
     # lambda 求值为占位字符串（空 ctx）
     empty_ctx: dict = {}
