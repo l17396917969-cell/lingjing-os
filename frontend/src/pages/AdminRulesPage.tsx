@@ -1,8 +1,9 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { ChevronDown, ChevronRight, Loader2, Plus, Pencil, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Plus, Pencil, RefreshCw, Search, Trash2, X, Settings, LayoutTemplate } from 'lucide-react';
 import PageTransition from '@/components/layout/PageTransition';
 import { useRole } from '@/context/RoleContext';
+import TemplateEditor from '@/components/admin/TemplateEditor';
 import '@/styles/admin-rules.css';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || 'http://localhost:8082';
@@ -157,12 +158,15 @@ interface DrawerProps {
 function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) {
   const isNew = !rule;
   const [form, setForm] = useState<RuleDict>(rule ?? EMPTY_RULE);
+  const [tab, setTab] = useState<'trigger' | 'template'>('trigger');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [filterJson, setFilterJson] = useState(() => safeJson(rule?.filter ?? []));
   const [condJson, setCondJson] = useState(() => safeJson(rule?.conditions ?? []));
   const [ctxJson, setCtxJson] = useState(() => safeJson(rule?.context_fields ?? []));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [templateSaving, setTemplateSaving] = useState(false);
+  const templateSaveRef = useRef<{ saveTemplate: () => Promise<boolean>; saveDisposition: () => Promise<boolean> } | null>(null);
 
   const src = (form.source as Record<string, string>) ?? {};
   const trg = (form.trigger as Record<string, unknown>) ?? {};
@@ -207,13 +211,14 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
   }
 
   const showThreshold = String(trg.operator ?? '') !== 'lt_today';
+  const categoryKey = emit.category;
 
   return createPortal(
     <div className="pj-hv3-card-modal-mask" onClick={onClose}>
-      <div className="pj-hv3-card-modal pj-rules-modal" onClick={e => e.stopPropagation()}>
+      <aside className="pj-rules-drawer" onClick={e => e.stopPropagation()}>
 
         {/* 标题行 */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+        <div className="pj-rules-drawer-header">
           <h3 className="pj-hv3-card-modal-title" style={{ margin: 0 }}>
             {isNew ? '新建规则' : `编辑规则 · ${form.rule_id}`}
           </h3>
@@ -222,13 +227,24 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
 
         {/* define 来源覆盖警告 */}
         {!isNew && rule?.origin === 'define' && (
-          <div className="pj-schema-form-error" style={{ background: 'color-mix(in srgb, var(--color-signal-amber, #f59e0b) 8%, transparent)', color: 'var(--color-signal-amber, #f59e0b)', border: 'none', marginBottom: 12 }}>
-            此规则由「事件定义」同步生成，手动修改将在下次 /define 同步时被覆盖。如需长期改动请回 /define 编辑事件。
+          <div className="pj-schema-form-error" style={{ background: 'color-mix(in srgb, var(--color-signal-amber, #f59e0b) 8%, transparent)', color: 'var(--color-signal-amber, #f59e0b)', border: 'none' }}>
+            此规则由「事件定义」同步生成，手动修改将在下次 /define 同步时被覆盖。
           </div>
         )}
 
-        {/* 表单（可滚动） */}
-        <div className="pj-schema-form pj-rules-modal-body">
+        {/* Tab 切换 */}
+        <div className="pj-rules-drawer-tabs">
+          <button className={`pj-schema-view-btn${tab === 'trigger' ? ' is-active' : ''}`} onClick={() => setTab('trigger')}>
+            <Settings size={13} /> 触发规则
+          </button>
+          <button className={`pj-schema-view-btn${tab === 'template' ? ' is-active' : ''}`} onClick={() => setTab('template')}>
+            <LayoutTemplate size={13} /> 卡片内容
+          </button>
+        </div>
+
+        {/* 触发规则 Tab */}
+        {tab === 'trigger' && (
+        <div className="pj-schema-form pj-rules-drawer-body">
 
           <label className="pj-schema-field">
             <span className="pj-schema-field-label">规则 ID *</span>
@@ -419,17 +435,46 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
             </>
           )}
         </div>
+        )}
+
+        {/* 卡片外观 Tab */}
+        {tab === 'template' && (
+          categoryKey
+            ? <div className="pj-rules-drawer-body">
+                <TemplateEditor categoryKey={categoryKey} categoryLabel={CATEGORY_LABELS[categoryKey] || categoryKey} saveRef={templateSaveRef} />
+              </div>
+            : <div className="pj-rules-drawer-body" style={{ padding: 20, color: 'var(--theme-text-secondary)', fontSize: 13 }}>
+                请先在「触发规则」中填写「决策分类」字段（当前：{categoryKey || '未选择'}）。
+              </div>
+        )}
 
         {error && <div className="pj-schema-form-error">{error}</div>}
 
-        <div className="pj-hv3-card-modal-actions" style={{ marginTop: 16 }}>
+        <div className="pj-hv3-card-modal-actions">
           <button type="button" className="pj-hv3-card-modal-cancel" onClick={onClose} disabled={saving}>取消</button>
-          <button type="button" className="pj-schema-modal-confirm" onClick={handleSave} disabled={saving}>
-            {saving && <Loader2 size={14} className="pj-spin" style={{ marginRight: 4 }} />}
-            保存
-          </button>
+          {tab === 'trigger' && (
+            <button type="button" className="pj-schema-modal-confirm" onClick={handleSave} disabled={saving}>
+              {saving && <Loader2 size={14} className="pj-spin" style={{ marginRight: 4 }} />}
+              保存规则
+            </button>
+          )}
+          {tab === 'template' && (
+            <button type="button" className="pj-schema-modal-confirm" disabled={templateSaving}
+              onClick={async () => {
+                setTemplateSaving(true);
+                const ref = templateSaveRef.current;
+                if (ref) {
+                  await ref.saveTemplate();
+                  await ref.saveDisposition();
+                }
+                setTemplateSaving(false);
+              }}>
+              {templateSaving && <Loader2 size={14} className="pj-spin" style={{ marginRight: 4 }} />}
+              保存卡片内容
+            </button>
+          )}
         </div>
-      </div>
+      </aside>
     </div>,
     document.body
   );

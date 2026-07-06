@@ -159,3 +159,67 @@
   from { opacity: 0; transform: translateX(-50%) translateY(8px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
 }
+
+/* ── P2: 规则编辑右侧抽屉 ───────────────────────────────────────────────── */
+
+.pj-rules-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 520px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  background: var(--bg-card-solid, #fff);
+  border-left: 1px solid var(--theme-border-light);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  animation: pj-drawer-in 0.2s ease;
+}
+
+.pj-rules-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.pj-rules-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+@keyframes pj-drawer-in {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+.pj-rules-drawer-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border-radius: var(--radius-lg, 8px);
+  background: var(--neutral-100, #f1f5f9);
+  border: 1px solid var(--neutral-200, #e2e8f0);
+  flex-shrink: 0;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+  border-radius: 0;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn:last-child {
+  border-radius: 0 6px 6px 0;
+}

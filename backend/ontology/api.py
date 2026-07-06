@@ -19,7 +19,7 @@ _PARENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PARENT_DIR not in _sys.path:
     _sys.path.insert(0, _PARENT_DIR)
 import data_helpers
-from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category
+from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category, SCENARIO_ROLLUP, EVENT_PREFIX_ROLLUP
 import role_registry as _role_reg
 import rule_store as _rule_store
 from collections import deque
@@ -30,6 +30,11 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
+
+from ontology import message_store as _msg_store
+from ontology.dashboard_profile import (
+    DASHBOARD_PROFILES, DashboardProfile, CardDescriptor, DataKey,
+)
 
 try:
     from neo4j import GraphDatabase
@@ -118,6 +123,11 @@ async def lifespan(app: FastAPI):
         driver = GraphDatabase.driver(NEO4J_URI, auth=NEO4J_AUTH)
     else:
         driver = None
+    # 初始化消息存储（依赖 _fetch_source_data_cached，mock 数据路径已确定）
+    try:
+        _msg_store.init_message_store()
+    except Exception as exc:
+        logger.warning("message_store init failed: %s", exc)
     yield
     if driver is not None:
         driver.close()
@@ -1544,14 +1554,27 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# ── 风险等级阈值 — 模块级常量，不在代码里写裸数字 ──
+_SUPPLIER_DELTA_HIGH = -0.10   # 履约率下降超过 10% → high
+_SUPPLIER_DELTA_MEDIUM = -0.05 # 履约率下降超过 5% → medium
+_SUPPLIER_PO_COUNT_HIGH = 3    # 逾期 PO >= 3 张 → high
+_SUPPLIER_PO_COUNT_MEDIUM = 1  # 逾期 PO >= 1 张 → medium
+
+_GAP_CRITICAL_RATIO = 0.7   # 缺口超过安全库存 70% → critical
+_GAP_MEDIUM_RATIO = 0.3     # 缺口超过安全库存 30% → medium
+
+
 class _SourceData:
     """Raw data fetched from WMS/MES, with per-source error tracking."""
-    __slots__ = ("low_stock", "work_orders", "all_parts", "suppliers", "errors")
+    __slots__ = ("low_stock", "work_orders", "all_parts", "suppliers",
+                 "purchase_orders", "materials", "errors")
     def __init__(self):
         self.low_stock: list = []
         self.work_orders: list = []
         self.all_parts: list = []
         self.suppliers: list = []
+        self.purchase_orders: list = []
+        self.materials: list = []
         self.errors: dict = {}
 
 
@@ -1672,12 +1695,24 @@ def _fetch_source_data_from_mock(src, *, need_parts=False, need_suppliers=False)
             src.errors["wms_parts"] = str(exc)
             logger.warning("mock parts failed: %s", exc)
 
-    if need_suppliers:
-        try:
-            src.suppliers = data_helpers.mock_suppliers()
-        except Exception as exc:
-            src.errors["wms_suppliers"] = str(exc)
-            logger.warning("mock suppliers failed: %s", exc)
+    # 首页态势仪表盘需要——mock场景下 suppliers / purchase_orders / materials 全量加载
+    try:
+        src.suppliers = data_helpers.mock_suppliers()
+    except Exception as exc:
+        src.errors["wms_suppliers"] = str(exc)
+        logger.warning("mock suppliers failed: %s", exc)
+
+    try:
+        src.purchase_orders = data_helpers.mock_purchase_orders()
+    except Exception as exc:
+        src.errors["wms_purchase_orders"] = str(exc)
+        logger.warning("mock purchase_orders failed: %s", exc)
+
+    try:
+        src.materials = data_helpers.mock_materials()
+    except Exception as exc:
+        src.errors["wms_materials"] = str(exc)
+        logger.warning("mock materials failed: %s", exc)
 
     return src
 
@@ -1697,8 +1732,11 @@ def _build_scenario_events(scn, now: str) -> list:
     except Exception:
         return events
 
-    # P1: 声明化开关
-    _tpl = _get_event_template(scn.key)
+    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
+    try:
+        _tpl = _get_event_template(scn.key)
+    except (NameError, Exception):
+        _tpl = None
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -1786,8 +1824,11 @@ def _enrich_warn_events_with_proposals(events: list) -> None:
 
     # 收集所有 PROP-EARLY-WARN proposal 的 part_id → ctx
     warn_ctx_by_part: dict = {}
-    # P1: 声明化开关
-    _tpl = _get_event_template(scn.key)
+    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
+    try:
+        _tpl = _get_event_template(scn.key)
+    except (NameError, Exception):
+        _tpl = None
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -1862,8 +1903,11 @@ def _build_process_revision_events(now: str) -> list:
     except Exception:
         return events
 
-    # P1: 声明化开关
-    _tpl = _get_event_template(scn.key)
+    # P1: 声明化开关（声明化线未完成时 scn 可能未定义，加守卫）
+    try:
+        _tpl = _get_event_template(scn.key)
+    except (NameError, Exception):
+        _tpl = None
 
     for p in proposals:
         if not isinstance(p, dict):
@@ -2632,6 +2676,77 @@ def get_live_events(
 
 # ── GET /ontology/events/overview ────────────────────────────────────────────
 
+# ── 周同比趋势辅助函数 ──────────────────────────────────────────────────────
+
+def _event_category(evt: dict) -> str | None:
+    """事件 → 显示分组 key。先查 scenario 注册表，未命中按前缀查 EVENT_PREFIX_ROLLUP。"""
+    code = str(evt.get("eventCode", evt.get("id", "")))
+    data = evt.get("data") or {}
+
+    # 先查 scenario 注册表
+    scn = scenario_for(code, data)
+    if scn is not None:
+        m = SCENARIO_ROLLUP.get(scn.key)
+        if m:
+            return m[0]  # 显示分组 key
+
+    # 未命中：按事件前缀匹配（覆盖 EVT-MISS / EVT-WARN / EVT-URG 等内联构建器）
+    for prefix, m in EVENT_PREFIX_ROLLUP.items():
+        if code.startswith(prefix):
+            return m[0]
+
+    return None
+
+
+def _load_trend_baselines() -> dict:
+    """加载周同比基准数据。"""
+    import os as _os
+    _path = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)),
+                          "mock_data", "trend_baselines.json")
+    try:
+        with open(_path, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _build_weekly_delta(events: list) -> dict:
+    """按事件分类统计当前数量，对比 trend_baselines.json 的基准值。"""
+    baselines = _load_trend_baselines()
+    role_baselines = baselines.get("procurement", {})
+
+    current: dict[str, int] = {}
+    for e in events:
+        cat = _event_category(e)
+        if cat:
+            current[cat] = current.get(cat, 0) + 1
+
+    # 两张表合并取所有分组 key + label
+    all_rollup = {**SCENARIO_ROLLUP, **EVENT_PREFIX_ROLLUP}
+    all_keys = sorted(set(v[0] for v in all_rollup.values()))
+
+    deltas = {}
+    for key in all_keys:
+        baseline = role_baselines.get(key, 0)
+        cur = current.get(key, 0)
+        label = next((v[1] for v in all_rollup.values() if v[0] == key), key)
+        delta_val = cur - baseline
+        if delta_val > 0:
+            direction = "up"
+        elif delta_val < 0:
+            direction = "down"
+        else:
+            direction = "flat"
+        deltas[key] = {
+            "key": key,
+            "label": label,
+            "current": cur,
+            "previous": baseline,
+            "delta": delta_val,
+            "direction": direction,
+        }
+    return deltas
+
 @app.get("/ontology/events/overview")
 def get_events_overview(
     keyword: Optional[str] = Query(None),
@@ -2758,6 +2873,7 @@ def get_events_overview(
             "pendingCountTrend24h": _get_trend_series("pending"),
             "escalatedCountTrend24h": _get_trend_series("escalating"),
             "totalEventsTrend24h": _get_trend_series("total"),
+            "weeklyDelta": _build_weekly_delta(events),
             "_note": (
                 "趋势快照从服务启动后开始逐小时积累，最多保留24个点。"
                 f"当前已积累 {len(_TREND_SNAPSHOTS)} 个点。"
@@ -3069,6 +3185,225 @@ def _build_summary_items(events: list, src: _SourceData) -> list[str]:
     return items[:3] if items else ["当前暂无可展示的事实摘要，请稍后刷新。"]
 
 
+# ── 供应商风险聚合 ──────────────────────────────────────────────────────────
+
+def _build_supplier_risk(src: "_SourceData", role: str) -> dict:
+    """聚合供应商风险数据：逾期 PO 分组、履约率变化、风险等级判定。"""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # 1. 从 src.purchase_orders 找逾期 PO
+    overdue_pos = [
+        po for po in src.purchase_orders
+        if po.get("expected_arrival", "") < today_str
+        and po.get("status") != "Complete"
+    ]
+
+    # 2. 按 supplier_id 分组
+    po_by_supplier: dict[str, list] = {}
+    for po in overdue_pos:
+        sid = po.get("supplier_id", "")
+        if sid:
+            po_by_supplier.setdefault(sid, []).append(po)
+
+    # 3. 建立 supplier_id → supplier 索引
+    sup_by_id = {s.get("supplier_id", ""): s for s in src.suppliers if s.get("supplier_id")}
+
+    suppliers: list[dict] = []
+    for sid, sup in sup_by_id.items():
+        overdue_count = len(po_by_supplier.get(sid, []))
+        risk_flag = sup.get("risk_flag", "none")
+        on_time_rate = sup.get("on_time_rate") or 0
+        on_time_rate_prev = sup.get("on_time_rate_prev") or on_time_rate
+
+        # 4. 只返回有逾期 PO 或 risk_flag != "none" 的供应商
+        if overdue_count == 0 and risk_flag == "none":
+            continue
+
+        # 5. 计算 delta_pct
+        delta = on_time_rate - on_time_rate_prev
+        delta_pct = round(delta * 100)
+        if delta_pct > 0:
+            direction = "up"
+        elif delta_pct < 0:
+            direction = "down"
+        else:
+            direction = "flat"
+
+        # 6. 判定 risk_level
+        if delta <= _SUPPLIER_DELTA_HIGH or overdue_count >= _SUPPLIER_PO_COUNT_HIGH:
+            risk_level = "high"
+        elif delta <= _SUPPLIER_DELTA_MEDIUM or overdue_count >= _SUPPLIER_PO_COUNT_MEDIUM:
+            risk_level = "medium"
+        else:
+            risk_level = "low"
+
+        suppliers.append({
+            "supplier_id": sid,
+            "supplier_name": sup.get("name", sid),
+            "on_time_rate": on_time_rate,
+            "on_time_rate_prev": on_time_rate_prev,
+            "delta_pct": delta_pct,
+            "direction": direction,
+            "overdue_po_count": overdue_count,
+            "risk_flag": risk_flag,
+            "risk_level": risk_level,
+        })
+
+    # 7. 按 risk_level 排序：high > medium > low
+    risk_order = {"high": 0, "medium": 1, "low": 2}
+    suppliers.sort(key=lambda s: risk_order.get(s["risk_level"], 3))
+
+    return {"suppliers": suppliers}
+
+
+# ── 物料缺口聚合 ────────────────────────────────────────────────────────────
+
+def _build_material_gaps(src: "_SourceData", role: str) -> dict:
+    """聚合物料缺口数据：库存缺口、受影响工单、替代件查询。"""
+    # 建立 mo_part → mo 的索引（从 mo_part_links 反查）
+    # target 是 part:xxx，source 是 mo:xxx
+    part_mo_count: dict[str, set] = {}
+    for link in data_helpers._load_all_links():
+        if link.get("link_type") == "CONSUMES":
+            tgt = link.get("target", "")
+            src_id = link.get("source", "")
+            if tgt and src_id:
+                part_mo_count.setdefault(tgt, set()).add(src_id)
+
+    # 建立 part_id → has_substitute 索引
+    part_has_sub: dict[str, bool] = {}
+    for link in data_helpers._load_all_links():
+        if link.get("link_type") == "CAN_REPLACE":
+            src_id = link.get("source", "")
+            if src_id:
+                part_has_sub[src_id] = True
+
+    gaps: list[dict] = []
+    for ls in src.low_stock:
+        ls_name = ls.get("name", "")
+        in_stock_val = ls.get("in_stock", 0)
+        min_stock_val = ls.get("minimum_stock", 0)
+        gap_qty = max(min_stock_val - in_stock_val, 0)
+        if gap_qty <= 0:
+            continue
+
+        # 从 materials 找匹配的物料获取更完整信息
+        part_name = ls_name
+        matched_mat = next(
+            (m for m in src.materials if m.get("part_name") == ls_name
+             or m.get("id", "").endswith(ls_name)),
+            None,
+        )
+        if matched_mat:
+            part_name = matched_mat.get("part_name", ls_name)
+            in_stock_val = matched_mat.get("in_stock", in_stock_val)
+            min_stock_val = matched_mat.get("min_stock", min_stock_val)
+            gap_qty = max(min_stock_val - in_stock_val, 0)
+
+        # affected_mo_count 从 mo_part_links 反查
+        part_id = f"part:{part_name}"
+        mo_set = part_mo_count.get(part_id, set())
+        affected_mo_count = len(mo_set)
+
+        # has_substitute 从 part_substitution_links 判断
+        has_sub = part_has_sub.get(part_id, False)
+
+        # severity: gap_ratio > _GAP_CRITICAL_RATIO → critical
+        gap_ratio = gap_qty / min_stock_val if min_stock_val > 0 else 1.0
+        if gap_ratio >= _GAP_CRITICAL_RATIO:
+            severity = "critical"
+        elif gap_ratio >= _GAP_MEDIUM_RATIO:
+            severity = "medium"
+        else:
+            severity = "low"
+
+        gaps.append({
+            "part_name": part_name,
+            "in_stock": int(in_stock_val),
+            "min_stock": int(min_stock_val),
+            "gap_qty": gap_qty,
+            "severity": severity,
+            "affected_mo_count": affected_mo_count,
+            "has_substitute": has_sub,
+        })
+
+    # 按 severity 排序
+    sev_order = {"critical": 0, "medium": 1, "low": 2}
+    gaps.sort(key=lambda g: sev_order.get(g["severity"], 3))
+
+    return {"gaps": gaps}
+
+
+# ── 驳回模式/等待固化 ────────────────────────────────────────────────────────
+
+def _build_rejection_pattern(role: str = "engineer") -> dict:
+    """从 engineer 决策卡中提取驳回率统计。"""
+    resp = _build_engineer_decision_items(role)
+    items = resp.items
+
+    total = 0
+    rejected = 0
+    by_part: dict[str, dict] = {}
+    for i in items:
+        hint = i.get("rejectionRateHint") or {}
+        t = hint.get("total", 0)
+        r = hint.get("rejected", 0)
+        total += t
+        rejected += r
+        if r > 0:
+            pn = i.get("partName") or "未知物料"
+            if pn not in by_part:
+                by_part[pn] = {"rejected_count": 0, "total_count": 0}
+            by_part[pn]["rejected_count"] += r
+            by_part[pn]["total_count"] += t
+
+    rate = round(rejected / total * 100, 1) if total > 0 else 0
+    top = sorted(by_part.items(), key=lambda x: -x[1]["rejected_count"])[:3]
+
+    return {
+        "overall": {
+            "total": total,
+            "rejected": rejected,
+            "rate_pct": rate,
+            "trend": "up" if rate > 10 else "flat",
+        },
+        "top_rejected_parts": [
+            {
+                "part_name": pn,
+                "rejected_count": d["rejected_count"],
+                "total_count": d["total_count"],
+                "primary_reason": "",
+            }
+            for pn, d in top
+        ],
+    }
+
+
+def _build_pattern_candidates(role: str = "engineer") -> dict:
+    """从 engineer 决策卡中筛选 process_revision 类型的候选经验。"""
+    resp = _build_engineer_decision_items(role)
+    items = resp.items
+
+    candidates = []
+    for i in items:
+        if i.get("proposalCategory") != "process_revision":
+            continue
+        candidates.append({
+            "proposal_id": i.get("proposalId", ""),
+            "pattern_code": i.get("patternPrimaryCode") or "",
+            "title": f"{i.get('partName') or '同类件'} 类件经验可固化",
+            "description": (
+                f"{i.get('patternTotalSamples') or 0} 次提案 / "
+                f"主因 {i.get('patternPrimaryCode') or '—'}，"
+                f"建议评估是否固化进 {i.get('applicableRouteHint') or '对应规程'}"
+            ),
+            "applicable_route": i.get("applicableRouteHint") or "",
+            "sample_count": i.get("patternTotalSamples") or 0,
+        })
+
+    return {"candidates": candidates, "total_count": len(candidates)}
+
+
 def _build_judgement(events: list) -> list[dict]:
     """结构化判断项 — 解释"这说明什么"
 
@@ -3184,7 +3519,50 @@ def _build_judgement(events: list) -> list[dict]:
         },
     })
 
+    # ── 追加：基于聚合端点结果的解读（不直接遍历 src）────
+    _append_supplier_insight(items)     # 消费 _build_supplier_risk() 的返回
+    _append_cross_order_insight(items)  # 消费 _build_material_gaps() 的返回
+
     return items
+
+
+def _append_supplier_insight(items: list):
+    """履约率下滑的供应商 → 调用已有的 supplier-risk 聚合。"""
+    src = _fetch_source_data_cached()
+    risk_data = _build_supplier_risk(src, "procurement")
+    for supplier in risk_data.get("suppliers", []):
+        if supplier["risk_level"] == "high":
+            items.append({
+                "type": "supplier_decline",
+                "title": (
+                    f"{supplier['supplier_name']} 履约率从 {int(supplier['on_time_rate_prev'] * 100)}% "
+                    f"降至 {int(supplier['on_time_rate'] * 100)}%，"
+                    f"当前 {supplier['overdue_po_count']} 张 PO 逾期"
+                ),
+                "content": "该供应商已触发高风险标记，建议评估备选方案。",
+                "priority": 1,
+            })
+
+
+def _append_cross_order_insight(items: list):
+    """同一物料阻塞多张工单 → 调用已有的 material-gaps 聚合。"""
+    src = _fetch_source_data_cached()
+    gap_data = _build_material_gaps(src, "procurement")
+    for gap in gap_data.get("gaps", []):
+        if gap["affected_mo_count"] >= 2 and gap["severity"] in ("critical", "medium"):
+            items.append({
+                "type": "cross_order_impact",
+                "title": (
+                    f"{gap['part_name']} 缺口 {gap['gap_qty']} 件，"
+                    f"同时阻塞 {gap['affected_mo_count']} 张工单，"
+                    f"建议统一处置而非逐张催单。"
+                ),
+                "content": (
+                    f"当前库存 {gap['in_stock']} 件，安全线 {gap['min_stock']} 件，"
+                    f"{'有替代件可用' if gap['has_substitute'] else '暂无替代件'}。"
+                ),
+                "priority": 2,
+            })
 
 
 # ── Domain metadata for workDomains ──────────────────────────────────────────
@@ -5300,6 +5678,74 @@ def get_home_global_summary():
             "configPending": config_pending,
         },
     }
+
+
+# ── GET /api/v1/home/supplier-risk ──────────────────────────────────────────
+
+@app.get("/api/v1/home/supplier-risk")
+def get_home_supplier_risk(role: str = "procurement"):
+    """供应商风险聚合端点。返回有逾期PO或风险标记的供应商列表。"""
+    src = _fetch_source_data_cached()
+    data = _build_supplier_risk(src, role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/material-gaps ───────────────────────────────────────────
+
+@app.get("/api/v1/home/material-gaps")
+def get_home_material_gaps(role: str = "procurement"):
+    """物料缺口聚合端点。返回低库存物料、缺口量、影响工单数。"""
+    src = _fetch_source_data_cached()
+    data = _build_material_gaps(src, role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/rejection-pattern ───────────────────────────────────────
+
+@app.get("/api/v1/home/rejection-pattern")
+def get_home_rejection_pattern(role: str = "engineer"):
+    """驳回模式端点。聚合工程师关注的历史驳回率数据。"""
+    data = _build_rejection_pattern(role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/pattern-candidates ──────────────────────────────────────
+
+@app.get("/api/v1/home/pattern-candidates")
+def get_home_pattern_candidates(role: str = "engineer"):
+    """等待固化端点。返回等待工艺员固化的经验列表。"""
+    data = _build_pattern_candidates(role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/messages ────────────────────────────────────────────────
+
+@app.get("/api/v1/home/messages")
+def get_home_messages(role: str = "procurement", limit: int = 5):
+    """消息中心端点。返回该角色可见的最近 N 条消息。"""
+    if _msg_store.message_store is None:
+        return {"code": 1, "message": "消息服务未就绪", "data": {"messages": [], "unread_count": 0}}
+    from dataclasses import asdict as _asdict
+    msgs = _msg_store.message_store.get_messages(role=role, limit=limit)
+    return {
+        "code": 0,
+        "data": {
+            "messages": [_asdict(m) for m in msgs],
+            "unread_count": sum(1 for m in msgs if not m.read),
+        },
+    }
+
+
+# ── GET /api/v1/home/dashboard-profile ───────────────────────────────────────
+
+@app.get("/api/v1/home/dashboard-profile")
+def get_dashboard_profile(role: str = "procurement"):
+    """仪表盘描述符端点。返回角色对应的卡片组合配置。"""
+    from dataclasses import asdict as _asdict
+    profile = DASHBOARD_PROFILES.get(role)
+    if not profile:
+        raise HTTPException(404, f"Unknown role: {role}")
+    return {"code": 0, "data": _asdict(profile)}
 
 
 # ── 场景 Mock 端点 ─────────────────────────────────────────────────────────────
@@ -8873,6 +9319,96 @@ def define_register(payload: _DefineRegisterPayload):
         logger.warning("card_scenarios.py 追加失败: %s", exc)
 
     return {"code": 0, "rule_id": rule_id, "message": f"三层注册表已写入，rule_id={rule_id}"}
+
+
+# ── P2: 事件模板 + 处置语义 CRUD ─────────────────────────────────────────────
+
+class _TemplatePayload(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+def _read_json_file(filename: str) -> dict:
+    """读 backend/ 下的 JSON 文件，返回 dict。"""
+    import json, os
+    _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), filename)
+    try:
+        with open(_path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+def _write_json_file(filename: str, data: dict):
+    """写 backend/ 下的 JSON 文件。"""
+    import json, os
+    _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), filename)
+    with open(_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+
+
+@app.get("/api/v1/admin/event-templates")
+def admin_get_event_templates():
+    """返回所有事件模板。"""
+    templates = _read_json_file("event_templates.json")
+    return {"code": 0, "data": templates}
+
+
+@app.get("/api/v1/admin/event-templates/{key}")
+def admin_get_event_template(key: str):
+    """返回指定 key 的事件模板。"""
+    templates = _read_json_file("event_templates.json")
+    tpl = templates.get(key)
+    if tpl is None:
+        return {"code": 1, "message": f"template '{key}' not found"}
+    return {"code": 0, "data": tpl}
+
+
+@app.put("/api/v1/admin/event-templates/{key}")
+def admin_put_event_template(key: str, payload: _TemplatePayload):
+    """写入/更新指定 key 的事件模板。改文件即生效，无需重启。"""
+    d = payload.model_dump()
+    # 必填字段校验
+    if not d.get("event_id_tpl"):
+        return {"code": 1, "message": "缺少必填字段: event_id_tpl"}
+    ct = d.get("category_C_templates", {})
+    if not ct or not ct.get("title"):
+        return {"code": 1, "message": "卡片标题不能为空，请保留模板变量如 {name}"}
+    templates = _read_json_file("event_templates.json")
+    templates[key] = d
+    _write_json_file("event_templates.json", templates)
+    # 清除缓存，下次 _build_scenario_events 重新加载
+    global _EVENT_TEMPLATES
+    _EVENT_TEMPLATES = {}
+    return {"code": 0, "data": templates[key]}
+
+
+@app.get("/api/v1/admin/disposition-meta")
+def admin_get_disposition_meta():
+    """返回所有处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    return {"code": 0, "data": meta}
+
+
+@app.get("/api/v1/admin/disposition-meta/{key}")
+def admin_get_disposition_meta_entry(key: str):
+    """返回指定 key 的处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    entry = meta.get(key)
+    if entry is None:
+        return {"code": 1, "message": f"disposition '{key}' not found"}
+    return {"code": 0, "data": entry}
+
+
+@app.put("/api/v1/admin/disposition-meta/{key}")
+def admin_put_disposition_meta_entry(key: str, payload: _TemplatePayload):
+    """写入/更新指定 key 的处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    meta[key] = payload.model_dump()
+    _write_json_file("disposition_meta.json", meta)
+    # 清除 disposition_meta 缓存
+    import category_meta
+    category_meta._DISPOSITION_META_CACHE = None
+    return {"code": 0, "data": meta[key]}
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────
