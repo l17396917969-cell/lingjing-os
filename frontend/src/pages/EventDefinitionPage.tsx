@@ -401,6 +401,16 @@ export default function EventDefinitionPage() {
                   <p style={{ fontSize: 13, color: 'var(--theme-text-secondary)', marginTop: 4 }}>
                     规则骨架已写入引擎管道，前往规则管理补全触发条件
                   </p>
+                  <button
+                    onClick={() => navigate('/admin/rules')}
+                    style={{
+                      marginTop: 16, padding: '8px 24px', borderRadius: 8,
+                      background: 'var(--theme-primary, #2563eb)', color: '#fff',
+                      border: 'none', cursor: 'pointer', fontSize: 14, fontWeight: 500,
+                    }}
+                  >
+                    前往规则管理
+                  </button>
                 </motion.div>
               </motion.div>
             )}
