@@ -44,6 +44,12 @@
       "data_const": {
         "is_equipment_calibration": true,
         "source": "equipment_calibration_scan"
+      },
+      "data_labels": {
+        "name": "设备名称",
+        "location": "当前位置",
+        "calibration_due": "校准到期日",
+        "days_overdue": "超期天数"
       }
     }
   },
@@ -142,6 +148,14 @@
       },
       "data_key_map": {
         "name": "person_name"
+      },
+      "data_labels": {
+        "person_name": "人员",
+        "building_code": "厂房",
+        "auth_type": "权限类型",
+        "expire_date": "到期日",
+        "remaining_days": "剩余天数",
+        "supervisor_name": "主管"
       }
     }
   },
@@ -179,6 +193,12 @@
         "trigger_mo": "mo_ref",
         "all_risky_count": "risky_parts_count",
         "shortage": "risky_parts_count"
+      },
+      "data_labels": {
+        "completeness_pct": "齐套率",
+        "top_part_names": "缺料物料",
+        "mo_ref": "工单号",
+        "customer": "客户"
       }
     }
   },
@@ -272,10 +292,10 @@
         "source": "test_scan"
       },
       "data_labels": {
-        "part_name": "设备名称",
-        "estimated_delivery": "校准到期日",
-        "days_overdue": "超期天数",
-        "notes": "系统建议"
+        "name": "设备名称",
+        "location": "当前位置",
+        "calibration_due": "校准到期日",
+        "days_overdue": "超期天数"
       }
     }
   },
@@ -315,10 +335,10 @@
         "source": "generic_scan"
       },
       "data_labels": {
-        "part_name": "设备名称",
-        "estimated_delivery": "校准到期日",
-        "days_overdue": "超期天数",
-        "notes": "系统建议"
+        "name": "设备名称",
+        "location": "当前位置",
+        "calibration_due": "校准到期日",
+        "days_overdue": "超期天数"
       }
     }
   }

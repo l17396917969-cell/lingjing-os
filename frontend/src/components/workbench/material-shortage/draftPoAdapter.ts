@@ -29,5 +29,6 @@ export function proposalToDraftPO(
     supplier_on_time_rate: (ctx.supplier_on_time_rate ?? null) as number | null,
     po_number: (ctx.po_reference || ctx.route_name || ctx.name || proposalId || prop.id || '') as string,
     workflow_id: (prop.workflow_id as string) || undefined,
+    context_facts: (prop.context_facts as Array<{ label: string; value: string }>) || [],
   };
 }

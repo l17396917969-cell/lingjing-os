@@ -126,6 +126,7 @@ function buildActionVM(
   proposalState: ProposalState | undefined,
   disposition: CategoryDisposition,
   fieldLabels?: Record<string, string>,
+  contextFactsFromBackend?: Array<{ label: string; value: string }>,
 ): ProposalActionVM {
   return {
     id: po.id,
@@ -134,7 +135,8 @@ function buildActionVM(
     title: po.part_name,
     status: proposalState?.status ?? normalizeStatus(po.status),
     recommendation: po.notes ?? '',
-    contextFacts: buildContextFacts(po, fieldLabels),
+    // G6-4: 后端有 context_facts 则优先用，无则回退 buildContextFacts
+    contextFacts: (contextFactsFromBackend && contextFactsFromBackend.length > 0) ? contextFactsFromBackend : buildContextFacts(po, fieldLabels),
     workflowId: po.workflow_id,
     tracking: proposalState?.tracking ?? po.tracking ?? null,
     executionReceipt: proposalState?.execution_receipt ?? null,
@@ -155,6 +157,7 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [dispMap, setDispMap] = useState<Record<string, CategoryDisposition>>({});
   const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
+  const [backendFacts, setBackendFacts] = useState<Array<{ label: string; value: string }>>([]);
 
   const mergeProposalState = useCallback((proposalId: string, patch: Partial<ProposalState>) => {
     setProposalStates((prev) => {
@@ -214,6 +217,16 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
       Promise.allSettled(
         preloadedPOData.map((p) => fetchProposalState(p.id))
       ).catch(() => {});
+      // G6-4: preloaded 路径补拉 context_facts（orchestrator proposal 不含此字段）
+      if (eventId) {
+        fetch(`${ONTOLOGY_API}/events/${eventId}/draft-po`)
+          .then(r => r.ok ? r.json() : null)
+          .then((poData: any) => {
+            if (poData?.context_facts?.length) setBackendFacts(poData.context_facts);
+            if (poData?.field_labels) setFieldLabels(poData.field_labels);
+          })
+          .catch(() => {});
+      }
       return;
     }
 
@@ -237,8 +250,9 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
         setDraftPos(pos);
         setShortageWithoutPO(poData.shortage_without_po ?? []);
         setRecovery(simData);
-        // G6: 从响应提取字段标签映射
+        // G6: 从响应提取字段标签映射 + context_facts
         setFieldLabels(poData.field_labels ?? {});
+        setBackendFacts(poData.context_facts ?? []);
 
         // R1: disposition 从后端 category-meta 端点取（单一真相源）
         const uniqueCats = [...new Set(pos.map(p => p.category).filter(Boolean))] as string[];
@@ -374,7 +388,7 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
         const disposition = dispMap[po.category ?? ''] ?? FALLBACK_DISPOSITION;
 
         // 构建通用 ProposalActionVM
-        const vm = buildActionVM(po, eventId, proposalState, disposition, fieldLabels);
+        const vm = buildActionVM(po, eventId, proposalState, disposition, fieldLabels, backendFacts);
 
         return (
           <div key={po.id}>

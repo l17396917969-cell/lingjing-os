@@ -6263,10 +6263,11 @@ def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
     cat = prop.get("category", "")
     rec = prop.get("recommendation") or {}
     
-    # G6: 从 event_templates 读 data_labels，用于前端字段标签
+    # G6: 从 event_templates 读 data_labels + data_keys，构建 field_labels 和 context_facts
     field_labels = {}
+    _cat_dd = {}
     try:
-        _tpl_path = os.path.join(os.path.dirname(__file__), "event_templates.json")
+        _tpl_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "event_templates.json")
         with open(_tpl_path, "r", encoding="utf-8") as _f:
             _all_tpls = json.load(_f)
         _cat_tpl = _all_tpls.get(cat, {})
@@ -6274,6 +6275,15 @@ def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
         field_labels = _cat_dd.get("data_labels", {})
     except Exception:
         pass
+    
+    # G6-2: 按 data_labels 键构建通用 context_facts（label 存在即是 gate）
+    context_facts = []
+    if _cat_dd and isinstance(_cat_dd, dict):
+        _data_labels = _cat_dd.get("data_labels", {})
+        for _k, _lbl in _data_labels.items():
+            _val = ctx.get(_k)
+            if _val not in (None, ""):
+                context_facts.append({"label": _lbl, "value": str(_val)})
     
     return {
         "draft_pos": [{
@@ -6299,6 +6309,7 @@ def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
         "candidates": [],
         "shortage_without_po": [],
         "field_labels": field_labels,
+        "context_facts": context_facts,
     }
 
 
