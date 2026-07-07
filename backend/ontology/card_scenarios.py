@@ -357,9 +357,15 @@ def _equip_deep(item: dict) -> str:
 
 
 def _equip_route(item: dict) -> str:
+    """T1: 设备校准统一走通用处置面板，不再进图谱。"""
     eid = item.get("sourceEventId") or ""
-    equip_id = eid.replace("EVT-EQUIP-CALIB-", "", 1) if eid else ""
-    return f"/cosmos?focus=Equipment%23{equip_id}"
+    pid = item.get("proposalId") or ""
+    params = []
+    if pid:
+        params.append(f"proposalId={pid}")
+    if eid:
+        params.append(f"eventId={eid}")
+    return f"/workbench/material-shortage?{'&'.join(params)}"
 
 
 # ══ event_factory：proposal context → 事件 dict（阶段2，从 ontology/api.py 逐字搬入）══
@@ -730,7 +736,7 @@ CARD_SCENARIOS: list[CardScenario] = [
         event_factory=_po_overdue_event,
     ),
     CardScenario(
-        key="po_confirm_shipment",
+        key="po_at_risk",
         event_prefix="EVT-PO-ATRISK-",
         app_id="material-shortage",
         agent_role="procurement",
@@ -820,4 +826,28 @@ def scenario_by_category(category: str) -> Optional[CardScenario]:
         if scn.key == cat:
             return scn
     return None
+
+
+# ══ 周同比事件分类 rollup 表（从 scenario key 映射到显示分组）──
+# category 轴的派生视图，非平行真相源。
+# _build_weekly_delta 和 trend_baselines.json 的 key 引用此表。
+
+# scenario key → (显示分组 key, 中文标签)
+SCENARIO_ROLLUP: dict[str, tuple[str, str]] = {
+    "completeness":          ("material_shortage", "缺料事件"),
+    "po_expedite":           ("po_overdue",        "采购逾期"),
+    "po_at_risk":            ("po_overdue",        "采购逾期"),
+    "permission_expire":     ("permission_expire", "权限续期"),
+    "equipment_calibration": ("equipment_calibration", "设备校准"),
+    "substitution_request":  ("substitution_request", "替代件审批"),
+    "process_revision":      ("process_revision", "工艺规程升级"),
+}
+
+# 内联构建器事件前缀 → (显示分组 key, 中文标签)
+# EVT-MISS/WARN/URG 不在 scenario 体系内，但必须被计入缺料趋势
+EVENT_PREFIX_ROLLUP: dict[str, tuple[str, str]] = {
+    "EVT-MISS": ("material_shortage", "缺料事件"),
+    "EVT-WARN": ("material_shortage", "缺料事件"),
+    "EVT-URG":  ("material_shortage", "缺料事件"),
+}
 

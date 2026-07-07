@@ -1,17 +1,19 @@
-# 灵云智 mono repo · AI 工具入口
+# 灵云智 mono repo · 标准产品
 
-> 当前环节：**环节四 · 配置化**（EventRule 表单 + `/graph` 建对象/关系 UI）。
-> 已完成：环节一 ✅（06-25）、环节二 ✅（06-26）、环节三 ✅（06-26）、角色注册化 ✅（06-26，`role_registry.py` + `GET /api/roles`）、P0-1.5 能力层注册化 ✅（06-26，inspector INTENT_TOOLS + 时间轴角色过滤）。
-> `INTENT_TOOLS`（8082）已有 9 个工具含设备校准 + 质检不良率；加角色 = 改 `role_registry.py` 一个文件。
-> 长远地图：`docs/总任务书_灵云智从原型到终态.md`
+> 当前阶段：**产品规划 V1 已定稿（06-30）**。旧环节一~四全部收口。新路线图按阶段 0→1→2→3→4 推进。
+> 总纲：**`docs/产品规划_标准产品路线图.md`** ← 每次进项目第一份要读的文档。
+> 蓝图：**`docs/架构蓝图_V4.html`** ← 产品边界视角（能力层→适配层→部署层）。
+> 旧总任务书（环节一~四）已归档：`docs/总任务书_灵云智从原型到终态.md`。
 
 ## Claude 启动流程（每次进项目第一步）
 
 ```
 ① 读本文件（CLAUDE.md）
-② 读总任务书（docs/总任务书_灵云智从原型到终态.md）—— 确认当前环节
-③ 读当前环节的任务书—— 按任务书里的引用去找规格文档和设计文档
-④ 执行。不再逐步骤确认，遇到阻塞再停。
+② 读总纲（docs/产品规划_标准产品路线图.md）—— 确认当前阶段 + 能力全景
+③ 读协作约束（docs/协作协议_v1.md）—— 三方分工 + 四道闸 + 分档铁律 + 停点节奏。
+    每轮任务在相同约束下执行，靠的是这份文档，不靠某个人记得。
+④ 读当前阶段的任务书—— 按任务书里的引用去找规格文档
+⑤ 执行。TDD 走分档铁律（后端硬 / 前端降级 / 复用测缝），见协作协议 §二·补。
 ```
 
 ## 项目 Skills（`.claude/skills/`）
@@ -41,7 +43,7 @@
 
 | 层 | 是什么 | 落在哪 | 谁能写 |
 |---|---|---|---|
-| **Schema** | ObjectType/LinkType/属性的**类型定义** | `backend/mock_data/_schema.json`（唯一真值源） | `/graph` 本体管理页直写 |
+| **Schema** | ObjectType/LinkType/属性/ActionType的**类型定义**（32 ObjectType + 41 LinkType + 7 ActionType，v2.0） | `backend/mock_data/_schema.json`（唯一真值源） | `/graph` 本体管理页直写 |
 | **Instance** | 具体物料/供应商/工单等**实例数据** | `backend/mock_data/objects/*.json` + `links/*.json` | **只读铁律**：运行时写 overlay，不写基线 |
 | **Derived** | 实例+规则**实时算出**的态 | 不落盘，`ontology/derived/` 现算 | 不写 |
 
@@ -76,6 +78,8 @@
 3. **视觉 token 强约束**：所有颜色走 `var()`，禁止硬编码
 4. **工业语境用"系统"不用"AI"**
 5. **不同决策卡不套同一承接页**：每种卡有自己的业务心智——缺料看物料清单、权限看人员状态、预测看时间线、替代件看对比。**建新工作面时先定义该场景的心智，再定交互，不复制已有页面布局。**
+6. **TDD 铁律**：`NO PRODUCTION CODE WITHOUT A FAILING TEST FIRST`。代码先于测试落地 → 删除重来。详见产品规划 §四。
+7. **页面驱动，零代码上线**：新业务场景通过用户在页面中操作而诞生——选对象→配规则→搭流程→发布。开发者不出现在"加场景"这个环节。代码负责提供页面和引擎，场景由用户造出来。**不是写配置的 demo，是运营出来的产品。**
 
 ## 反模式速查
 
@@ -88,13 +92,18 @@
 | `python -m ontology.api` 启 8082 | `python ontology/api.py` |
 | 用 curl 探测端口（Windows） | netstat |
 | **新工作面复制已有页面布局** | **先定义该场景的业务心智，再定交互（缺料≠权限≠预测≠替代件）** |
-| **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |
+| **加新决策卡场景手接 `api.py` elif/排除链** | **`backend/ontology/card_scenarios.py` 追加一条 `CardScenario`**（见下「描述符注册表」） |\n| **新决策卡场景写 Python event_factory** | **填写 `event_templates.json` + `disposition_meta.json` 即可，render_event 通用解释器生成事件**。只有需要条件分支/扇出/内联构建器的场景才保留 Python factory |
+| **新引擎流程在 `proposal_action.py` 写 `if cat_now ==`** | **`category_meta.py` 加一行含 `workflow_id` 的条目 + `flows/<id>.json`。引擎调用是通用的 `eng.run(workflow_id, {"proposal_id": pid, **_ctx})`** |
 | 加角色改多处文件 | `backend/role_registry.py` 是唯一真值源；`_APP_TO_AGENT`/`_AGENT_ROLES` 由注册表自动派生，加角色 = 改 `role_registry.py` 一个文件 |
 
-## 决策卡描述符注册表（card_scenarios.py）
+## 决策卡描述符注册表（card_scenarios.py）+ 声明化模板
 
 > 06-26 环节三验收沉淀。新增"走 `_build_decision_items` 渲染路径"的业务场景，**只在
 > `backend/ontology/card_scenarios.py` 的 `CARD_SCENARIOS` 追加一条 `CardScenario`**，消费函数零改动。
+>
+> **P1-P3 声明化（2026-07-06）**：5 个 event_factory 已迁至 `event_templates.json` + 通用解释器
+> `backend/event_renderer.py.render_event()`。加新场景 = 填写 JSON 模板（标题/摘要/阈值/数据字段），无需写 Python。
+> 仅条件分支/扇出/内联构建器保留 Python factory。模板 key 对齐 `scn.key`（非 `proposal_category`）。
 
 一条描述符声明九件套，消费侧全部"查表 + 兜底"：
 
@@ -179,8 +188,16 @@ docs/
 
 ## 关键文档
 
-- `docs/总任务书_灵云智从原型到终态.md` — 五个环节到终态
+- `docs/产品规划_标准产品路线图.md` — **总纲**。四方定位 + 能力全景 + 路线图 + 工程化标准
+- `docs/架构蓝图_V4.html` — 产品边界视角架构蓝图
+- `docs/架构蓝图.html` — 旧版蓝图 V3（归档）
+- `docs/PRD_详细设计.md` — 旧版产品详细设计（归档）
+- `docs/总任务书_灵云智从原型到终态.md` — 旧版总任务书 环节一~四（归档）
 - `docs/协作指南_用户画像.md` — 如何与用户配合
-- `docs/PRD_详细设计.md` — 产品详细设计
+- `docs/协作协议_v1.md` — **协作 + 评审 + 工程约束机制的唯一权威家**。三方分工 / 四道闸 / 分档铁律 / 停点节奏 / 机制采纳纪律。机制不进这里就不算采纳。
+- `docs/分析/` — 四方分析 + 产品评审
+- `docs/任务书/` — 活跃任务书
 - `backend/AGENTS.md` — 后端指南
 - `frontend/AGENTS.md` — 前端指南
+- `docs/specs/外部输入/苗壮本体_对齐表_2026-06-30.md` — 苗壮 35→32 本体对齐表（概念收/绑定丢）
+- `docs/specs/外部输入/苗壮本体_解析提取_2026-06-30.json` — 苗壮 35 ObjectType 完整结构化 dump（只读参考）

@@ -1,0 +1,63 @@
+{
+  "workflow_id": "test_d_v1",
+  "version": 8,
+  "name": "新建流程",
+  "category": "",
+  "status": "draft",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "action": null,
+      "ref": null,
+      "inputs": [],
+      "target_workflow_id": null,
+      "connector_config": null
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "完成",
+      "action": null,
+      "ref": null,
+      "inputs": [],
+      "target_workflow_id": null,
+      "connector_config": null
+    },
+    {
+      "id": "action_1",
+      "type": "action",
+      "name": "检查库存",
+      "action": "",
+      "ref": null,
+      "inputs": [
+        {
+          "name": "",
+          "type": "number",
+          "source": "",
+          "default": ""
+        }
+      ],
+      "target_workflow_id": null,
+      "connector_config": null
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "action_1",
+      "condition": null,
+      "label": null,
+      "order": 0
+    },
+    {
+      "from": "action_1",
+      "to": "end",
+      "condition": null,
+      "label": null,
+      "order": 0
+    }
+  ],
+  "globals": []
+}

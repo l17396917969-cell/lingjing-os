@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>灵云智标准产品架构蓝图 V4</title>
+  <style>
+    :root {
+      --bg: #f6f8fb; --text: #1f2937; --muted: #6b7280; --line: #d1d5db;
+      --card-bg: #ffffff; --shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+      /* Layer colors */
+      --cap-bg: #eef4ff; --cap-border: #7aa7e8;        /* 能力层 蓝 */
+      --adapter-bg: #eff9ef; --adapter-border: #74b67a;  /* 适配层 绿 */
+      --deploy-bg: #fff7df; --deploy-border: #d5b04d;     /* 部署层 琥珀 */
+      /* Status badges */
+      --done-bg: #d1fae5; --done-text: #065f46; --done-border: #6ee7b7;
+      --progress-bg: #fef3c7; --progress-text: #92400e; --progress-border: #fcd34d;
+      --pending-bg: #f3f4f6; --pending-text: #6b7280; --pending-border: #d1d5db;
+      /* Section backgrounds */
+      --core-bg: #eef4ff; --core-border: #93a8e0;
+      --event-bg: #f0e6ff; --event-border: #b39ddb;
+      --data-bg: #e0f2f1; --data-border: #80cbc4;
+      --infra-bg: #fff3e0; --infra-border: #ffb74d;
+      --ops-bg: #fce4ec; --ops-border: #f48fb1;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Microsoft YaHei","PingFang SC",Arial,sans-serif; background: var(--bg); color: var(--text); }
+    .page { max-width: 1400px; margin: 0 auto; padding: 24px; }
+    .header { background: linear-gradient(135deg,#eef4ff,#f7fbff); border:2px solid #6b8fd6; border-radius:20px; padding:24px 28px; box-shadow:var(--shadow); margin-bottom:20px; }
+    .header h1 { margin:0 0 10px; font-size:28px; color:#153a73; }
+    .header .sub { font-size:14px; color:#425466; line-height:1.7; }
+    .header .stamp { display:inline-block; background:#1e3a8a; color:#fff; padding:2px 10px; border-radius:999px; font-size:11px; margin-left:8px; }
+    .legend { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; padding:10px 14px; background:rgba(255,255,255,0.6); border-radius:10px; font-size:12px; }
+    .legend-item { display:inline-flex; align-items:center; gap:6px; }
+    .legend-dot { width:10px; height:10px; border-radius:50%; }
+    .legend-done { background:#10b981; } .legend-progress { background:#f59e0b; }
+    .legend-pending { background:#9ca3af; } .legend-blocked { background:#f9a8d4; }
+
+    /* Layer containers */
+    .layer { border-radius:18px; padding:18px 20px; border:2px solid; box-shadow:var(--shadow); margin-bottom:20px; }
+    .layer-capability { background:var(--cap-bg); border-color:var(--cap-border); }
+    .layer-adapter { background:var(--adapter-bg); border-color:var(--adapter-border); }
+    .layer-deploy { background:var(--deploy-bg); border-color:var(--deploy-border); }
+    .layer-title { font-size:22px; font-weight:700; margin-bottom:6px; }
+    .layer-desc { font-size:14px; color:var(--muted); line-height:1.6; margin-bottom:14px; }
+
+    /* Section groups within capability layer */
+    .section { border-radius:14px; padding:14px; margin-bottom:12px; border:1px dashed rgba(107,114,128,0.35); }
+    .section-title { font-size:16px; font-weight:700; margin-bottom:10px; }
+    .section.core { background:var(--core-bg); border-color:var(--core-border); }
+    .section.event { background:var(--event-bg); border-color:var(--event-border); }
+    .section.data { background:var(--data-bg); border-color:var(--data-border); }
+    .section.infra { background:var(--infra-bg); border-color:var(--infra-border); }
+    .section.ops { background:var(--ops-bg); border-color:var(--ops-border); }
+
+    /* Cards */
+    .grid { display:grid; gap:10px; }
+    .grid-4 { grid-template-columns:repeat(4,1fr); }
+    .grid-5 { grid-template-columns:repeat(5,1fr); }
+    .grid-3 { grid-template-columns:repeat(3,1fr); }
+    .grid-2 { grid-template-columns:repeat(2,1fr); }
+    .card { background:var(--card-bg); border:1px solid var(--line); border-radius:12px; padding:12px 10px; min-height:72px; display:flex; flex-direction:column; justify-content:center; box-shadow:0 3px 8px rgba(15,23,42,0.04); position:relative; }
+    .card strong { display:block; font-size:14px; margin-bottom:4px; color:#111827; }
+    .card span { font-size:12px; color:#5b6472; line-height:1.45; }
+    .card .badge { position:absolute; top:4px; right:6px; font-size:9px; padding:1px 6px; border-radius:999px; font-weight:600; }
+    .card.is-done { border-color:#93c5fd; }
+    .card.is-done .badge { background:var(--done-bg); color:var(--done-text); border:1px solid var(--done-border); }
+    .card.is-progress { opacity:0.85; border-style:dashed; border-color:#fcd34d; }
+    .card.is-progress .badge { background:var(--progress-bg); color:var(--progress-text); border:1px solid var(--progress-border); }
+    .card.is-pending { background:#f9fafb; border-color:#e5e7eb; }
+    .card.is-pending strong { color:#6b7280; }
+    .card.is-pending span { color:#9ca3af; }
+    .card.is-pending .badge { background:var(--pending-bg); color:var(--pending-text); border:1px solid var(--pending-border); }
+
+    /* Site profiles */
+    .site-profile { background:rgba(255,255,255,0.7); border-radius:12px; padding:12px; border:1px solid #e5d08e; }
+    .site-profile strong { display:block; font-size:14px; margin-bottom:4px; }
+    .site-profile span { font-size:12px; color:#5b6472; }
+
+    /* Arrows between layers */
+    .layer-arrow { text-align:center; font-size:24px; color:#9ca3af; margin:-8px 0; }
+
+    @media (max-width:1100px){ .grid-4,.grid-5{grid-template-columns:repeat(2,1fr);} .grid-3{grid-template-columns:repeat(2,1fr);} }
+    @media (max-width:680px){ .grid-4,.grid-5,.grid-3,.grid-2{grid-template-columns:1fr;} }
+  </style>
+</head>
+<body>
+<div class="page">
+  <section class="header">
+    <h1>灵云智标准产品架构蓝图 <span class="stamp">V4 · 2026-06-30</span></h1>
+    <div class="sub">
+      以 Ontology 为业务语义内核，以 Agent 为执行机制，以工作台为协作界面。<br/>
+      <strong>V4 更新</strong>：架构从"技术分层"改为"产品边界"视角——产品自带什么能力、适配层给什么协议、各现场配置什么。<br/>
+      能力来源标注为 ✅已有 / 🔲吸纳外部模式自主实现。<br/>
+      <strong>本次更新依据</strong>：06-29 三方对比分析 + 06-30 四方定位讨论 + 苗壮/俊良代码实勘 + 外部评审《产品设计缺口全景分析》。<br/>
+      详细见 <a href="产品规划_标准产品路线图.md">产品规划_标准产品路线图.md</a>。
+    </div>
+    <div class="legend">
+      <span class="legend-item"><span class="legend-dot legend-done"></span>✅已有 — 当前可用</span>
+      <span class="legend-item"><span class="legend-dot legend-progress"></span>🔲待实现 — 纳入路线图</span>
+      <span class="legend-item"><span class="legend-dot legend-pending"></span>📋规划中 — 中远期路线图</span>
+    </div>
+  </section>
+
+  <!-- ═══════════════ Layer 1: 产品能力层 ═══════════════ -->
+  <section class="layer layer-capability">
+    <div class="layer-title">🔷 产品能力层 — 出厂自带</div>
+    <div class="layer-desc">产品交付物。部署到任何现场即开即用，不依赖外部项目运行时。</div>
+
+    <!-- 核心决策 -->
+    <div class="section core">
+      <div class="section-title">核心决策（已有 ✅）</div>
+      <div class="grid-4">
+        <div class="card is-done"><span class="badge">已有</span><strong>决策卡引擎</strong><span>card_scenarios + CATEGORY_META 声明式注册表 + event_templates.json 模板引擎（5/5 工厂已声明化）</span></div>
+        <div class="card is-done"><span class="badge">已有</span><strong>规则引擎 + 承接页</strong><span>orchestrator 巡检 + 多场景工作面（缺料/权限/校准/质检）</span></div>
+        <div class="card is-done"><span class="badge">已有</span><strong>意图区 LLM 问答</strong><span>INTENT_TOOLS + 深度分析 + rich blocks + 图谱抽屉</span></div>
+        <div class="card is-done"><span class="badge">已有</span><strong>角色体系</strong><span>role_registry.py 注册化，5 角色动态拉取，时间轴角色过滤</span></div>
+      </div>
+    </div>
+
+    <!-- 事件与编排 -->
+    <div class="section event">
+      <div class="section-title">事件与编排（吸纳俊良模式 🟡）</div>
+      <div class="grid-3">
+        <div class="card is-progress"><span class="badge badge-progress">进行中</span><strong>事件编排引擎</strong><span>DAG 核心已落地（双线验证：采购催单+工艺升版），通用接线已就位。新增引擎场景=flow JSON+注册表一行</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>流程执行可视化</strong><span>只读渲染 DAG，引擎执行结果驱动节点变色发光、连线流动。嵌入 proposal 详情处置进度区</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>多 Agent 协作</strong><span>Agent 编排层：任务分发 + 结果汇总。在现有 SOUL.md + worker_log 基础上增强</span></div>
+      </div>
+    </div>
+
+    <!-- 数据与本体 -->
+    <div class="section data">
+      <div class="section-title">数据与本体（吸纳苗壮+贤进 🔲）</div>
+      <div class="grid-4">
+        <div class="card is-pending"><span class="badge">待实现</span><strong>行业本体模板</strong><span>取苗壮 30 ObjectType + 39 LinkType 标准定义，产品出厂自带航空制造本体</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>图谱查询模块</strong><span>从事件节点沿关系跳查关联实体。产品自带，不依赖外部图库运行时</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>统一数据访问层</strong><span>上层能力不关心底层是 mock/MySQL/GalaxyBase。DATA_SOURCE 统一抽象</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>数据字段标准</strong><span>参贤进 API 字段 shape，缺料/设备/排产等标准字段定义固化到产品</span></div>
+      </div>
+    </div>
+
+    <!-- 产品基础设施 -->
+    <div class="section infra">
+      <div class="section-title">产品基础设施（补齐 🔲）</div>
+      <div class="grid-5">
+        <div class="card is-pending"><span class="badge">待实现</span><strong>权限认证系统</strong><span>登录认证 + RBAC 鉴权 + 审计日志。角色注册表接入认证层</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>规则配置向导</strong><span>选对象→配阈值→预览→发布。业务人员不碰 JSON</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>产品配置中心</strong><span>统一管理界面，替换散落的 .env / rules JSON / schema 碎片</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>交互规格方法论</strong><span>参贤进 UX Spec 思路，复杂页面交互规格嵌入任务书体系</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>统一 API 网关</strong><span>单端口对外。前端不再直连 8082/8083/8084</span></div>
+      </div>
+    </div>
+
+    <!-- 交付与运维 -->
+    <div class="section ops">
+      <div class="section-title">交付与运维（补齐 🔲）</div>
+      <div class="grid-3">
+        <div class="card is-pending"><span class="badge">待实现</span><strong>部署打包</strong><span>Docker Compose 一键启动所有服务。Alembic schema 迁移</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>多现场隔离</strong><span>每现场一个 Profile（数据源/规则/角色），部署时选择激活</span></div>
+        <div class="card is-pending"><span class="badge">待实现</span><strong>离线演示模式</strong><span>产品自带完整 mock 数据演示，不连任何外部系统即跑通全流程</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="layer-arrow">▼ 标准协议 ▼</div>
+
+  <!-- ═══════════════ Layer 2: 外部执行适配层 ═══════════════ -->
+  <section class="layer layer-adapter">
+    <div class="layer-title">🟢 外部执行适配层 — 出厂自带标准协议</div>
+    <div class="layer-desc">产品自带 MCP / REST / SQL 三种标准协议适配器。部署到各现场时配置实际后端连接串。协议是标准的，后端是可换的。</div>
+    <div class="grid-4">
+      <div class="card is-done"><span class="badge">已定义</span><strong>MCP 协议适配器</strong><span>标准 MCP 协议对接外部系统。协议层已定义，具体实现待阶段 3</span></div>
+      <div class="card is-done"><span class="badge">已定义</span><strong>REST webhook 适配器</strong><span>标准 HTTP webhook 回调框架，支持认证/重试/断言</span></div>
+      <div class="card is-done"><span class="badge">已定义</span><strong>SQL 直连适配器</strong><span>标准 SQL 连接器，MySQL/Oracle/PostgreSQL 可插拔</span></div>
+      <div class="card is-progress"><span class="badge">部分</span><strong>连接器注册表</strong><span>注册→发现→健康检查→执行。connector 抽象层已设计</span></div>
+    </div>
+  </section>
+
+  <div class="layer-arrow">▼ 部署时配置 ▼</div>
+
+  <!-- ═══════════════ Layer 3: 部署配置层 ═══════════════ -->
+  <section class="layer layer-deploy">
+    <div class="layer-title">🟠 部署配置层 — 每现场一个 Profile</div>
+    <div class="layer-desc">产品部署时激活对应 Profile。Profile 定义数据源连接串、外部系统端点、本地规则集。不写死在代码里。</div>
+    <div class="grid-3">
+      <div class="site-profile">
+        <strong>🏭 沈飞现场</strong>
+        <span>外部系统：InvenTree（库存）+ 创联 GalaxyBase（图库）<br/>数据接入：通过贤进已验证的 Python 后端消费真实生产数据</span>
+      </div>
+      <div class="site-profile">
+        <strong>🏭 成飞现场</strong>
+        <span>外部系统：Oracle（BOM/计划）+ 明道云（物料）<br/>引擎整合：俊良 MCP 连接器框架已验证 Oracle/明道云连通</span>
+      </div>
+      <div class="site-profile">
+        <strong>🏭 其他现场</strong>
+        <span>外部系统：SAP / 用友 / 金蝶 / ...<br/>通过标准适配层对接，新增 Profile 不改产品代码</span>
+      </div>
+    </div>
+  </section>
+
+</div>
+</body>
+</html>

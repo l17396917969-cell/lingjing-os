@@ -1,0 +1,110 @@
+{
+  "workflow_id": "process_upgrade_v1",
+  "version": 2,
+  "name": "工艺升版处置",
+  "category": "process_revision",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "check_impact",
+      "type": "action",
+      "name": "评估影响范围",
+      "action": "eval_condition",
+      "inputs": {
+        "mo_count": "${start.mo_count}",
+        "completeness": "${start.completeness}"
+      }
+    },
+    {
+      "id": "build_receipt_direct",
+      "type": "action",
+      "name": "直接升级",
+      "action": "build_receipt",
+      "inputs": {
+        "proposal_id": "${start.proposal_id}",
+        "route_id": "${start.route_id}",
+        "route_name": "${start.route_name}",
+        "new_version": "${start.new_version}",
+        "recommendation": "direct",
+        "reason": "无在制工单，可直接生效新版本"
+      }
+    },
+    {
+      "id": "notify_wait",
+      "type": "action",
+      "name": "建议等待批次完成",
+      "action": "build_receipt",
+      "inputs": {
+        "proposal_id": "${start.proposal_id}",
+        "route_id": "${start.route_id}",
+        "route_name": "${start.route_name}",
+        "new_version": "${start.new_version}",
+        "recommendation": "wait",
+        "reason": "在制工单齐套率低，建议完成当前批次后切换"
+      }
+    },
+    {
+      "id": "notify_switch",
+      "type": "action",
+      "name": "建议立即切换新版",
+      "action": "build_receipt",
+      "inputs": {
+        "proposal_id": "${start.proposal_id}",
+        "route_id": "${start.route_id}",
+        "route_name": "${start.route_name}",
+        "new_version": "${start.new_version}",
+        "recommendation": "switch",
+        "reason": "在制工单齐套率高，可立即切换新版本"
+      }
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "完成"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "check_impact",
+      "label": "开始评估"
+    },
+    {
+      "from": "check_impact",
+      "to": "build_receipt_direct",
+      "condition": "mo_count == 0",
+      "label": "无在制工单"
+    },
+    {
+      "from": "check_impact",
+      "to": "notify_wait",
+      "condition": "mo_count > 0 && completeness < 50",
+      "label": "齐套率低，建议等待"
+    },
+    {
+      "from": "check_impact",
+      "to": "notify_switch",
+      "condition": "mo_count > 0 && completeness >= 50",
+      "label": "齐套率高，建议切换"
+    },
+    {
+      "from": "build_receipt_direct",
+      "to": "end",
+      "label": "归档"
+    },
+    {
+      "from": "notify_wait",
+      "to": "end",
+      "label": "归档"
+    },
+    {
+      "from": "notify_switch",
+      "to": "end",
+      "label": "归档"
+    }
+  ]
+}

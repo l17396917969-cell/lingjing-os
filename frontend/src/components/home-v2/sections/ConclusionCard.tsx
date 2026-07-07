@@ -340,12 +340,15 @@ function ConclusionProposalItem({ proposal, status, onApprove, onReject }: Concl
         default:                         return '✓ 已提交工艺员审批，等待替代件入库';
       }
     } else {
-      // 采购流程 4 步
+      // 采购流程 4 步 → 引擎驱动 6 步
       switch (currentStep) {
-        case 'supplier_confirmed': return '✓ 供应商已确认，等待发货';
-        case 'in_transit':         return '✓ 在途中';
-        case 'delivered':          return '✓ 物料已到货';
-        default:                    return '✓ 已确认，待执行';
+        case 'check_po':             return '✓ 订单逾期情况已核实';
+        case 'notify_supp':          return '✓ 催单通知已发送';
+        case 'build_receipt':        return '✓ 执行中，跟进供应商反馈';
+        case 'supplier_acknowledged': return '✓ 供应商已确认加急';
+        case 'in_transit':           return '✓ 在途加急运输中';
+        case 'delivered':            return '✓ 物料已到货，逾期已闭环';
+        default:                      return '✓ 已确认，待执行';
       }
     }
   }, [status, isAlternative, latestTracking?.current_step]);

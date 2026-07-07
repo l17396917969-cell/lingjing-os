@@ -92,6 +92,43 @@
 
 .pj-rules-collapse:hover { color: var(--theme-text-primary); }
 
+.pj-schema-field-hint {
+  display: block;
+  margin-top: 3px;
+  font-size: 11px;
+  color: var(--theme-text-tertiary);
+  line-height: 1.4;
+}
+
+/* 规则效果预览 */
+.pj-rules-preview {
+  margin: 4px 0 2px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--theme-primary) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 14%, transparent);
+}
+
+.pj-rules-preview-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--theme-text-tertiary);
+  margin-bottom: 4px;
+}
+
+.pj-rules-preview-text {
+  font-size: var(--font-size-sm, 13px);
+  line-height: 1.55;
+  color: var(--theme-text-primary);
+}
+
+.pj-rules-preview-meta {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--theme-text-tertiary);
+}
+
 /* select 继承 pj-schema-field-input 样式，option 背景补丁 */
 .pj-rules-select option { background: var(--bg-card-solid); }
 
@@ -121,4 +158,181 @@
 @keyframes pj-toast-in {
   from { opacity: 0; transform: translateX(-50%) translateY(8px); }
   to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+/* ── P2: 规则编辑右侧抽屉 ───────────────────────────────────────────────── */
+
+.pj-rules-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 520px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 24px;
+  background: var(--bg-card-solid, #fff);
+  border-left: 1px solid var(--theme-border-light);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.08);
+  overflow: hidden;
+  animation: pj-drawer-in 0.2s ease;
+}
+
+.pj-rules-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+  flex-shrink: 0;
+}
+
+.pj-rules-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+@keyframes pj-drawer-in {
+  from { transform: translateX(100%); }
+  to   { transform: translateX(0); }
+}
+
+.pj-rules-drawer-tabs {
+  display: flex;
+  gap: 2px;
+  margin-bottom: 16px;
+  padding: 3px;
+  border-radius: var(--radius-lg, 8px);
+  background: var(--neutral-100, #f1f5f9);
+  border: 1px solid var(--neutral-200, #e2e8f0);
+  flex-shrink: 0;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+  border-radius: 0;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.pj-rules-drawer-tabs .pj-schema-view-btn:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+/* ── 规则表格横向滚动 + 首尾列固定 ── */
+.pj-rules-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pj-rules-table {
+  min-width: 900px;
+  table-layout: auto;
+}
+.pj-rules-table th,
+.pj-rules-table td {
+  white-space: nowrap;
+  padding: 8px 12px;
+}
+
+.pj-rules-table .pj-schema-row:nth-child(even) td {
+  background: var(--color-bg-secondary, #f1f5f9);
+}
+
+/* 首列固定 — 不透明遮住滚动内容 */
+.pj-rule-col-fixed-left {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.pj-rules-table .pj-rule-col-fixed-left,
+.pj-rules-table .pj-rule-col-fixed-right {
+  background: var(--color-bg-primary, #ffffff);
+  box-shadow: 2px 0 8px rgba(0,0,0,0.12);
+}
+.pj-rules-table .pj-schema-row:nth-child(even) .pj-rule-col-fixed-left,
+.pj-rules-table .pj-schema-row:nth-child(even) .pj-rule-col-fixed-right {
+  background: var(--color-bg-secondary, #f1f5f9);
+}
+.pj-rules-table thead .pj-rule-col-fixed-left,
+.pj-rules-table thead .pj-rule-col-fixed-right {
+  background: #f8fafc;
+  z-index: 3;
+}
+
+/* 末列固定（操作） */
+.pj-rule-col-fixed-right {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -2px 0 8px rgba(0,0,0,0.12);
+}
+
+/* ── 列类型分化 ── */
+.pj-rule-col-mono {
+  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px;
+  color: var(--theme-text-secondary, #64748b);
+}
+.pj-rule-col-text {
+  color: var(--theme-text-secondary, #64748b);
+  font-size: 13px;
+}
+.pj-rule-col-badge {
+  text-align: center;
+}
+.pj-rule-col-source {
+  font-size: 13px;
+  color: var(--theme-text-secondary, #64748b);
+}
+.pj-rule-source-label--define {
+  color: var(--color-signal-green, #16a34a);
+}
+.pj-rule-source-label--manual {
+  color: var(--theme-text-tertiary, #94a3b8);
+}
+
+/* ── 状态切换按钮（圆点 + 文字） ── */
+.pj-rule-status-on,
+.pj-rule-status-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pj-rule-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.pj-rule-status-on .pj-rule-status-dot {
+  background: var(--color-signal-green, #22c55e);
+}
+.pj-rule-status-off .pj-rule-status-dot {
+  background: var(--theme-text-tertiary, #94a3b8);
+}
+.pj-rule-status-on {
+  color: var(--color-signal-green, #16a34a);
+  background: color-mix(in srgb, var(--color-signal-green, #22c55e) 15%, transparent);
+}
+.pj-rule-status-on:hover {
+  background: color-mix(in srgb, var(--color-signal-green, #22c55e) 25%, transparent);
+}
+.pj-rule-status-off {
+  color: var(--theme-text-tertiary, #6b7280);
+  background: var(--color-bg-tertiary, #f3f4f6);
+}
+.pj-rule-status-off:hover {
+  background: var(--color-border-light, #e5e7eb);
 }

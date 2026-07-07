@@ -1,7 +1,9 @@
 import { type ComponentType, type ReactNode, type SVGProps, useEffect, useMemo, useState } from 'react';
 import {
+  Bell,
   ChevronsLeft,
   FileSliders,
+  FileText,
   Globe,
   Home,
   LayoutGrid,
@@ -10,6 +12,7 @@ import {
   Network,
   Settings,
   Users,
+  Waypoints,
   Workflow,
 } from 'lucide-react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
@@ -19,6 +22,7 @@ import { useRole } from '@/context/RoleContext';
 import RoleSwitcher from '@/components/layout/RoleSwitcher';
 import AIGradientBackdrop from '@/components/shell/AIGradientBackdrop';
 import ThemeToggle from '@/components/shell/ThemeToggle';
+import MessageBell from '@/components/shell/MessageBell';
 
 interface AppShellProps {
   children: ReactNode;
@@ -56,6 +60,13 @@ const PRIMARY_NAV: NavItem[] = [
     match: (pathname) => pathname === '/library',
   },
   {
+    key: 'messages',
+    label: '消息中心',
+    path: '/messages',
+    icon: Bell,
+    match: (pathname) => pathname === '/messages',
+  },
+  {
     key: 'hr',
     label: '数字员工',
     path: '/hr',
@@ -88,11 +99,25 @@ const ADMIN_NAV: NavItem[] = [
     match: (pathname) => pathname === '/define' || pathname.startsWith('/define/'),
   },
   {
+    key: 'flow-orchestration',
+    label: '流程编排',
+    path: '/admin/flow-list',
+    icon: Waypoints,
+    match: (pathname) => pathname === '/admin/flow-list' || pathname.startsWith('/admin/flow-editor'),
+  },
+  {
     key: 'admin-rules',
     label: '规则管理',
     path: '/admin/rules',
     icon: FileSliders,
     match: (pathname) => pathname === '/admin/rules',
+  },
+  {
+    key: 'audit-log',
+    label: '审计记录',
+    path: '/admin/audit-log',
+    icon: FileText,
+    match: (pathname) => pathname === '/admin/audit-log',
   },
   {
     key: 'settings',
@@ -190,10 +215,26 @@ export default function AppShell({ children }: AppShellProps) {
   const isWorkbenchPage = pathname.startsWith('/workbench/');
   const isIntentPage = pathname.startsWith('/intent/');
   const isAdminRulesPage = pathname === '/admin/rules';
+  const isFlowEditorPage = pathname.startsWith('/admin/flow-editor') || pathname === '/admin/flow-list';
   useAppContext();
-  const { isAdmin, profile } = useRole();
+  const { isAdmin, profile, role } = useRole();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarActive, setSidebarActive] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  // 消息中心未读角标：源 A 按角色拉知会档，未读数走服务端 unread_count
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const resp = await fetch(`/orchestrator/notifications?role=${encodeURIComponent(role)}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!cancelled) setUnreadCount(typeof data.unread_count === 'number' ? data.unread_count : 0);
+      } catch { /* best-effort */ }
+    })();
+    return () => { cancelled = true; };
+  }, [pathname, role]);  // 路由或角色变化时刷新
 
   useEffect(() => {
     setSidebarActive(false);
@@ -249,11 +290,12 @@ export default function AppShell({ children }: AppShellProps) {
               )}
             </div>
             <div className="b-header-right pj-system-topbar__actions">
+              <MessageBell />
               <RoleSwitcher />
               <ThemeToggle />
             </div>
           </header>
-          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
+          <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage || isFlowEditorPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>
             {children}
           </main>
         </div>
@@ -288,6 +330,13 @@ export default function AppShell({ children }: AppShellProps) {
                   <NavLink to={item.path} className={`b-sidebar-nav-link ${active ? 'active' : ''}`}>
                     <span className="b-sidebar-nav-icon"><Icon /></span>
                     <span className="b-sidebar-nav-text">{item.label}</span>
+                    {item.key === 'messages' && unreadCount > 0 && (
+                      sidebarCollapsed ? (
+                        <span className="pj-sidebar-badge-dot" />
+                      ) : (
+                        <span className="pj-sidebar-badge-count">{unreadCount}</span>
+                      )
+                    )}
                   </NavLink>
                 </li>
               );
@@ -362,12 +411,13 @@ export default function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="b-header-right pj-system-topbar__actions">
+            <MessageBell />
             <RoleSwitcher />
             <ThemeToggle />
           </div>
         </header>
 
-        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
+        <main className={`b-content${(isAgentPage || isGraphPage || isCosmosPage || isMessagesPage || isDefinePage || isAppDetailPage || isWorkbenchPage || isIntentPage || isAdminRulesPage || isFlowEditorPage) ? ' pj-system-content--agent' : ' pj-system-content'}`}>{children}</main>
       </div>
     </div>
   );

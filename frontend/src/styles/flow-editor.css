@@ -1,0 +1,75 @@
+/**
+ * flow-editor.css — theme-token overrides for ReactFlow built-in controls.
+ *
+ * ReactFlow ships light-only defaults (black icons, white bg, gray borders).
+ * These break under dark theme and clash with our token system.
+ * Override the internal control/minimap classes to follow var() tokens.
+ */
+
+/* ── Controls container ── */
+.react-flow__controls {
+  box-shadow: var(--shadow-sm) !important;
+  border-radius: var(--radius-md) !important;
+  overflow: hidden;
+  border: 1px solid var(--theme-border-light) !important;
+}
+
+/* ── Each control button ── */
+.react-flow__controls-button {
+  background: var(--bg-card-solid) !important;
+  border-bottom: 1px solid var(--theme-border-light) !important;
+  width: 28px !important;
+  height: 28px !important;
+  transition: background 0.15s ease;
+}
+.react-flow__controls-button:last-child {
+  border-bottom: none !important;
+}
+.react-flow__controls-button:hover {
+  background: var(--bg-hover) !important;
+}
+/* Button icons — default fill is black, force token */
+.react-flow__controls-button svg {
+  fill: var(--theme-text-secondary) !important;
+  max-width: 14px;
+  max-height: 14px;
+}
+.react-flow__controls-button:hover svg {
+  fill: var(--theme-primary) !important;
+}
+.react-flow__controls-button:disabled svg {
+  fill: color-mix(in srgb, var(--theme-text-secondary) 40%, transparent) !important;
+}
+
+/* ── MiniMap ── */
+.react-flow__minimap {
+  background: var(--bg-card) !important;
+  border: 1px solid var(--theme-border-light) !important;
+  border-radius: var(--radius-md) !important;
+  /* SVG border-radius does NOT clip inner mask path (offset makes it overflow).
+     clip-path forces the rounded-corner clip on all inner content. */
+  clip-path: inset(0 round var(--radius-md));
+}
+/* MiniMap node fill is driven by the <MiniMap nodeColor> prop (inline style,
+   which wins over CSS) — do NOT set fill here, it would be a no-op. */
+
+/* ── Attribution hidden already via proOptions, but ensure ── */
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* ── Fullscreen: wrapper detaches from parent → give it theme bg (avoid black) ── */
+:fullscreen {
+  background: var(--bg-base) !important;
+}
+:fullscreen .react-flow {
+  background: var(--theme-bg-base, var(--bg-base)) !important;
+}
+
+/* ── PropertyPanel inputs: override browser default focus outline ── */
+.property-panel-input:focus,
+.property-panel-input:focus-visible {
+  outline: none !important;
+  border-color: var(--theme-primary) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--theme-primary) 25%, transparent) !important;
+}

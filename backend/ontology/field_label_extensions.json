@@ -1,0 +1,5 @@
+{
+  "_comment": "本体未建模字段的临时中文名补充。苗壮在 _schema.json 建模后，删除此处对应条目即自动回落 schema。理想终态：空。",
+  "": { "in_stock": "当前库存", "minimum_stock": "安全库存" },
+  "access_permission:": { "end_date": "到期日期" }
+}

@@ -9,7 +9,7 @@ import EventLibraryPage from '@/pages/EventLibraryPage';
 import EventDefinitionPage from '@/pages/EventDefinitionPage';
 import AiDiscoveryLogPage from '@/pages/AiDiscoveryLogPage';
 // import AgentQueryPage from '@/pages/AgentQueryPage'; // 隐藏：AI Native 取舍，AI 主动出现在决策卡/意图区，不做独立查询入口
-// import MessageCenterPage from '@/pages/MessageCenterPage'; // 隐藏：消息源未确定前先去掉假入口
+import MessageCenterPage from '@/pages/MessageCenterPage';
 import SystemSettingsPage from '@/pages/SystemSettingsPage';
 import HRDashboardPage from '@/pages/HRDashboardPage';
 import DigitalTwinPage from '@/pages/DigitalTwinPage';
@@ -24,6 +24,10 @@ import IntentShortageSnapshotPage from '@/pages/IntentShortageSnapshotPage';
 import IntentAnswerPage from '@/pages/IntentAnswerPage';
 import CosmosPage from '@/pages/CosmosPage';
 import AdminRulesPage from '@/pages/AdminRulesPage';
+import AuditLogPage from '@/pages/AuditLogPage';
+import FlowDemoPage from '@/pages/FlowDemoPage';
+import FlowEditorPage from '@/pages/FlowEditorPage';
+import FlowListPage from '@/pages/FlowListPage';
 
 export default function App() {
   const location = useLocation();
@@ -51,10 +55,15 @@ export default function App() {
               <Route path="/cosmos" element={<CosmosPage />} />
               <Route path="/define" element={<EventDefinitionPage />} />
               <Route path="/define/discoveries" element={<AiDiscoveryLogPage />} />
-              {/* <Route path="/messages" element={<MessageCenterPage />} /> 隐藏：消息源未确定 */}
+              <Route path="/messages" element={<MessageCenterPage />} />
               <Route path="/hr" element={<HRDashboardPage />} />
               <Route path="/settings" element={<SystemSettingsPage />} />
               <Route path="/admin/rules" element={<AdminRulesPage />} />
+              <Route path="/admin/audit-log" element={<AuditLogPage />} />
+              <Route path="/admin/flow-demo" element={<FlowDemoPage />} />
+              <Route path="/admin/flow-list" element={<FlowListPage />} />
+              <Route path="/admin/flow-editor" element={<FlowEditorPage />} />
+              <Route path="/admin/flow-editor/:workflowId" element={<FlowEditorPage />} />
             </Routes>
           </AnimatePresence>
         </AppShell>

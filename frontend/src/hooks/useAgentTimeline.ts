@@ -17,6 +17,7 @@ export interface AgentTimelineItemVM {
   status: 'done' | 'in_progress' | 'failed';
   source?: 'system' | 'user';
   eventId?: string | null;
+  proposalId?: string | null;
   partName?: string | null;
   stage?: string | null;
   stageStatus?: 'done' | 'rejected' | 'redecision';
@@ -36,6 +37,7 @@ export interface TimelineStageVM {
 
 export interface TimelineGroupVM {
   eventId: string;
+  proposalId?: string | null;
   partName: string;
   severity: 'critical' | 'high' | 'medium' | 'normal' | string;
   title: string;
@@ -45,6 +47,7 @@ export interface TimelineGroupVM {
   currentStatus: 'in_progress' | 'resolved' | 'rejected' | 'needs_redecision';
   hasRejection: boolean;
   hasRedecision: boolean;
+  agentRole?: string;
 }
 
 type AgentTimelineState = 'loading' | 'ready' | 'error' | 'empty';
@@ -70,6 +73,7 @@ function adaptItem(raw: Record<string, unknown>, index: number): AgentTimelineIt
     evidenceUrl: typeof raw.evidenceUrl === 'string' && raw.evidenceUrl.trim() ? raw.evidenceUrl.trim() : null,
     status: isValidStatus(raw.status) ? raw.status : 'done',
     eventId: typeof raw.eventId === 'string' && raw.eventId.trim() ? raw.eventId.trim() : null,
+    proposalId: typeof raw.proposalId === 'string' && raw.proposalId.trim() ? raw.proposalId.trim() : null,
     partName: typeof raw.partName === 'string' && raw.partName.trim() ? raw.partName.trim() : null,
     stage: typeof raw.stage === 'string' && raw.stage.trim() ? raw.stage.trim() : null,
     stageStatus: (raw.stageStatus === 'rejected' || raw.stageStatus === 'redecision' || raw.stageStatus === 'done') ? raw.stageStatus : 'done',
@@ -93,6 +97,7 @@ function adaptGroup(raw: Record<string, unknown>): TimelineGroupVM | null {
   const currentStatus = (raw.currentStatus === 'resolved' || raw.currentStatus === 'rejected' || raw.currentStatus === 'needs_redecision') ? raw.currentStatus : 'in_progress';
   return {
     eventId,
+    proposalId: typeof raw.proposalId === 'string' && raw.proposalId.trim() ? raw.proposalId.trim() : null,
     partName: typeof raw.partName === 'string' ? raw.partName : '',
     severity: typeof raw.severity === 'string' ? raw.severity : 'normal',
     title: typeof raw.title === 'string' ? raw.title : '',

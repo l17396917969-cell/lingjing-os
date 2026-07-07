@@ -3,6 +3,8 @@ import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { RefreshCw, ChevronRight, ChevronDown } from 'lucide-react';
 import DispatchBriefing from '@/components/home-v2/sections/DispatchBriefing';
+import SituationDashboard from '@/components/home-v2/sections/SituationDashboard';
+import MessageCenter from '@/components/home-v2/sections/MessageCenter';
 import DecisionCards from '@/components/home-v2/sections/DecisionCards';
 import AgentTimelineSection from '@/components/home-v2/sections/AgentTimelineSection';
 import ReceiptBar from '@/components/home-v2/sections/ReceiptBar';
@@ -131,10 +133,6 @@ export default function HomePageV2() {
     [profile.chips, role, decisionItems, phase],
   );
 
-  const rawHeadline = decisionState === 'loading' ? '正在整理今日事项…' : foldedSummary;
-  const headline = highlightNumbers(rawHeadline);
-  const subtitle = '';
-
   // conclusion 拿到 → 切换到 conclusion 态
   useEffect(() => {
     // #region debug-point D:conclusion-change
@@ -173,6 +171,7 @@ export default function HomePageV2() {
               evidenceUrl: null,
               status: 'in_progress',
               source: 'system',
+              eventId: r.eventId || null,
             });
             setWbReceiptMsg(r.message || '');
             reloadDecision();
@@ -299,7 +298,16 @@ export default function HomePageV2() {
 
   // workbench 态：DraftPOCard 确认后只做 UI 状态流转；时间轴卡片由 sessionStorage 消费端
   // 统一 prepend（读后端 category_meta 文案），避免本地二分文案 + 双重 prepend
-  const handleWbApproved = useCallback((_partName: string, _proposalId: string, _category: string | null) => {
+  const handleWbApproved = useCallback((_partName: string, _proposalId: string, _category: string | null, eventId: string) => {
+    // 把 eventId 塞进 sessionStorage，回首页时间轴条目会带它，可点击跳转回工作面
+    const pendingRaw = sessionStorage.getItem('wb_pending_receipt');
+    if (pendingRaw) {
+      try {
+        const r = JSON.parse(pendingRaw);
+        r.eventId = eventId;
+        sessionStorage.setItem('wb_pending_receipt', JSON.stringify(r));
+      } catch { /* ignore */ }
+    }
     reloadDecision();
     reloadWorkbench();
     window.setTimeout(() => {
@@ -454,27 +462,17 @@ export default function HomePageV2() {
 
   const handleViewDetail = (itemId: string) => {
     const item = decisionItems.find((d) => d.id === itemId);
-    // 工艺员替代审批 → 替代件审查页(targetPath 含 application_id)
+    // P5: 路由由后端 targetPath 驱动（G5 通用构造 + CARD_SCENARIOS 硬编码 → disposition_meta.workbench）
     if (item?.targetPath) {
       navigate(item.targetPath);
       return;
     }
-    // 901 厂房门禁权限续期 → 门禁权限工作面
-    // proposalCategory 取自 recommendation.path = permission_renew(既定契约,非 category)
-    if (item?.proposalCategory === 'permission_renew') {
-      const params = new URLSearchParams();
-      if (item.proposalId) params.set('proposalId', item.proposalId);
-      if (item.permissionPersonName) params.set('personName', item.permissionPersonName);
-      navigate(`/workbench/facility-access?${params.toString()}`);
-      return;
-    }
-    // 缺料决策卡 → 缺料工作面,自动选中该事件(MaterialShortageWorkbenchPage 已接 eventId 参数)
-    if (item?.sourceEventId) {
-      navigate(`/workbench/material-shortage?eventId=${item.sourceEventId}`);
-      return;
-    }
-    // 兜底:回工作面首屏
-    navigate('/workbench/material-shortage');
+    // 兜底：无 targetPath 时用默认工作面
+    const params = new URLSearchParams();
+    if (item?.proposalId) params.set('proposalId', item.proposalId);
+    if (item?.sourceEventId) params.set('eventId', item.sourceEventId);
+    if (item?.permissionPersonName) params.set('personName', item.permissionPersonName);
+    navigate(`/workbench/material-shortage?${params.toString()}`);
   };
 
   // ── 工作台内联区块（v2：左清单 + 右详情） ──────────────────────────────
@@ -673,15 +671,35 @@ export default function HomePageV2() {
         {/* 左列 */}
         <div className="pj-hv3-main-col">
 
-          {/* standby：标题文案 */}
+          {/* standby：待拍板 + 态势仪表盘 + 系统洞察 + 消息中心 + 全局入口 */}
           {phase === 'standby' && (
-            <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
-              <h1 className="pj-hv3-briefing-headline">{headline}</h1>
-              <p className="pj-hv3-briefing-subtitle">{subtitle}</p>
-            </div>
+            <>
+              {foldedSummary && !/\{[^}]+\}/.test(foldedSummary) && (
+                <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
+                  <h1 className="pj-hv3-briefing-headline">{highlightNumbers(foldedSummary)}</h1>
+                </div>
+              )}
+              <section aria-label="待你拍板">
+                <DecisionCards
+                  loading={decisionState === 'loading'}
+                  errorMessage={decisionError ?? undefined}
+                  items={decisionItems}
+                  totalCount={decisionTotalCount}
+                  emptyStateText={decisionEmptyText}
+                  onRetry={reloadDecision}
+                  onAction={handleDecisionAction}
+                  onViewDetail={handleViewDetail}
+                  submittingId={submittingId}
+                  onEngineerDecision={handleEngineerDecision}
+                  onProcessRevisionDecision={handleProcessRevisionDecision}
+                  currentRole={role}
+                />
+              </section>
+              <SituationDashboard />
+              <MessageCenter />
+              <GlobalEntrySection />
+            </>
           )}
-
-          {/* workbench：结论摘要行 */}
           {phase === 'workbench' && result.conclusion && (
             <div className="pj-hv3-wb-headline">
               <span className="pj-hv3-wb-headline-text">{result.conclusion.headline}</span>
@@ -720,7 +738,7 @@ export default function HomePageV2() {
                 prepend({
                   id: `cc-approve-${id}-${Date.now()}`,
                   time: new Date().toISOString(),
-                  agentRole: agentLabel === '工艺助手' ? 'engineer' : 'procurement',
+                  agentRole: receipt.agentRole || 'procurement',
                   agentLabel,
                   action: receipt.action || (data?.message as string) || '',
                   trigger: receipt.trigger || '',
@@ -739,28 +757,6 @@ export default function HomePageV2() {
 
           {/* workbench 态：内联工作面 */}
           {phase === 'workbench' && WorkbenchInline}
-
-          {/* standby：待拍板卡片 */}
-          {phase === 'standby' && (
-            <section className="pj-hv3-decision-col" aria-label="待你拍板">
-              <DecisionCards
-                loading={decisionState === 'loading'}
-                errorMessage={decisionError ?? undefined}
-                items={decisionItems}
-                totalCount={decisionTotalCount}
-                emptyStateText={decisionEmptyText}
-                onRetry={reloadDecision}
-                onAction={handleDecisionAction}
-                onViewDetail={handleViewDetail}
-                submittingId={submittingId}
-                onEngineerDecision={handleEngineerDecision}
-                onProcessRevisionDecision={handleProcessRevisionDecision}
-                currentRole={role}
-              />
-            </section>
-          )}
-
-          {phase === 'standby' && <GlobalEntrySection />}
         </div>
 
         {/* 右列：时间轴（所有状态下显示） */}

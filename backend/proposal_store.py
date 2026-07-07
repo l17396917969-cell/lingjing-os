@@ -30,6 +30,9 @@ if TYPE_CHECKING:
 
 PROPOSALS_FILE = os.path.join(os.path.dirname(__file__), "proposals.json")
 
+# 知会记录留存天数（可配置，默认 30）。超过此天数的 notified 条目在巡检收尾时清理。
+NOTIFIED_RETENTION_DAYS = 30
+
 # ── In-memory stores ───────────────────────────────────────────────────────────
 
 _proposal_store: dict[str, dict] = {}
@@ -61,9 +64,9 @@ _EARLY_PURCHASE_STEPS: list[dict[str, object]] = [
 ]
 
 _PROCESS_REVISION_STEPS: list[dict[str, object]] = [
-    {"key": "mock_executed",        "label": "工艺员已批准,经验进入规程审定流程"},
-    {"key": "route_v2_published",   "label": "工艺规程 v2 已发布(APS 写回)"},
-    {"key": "recommend_updated",    "label": "系统推荐已基于新规程更新"},
+    {"key": "mock_executed",        "label": "工艺员已批准,经验进入规程审定流程", "offset_seconds": 0},
+    {"key": "route_v2_published",   "label": "工艺规程 v2 已发布(APS 写回)",     "offset_seconds": 0},
+    {"key": "recommend_updated",    "label": "系统推荐已基于新规程更新",          "offset_seconds": 0},
 ]
 
 _PO_EXPEDITE_STEPS: list[dict[str, object]] = [
@@ -98,7 +101,62 @@ _WORKFLOW_REGISTRY: dict[str, list[dict[str, object]]] = {
 }
 
 
+_PO_EXPEDITE_FUTURE_STEPS: list[dict[str, object]] = [
+    {"key": "supplier_acknowledged",  "label": "供应商已确认加急",       "offset_seconds": 10},
+    {"key": "in_transit",             "label": "在途加急运输",            "offset_seconds": 25},
+    {"key": "delivered",              "label": "到货,逾期已闭环",        "offset_seconds": 45},
+]
+
+_po_expedite_all_steps_cache: list[dict[str, object]] | None = None
+
+
+# ── Shared: derive tracking steps from a flow JSON ──
+
+_flow_steps_cache: dict[str, list[dict[str, object]]] = {}
+
+
+def _derive_steps_from_flow(category: str, workflow_id: str) -> list[dict[str, object]]:
+    """Generic: derive tracking steps from a flow JSON. Cached per category."""
+    if category in _flow_steps_cache:
+        return _flow_steps_cache[category]
+    import json
+    from pathlib import Path
+    flow_path = Path(__file__).parent / "workflow_engine" / "flows" / f"{workflow_id.split('_v')[0]}.json"
+    try:
+        flow = json.loads(flow_path.read_text(encoding="utf-8"))
+        steps: list[dict[str, object]] = [
+            {"key": n["id"], "label": n.get("name", n["id"]), "offset_seconds": 0}
+            for n in flow["nodes"]
+            if n["type"] not in ("start", "end")
+        ]
+        _flow_steps_cache[category] = steps
+        return steps
+    except Exception:
+        return _TRACKING_STEPS  # fallback
+
+
+def _po_expedite_all_steps() -> list[dict[str, object]]:
+    """Derive po_expedite steps from flow JSON (single source of truth). Cached."""
+    global _po_expedite_all_steps_cache
+    if _po_expedite_all_steps_cache is not None:
+        return _po_expedite_all_steps_cache
+    # Include future steps for po_expedite
+    steps = _derive_steps_from_flow("po_expedite", "po_expedite_v1")
+    _po_expedite_all_steps_cache = steps + _PO_EXPEDITE_FUTURE_STEPS
+    return _po_expedite_all_steps_cache
+
+
 def _workflow_for(category: str | None) -> list[dict[str, object]]:
+    # Engine-driven categories: derive steps from flow JSON via category_meta + workflow_bindings.
+    # po_expedite is the only special case — it appends future tracking steps
+    # (supplier_acknowledged / in_transit / delivered) after engine steps.
+    if category:
+        from category_meta import resolve_category_meta
+        wf_id = resolve_category_meta(category).get("workflow_id")
+        if wf_id:
+            if category == "po_expedite":
+                return _po_expedite_all_steps()
+            return _derive_steps_from_flow(category, wf_id)
     return _WORKFLOW_REGISTRY.get(category or "", _TRACKING_STEPS)
 
 
@@ -125,16 +183,17 @@ def _save_proposals():
 
 def _make_tracking(approved_at: str, category: str | None = None) -> dict:
     workflow = _workflow_for(category)
+    first_key = str(workflow[0]["key"]) if workflow else "mock_executed"
     steps = [
         {
             "key": str(step["key"]),
             "label": str(step["label"]),
-            "completed_at": approved_at if step["key"] == "mock_executed" else None,
+            "completed_at": approved_at if step["key"] == first_key else None,
         }
         for step in workflow
     ]
     return {
-        "current_step": "mock_executed",
+        "current_step": first_key,
         "steps": steps,
     }
 
@@ -149,12 +208,13 @@ def _normalize_tracking(tracking: dict | None, approved_at: str | None, category
         for step in base.get("steps", [])
         if isinstance(step, dict) and step.get("key")
     }
+    first_key = str(workflow[0]["key"]) if workflow else "mock_executed"
     steps = []
     for step in workflow:
         key = str(step["key"])
         prev = existing_steps.get(key, {})
         completed_at = prev.get("completed_at")
-        if key == "mock_executed" and not completed_at:
+        if key == first_key and not completed_at:
             completed_at = approved_at
         steps.append({
             "key": key,
@@ -162,9 +222,9 @@ def _normalize_tracking(tracking: dict | None, approved_at: str | None, category
             "completed_at": completed_at,
         })
 
-    current_step = str(base.get("current_step") or "mock_executed")
+    current_step = str(base.get("current_step") or first_key)
     if current_step not in {str(step["key"]) for step in workflow}:
-        current_step = "mock_executed"
+        current_step = first_key
 
     return {
         "current_step": current_step,
@@ -232,6 +292,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+# ── Notification read-state ─────────────────────────────────────────────────────
+
+def mark_notification_read(proposal_id: str) -> bool:
+    """将一条知会（status=notified）标记为已读并持久化。
+
+    已读态只对知会档有意义：仅 status==notified 生效，其余（未知 id / 决策卡等）
+    返回 False 不改动。重复调用幂等——首次 read_at 不被覆盖。
+    """
+    entry = _proposal_store.get(proposal_id)
+    if entry is None or entry.get("status") != "notified":
+        return False
+    if not entry.get("read"):
+        entry["read"] = True
+        entry["read_at"] = _now()
+        _save_proposals()
+    return True
+
+
 # ── Read-only routes ───────────────────────────────────────────────────────────
 
 router = APIRouter()
@@ -247,6 +325,57 @@ def get_proposal(proposal_id: str):
     if proposal_id not in _proposal_store:
         raise HTTPException(404, f"Proposal {proposal_id} not found")
     return {"id": proposal_id, **_proposal_store[proposal_id]}
+
+
+@router.get("/orchestrator/notifications")
+def list_notifications(role: str = ""):
+    """返回所有知会（status=notified）记录，按 scanned_at 倒序。
+
+    可选用 role 参数过滤（匹配 agentRole）。
+    """
+    items = []
+    for pid, entry in _proposal_store.items():
+        if entry.get("status") != "notified":
+            continue
+        if role and role != "admin" and entry.get("agentRole", "") != role:
+            continue
+        # 从 *_context 中取 scanned_at
+        scanned_at = entry.get("scanned_at", "")
+        if not scanned_at:
+            for key in entry:
+                if key.endswith("_context") and isinstance(entry[key], dict):
+                    scanned_at = entry[key].get("scanned_at", "")
+                    if scanned_at:
+                        break
+        part_name = entry.get("partName", "")
+        rec_path = entry.get("recommendation", {}).get("path", "")
+        title = part_name or entry.get("category", "") or entry.get("eventId", "") or "知会"
+        items.append({
+            "id": pid,
+            "eventId": entry.get("eventId", ""),
+            "partName": part_name,
+            "category": entry.get("category", ""),
+            "agentRole": entry.get("agentRole", ""),
+            "scanned_at": scanned_at,
+            "recommendation": rec_path,
+            "title": title,
+            "body": rec_path,
+            "read": bool(entry.get("read", False)),
+        })
+    items.sort(key=lambda x: x.get("scanned_at", ""), reverse=True)
+    unread_count = sum(1 for it in items if not it["read"])
+    return {"notifications": items, "unread_count": unread_count}
+
+
+@router.post("/orchestrator/notifications/mark-read")
+def mark_notification_read_route(payload: dict):
+    """将一条知会标记为已读。body: {"id": "<proposal_id>"}。
+
+    未知 id / 非 notified 记录返回 ok=False，不抛错——已读态只对知会档有意义。
+    """
+    pid = payload.get("id", "")
+    ok = mark_notification_read(pid)
+    return {"ok": ok, "id": pid}
 
 
 @router.get("/orchestrator/receipts")

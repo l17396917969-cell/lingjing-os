@@ -33,6 +33,165 @@ _RISK_FLAG_LABELS       = {
     "shipment_delay": "发货延迟风险",
 }
 
+# ── 知会留存期清理 ─────────────────────────────────────────────────────────────
+def _cleanup_expired_notifications() -> int:
+    """清理超过留存期的 notified 条目。返回清理条数。"""
+    from proposal_store import _proposal_store, _save_proposals, NOTIFIED_RETENTION_DAYS
+    from datetime import timedelta
+    cutoff = datetime.now(timezone.utc) - timedelta(days=NOTIFIED_RETENTION_DAYS)
+    removed = 0
+    for pid in list(_proposal_store.keys()):
+        entry = _proposal_store[pid]
+        if entry.get("status") != "notified":
+            continue
+        # scanned_at 可能在顶层（老 scan 产出）或在 {rule_id}_context 里（interpret_rule 产出）
+        scanned = entry.get("scanned_at") or entry.get("created_at") or ""
+        if not scanned:
+            for key in entry:
+                if key.endswith("_context") and isinstance(entry[key], dict):
+                    scanned = entry[key].get("scanned_at") or ""
+                    if scanned:
+                        break
+        if not scanned:
+            continue
+        try:
+            t = datetime.fromisoformat(scanned.replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            continue
+        if t < cutoff:
+            del _proposal_store[pid]
+            removed += 1
+    if removed:
+        _save_proposals()
+    return removed
+
+
+# ── 启停用：检查 event_rules.json 中 rule_id 的 enabled 字段 ──
+
+def _is_rule_disabled(rule_id: str) -> bool:
+    """读 event_rules.json，rule_id 的 enabled 显式为 false 时返回 True。"""
+    try:
+        rules = load_rule_dicts()
+        for r in rules:
+            if r.get("rule_id") == rule_id:
+                return r.get("enabled") is False
+    except Exception:
+        pass
+    return False
+
+
+# ── 通用扫描入口（遍历 event_rules.json 中新规则）────────────────────────────────
+# 既有 8 个 scan 函数覆盖的 rule_id 列表。通用扫描入口跳过这些，只扫新规则。
+_LEGACY_SCAN_RULE_IDS = frozenset({
+    "po_overdue", "po_at_risk", "warn",
+    "permission_expire", "equipment_calibration",
+})
+
+def _scan_generic_rules() -> int:
+    """遍历 event_rules.json 中未被既有 scan 函数覆盖的规则，产出 proposal。
+
+    配合 AdminRulesPage 页面配置：用户在页面上新增一条规则并保存后，
+    重启 orchestrator 即被此函数扫描到（与既有 8 条线同样的启动扫描机制）。
+    既有 8 条线不受影响。
+    返回新产出的 proposal 条数（含消解）。
+    """
+    import logging
+    from rule_store import load_rule_dicts
+    from inspection_engine import interpret_rule
+    from inspection_rule import EventRule
+    from rule_hit_log import append_rule_hit
+
+    logger = logging.getLogger("scan_engine.generic")
+    today = datetime.now(timezone.utc).date()
+    now_zulu = _to_zulu(datetime.now(timezone.utc))
+    rules = load_rule_dicts()
+    generated_count = 0
+
+    # 收集本轮命中的所有 proposal_id（按规则前缀分组，用于后续 auto-dismiss）
+    active_proposal_ids: dict[str, set] = {}  # prefix → set of active proposal_ids
+
+    for rule_dict in rules:
+        rule_id = rule_dict.get("rule_id", "")
+        if rule_id in _LEGACY_SCAN_RULE_IDS:
+            continue
+        
+        # 启停用：enabled 显式为 false 时跳过
+        if rule_dict.get("enabled") is False:
+            continue
+
+        trigger = rule_dict.get("trigger", {})
+        if not trigger or not trigger.get("field"):
+            continue
+
+        source = rule_dict.get("source", {})
+        driver = source.get("driver", "")
+
+        # 只支持 mock_objects，inventree_api 等由既有 warn 线独占
+        if driver != "mock_objects":
+            logger.warning("skip rule %s: unsupported driver %s", rule_id, driver)
+            continue
+
+        try:
+            rule = EventRule.from_dict(rule_dict)
+        except Exception:
+            continue
+
+        # 加载对象
+        try:
+            import data_helpers as _dh
+            all_objects = _dh._load_all_objects()
+        except Exception:
+            continue
+
+        try:
+            generated = interpret_rule(
+                rule, all_objects, today,
+                now_zulu=now_zulu,
+                log_only_sink=append_rule_hit,
+            )
+        except Exception:
+            continue
+
+        # 推导 proposal_id 前缀（从 proposal_id_tpl 去掉 {…} 占位）
+        raw_tpl = rule_dict.get("emit", {}).get("proposal_id_tpl", "")
+        prefix = raw_tpl.split("{")[0] if "{" in raw_tpl else raw_tpl
+        if not prefix:
+            continue  # 空 tpl 无前缀，防 pid.startswith("") 误扫全库
+        if prefix not in active_proposal_ids:
+            active_proposal_ids[prefix] = set()
+
+        for proposal_id, entry in generated.items():
+            active_proposal_ids[prefix].add(proposal_id)
+            existing = _proposal_store.get(proposal_id)
+            if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
+                continue
+            _proposal_store[proposal_id] = entry
+            generated_count += 1
+
+    # ── 自动消解：prefix 下本轮未再命中的 proposal → auto_dismiss ──
+    # 收集每条规则配置的 heal.dismiss_reason，消解时用配置文案而非硬编码
+    dismiss_reasons: dict[str, str] = {}  # prefix → reason
+    for prefix, active_ids in active_proposal_ids.items():
+        for pid, entry in list(_proposal_store.items()):
+            if not pid.startswith(prefix):
+                continue
+            if pid in active_ids:
+                continue
+            if entry.get("status") in ("pending_approval", "notified"):
+                entry["status"] = "auto_dismissed"
+                entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
+                entry["dismiss_reason"] = (_GENERIC_DISMISS.get(prefix)
+                                           or "触发条件已消除，提醒自动消除")
+                generated_count += 1  # 计入以便后续 save
+
+    if generated_count:
+        _save_proposals()
+    return generated_count
+
+
+# 通用扫描入口的 dismiss 文案（按前缀匹配），未来规则多了可扩展为配置
+_GENERIC_DISMISS: dict[str, str] = {}
+
 
 # ── 确保提案（ensure / resolve） ─────────────────────────────────────────────
 
@@ -105,6 +264,15 @@ def _ensure_proposal(
         normalized["substitution"] = entry["substitution"]
     if entry.get("approval_context"):
         normalized["approval_context"] = entry["approval_context"]
+    if entry.get("execution_receipt"):
+        normalized["execution_receipt"] = entry["execution_receipt"]
+    # 注入 workflow_id（前端 DAG 展示用）
+    cat = entry.get("category", "")
+    if cat:
+        from category_meta import resolve_category_meta
+        wid = resolve_category_meta(cat).get("workflow_id")
+        if wid:
+            normalized["workflow_id"] = wid
     _proposal_store[proposal_id] = normalized
     return normalized
 
@@ -558,6 +726,9 @@ def _append_prediction_log(entry: dict) -> None:
 
 def _scan_low_completeness_proposals() -> int:
     """秘书巡检: 扫所有活跃 MO，齐套率 ≤60% 且 ≥2 件物料缺料 → PROP-EARLY-{ref}。"""
+    if _is_rule_disabled("completeness"):
+        return 0
+    
     try:
         import sys as _sys
         _sys.path.insert(0, os.path.dirname(__file__))
@@ -602,7 +773,7 @@ def _scan_low_completeness_proposals() -> int:
 
         proposal_id = f"PROP-EARLY-{ref}"
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "notified"):
             continue
 
         risky_parts.sort(key=lambda p: (p.get("shortage", 0) or 0) / max(p.get("qty_required", 1), 1), reverse=True)
@@ -639,6 +810,7 @@ def _scan_low_completeness_proposals() -> int:
                 "completeness_pct": completeness_pct,
                 "risky_parts_count": len(risky_parts),
                 "top_part_names": top_names,
+                "material_id": ref,
                 "scanned_at": _to_zulu(datetime.now(timezone.utc)),
             },
         }
@@ -649,7 +821,7 @@ def _scan_low_completeness_proposals() -> int:
         ref = pid.replace("PROP-EARLY-", "", 1)
         if ref in active_refs:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "齐套率已回升,提醒自动消除"
@@ -662,6 +834,9 @@ def _scan_low_completeness_proposals() -> int:
 
 def _scan_process_revision_proposals() -> int:
     """飞轮第二层 → 工艺规程升级: 扫 patterns.by_category → PROP-PROCESS-{category}。"""
+    if _is_rule_disabled("process_revision"):
+        return 0
+    
     patterns = _load_patterns()
     by_category = patterns.get("by_category") or {}
     if not by_category:
@@ -694,7 +869,7 @@ def _scan_process_revision_proposals() -> int:
 
         proposal_id = f"PROP-PROCESS-{cat}"
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
 
         applicable_route_hint = "ROUTE-AS001"
@@ -722,6 +897,7 @@ def _scan_process_revision_proposals() -> int:
                 "rejection_rate_pct": rate,
                 "total_samples": total,
                 "applicable_route_hint": applicable_route_hint,
+                "route_id": cat,
                 "lesson_text": lesson,
                 "scanned_at": _to_zulu(datetime.now(timezone.utc)),
             },
@@ -733,7 +909,7 @@ def _scan_process_revision_proposals() -> int:
         cat = pid.replace("PROP-PROCESS-", "", 1)
         if cat in active_categories:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "驳回率已回落或 lesson 已固化,建议自动消除"
@@ -746,6 +922,9 @@ def _scan_process_revision_proposals() -> int:
 
 def _scan_low_stock_replenish_proposals() -> int:
     """秘书巡检: 库存逼近安全线 → PROP-EARLY-WARN-{partId} 提前补货 proposal。"""
+    if _is_rule_disabled("warn"):
+        return 0
+    
     try:
         from config import DATA_SOURCE
         if DATA_SOURCE == "mock":
@@ -797,7 +976,7 @@ def _scan_low_stock_replenish_proposals() -> int:
     for proposal_id, entry in generated.items():
         active_warn_parts.add(entry.get("partName", ""))
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -806,7 +985,7 @@ def _scan_low_stock_replenish_proposals() -> int:
             continue
         if entry.get("partName") in active_warn_parts:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "库存已回升或被其他 proposal 覆盖,提醒自动消除"
@@ -819,6 +998,9 @@ def _scan_low_stock_replenish_proposals() -> int:
 
 def _scan_po_overdue_proposals() -> int:
     """秘书巡检: 已下达但逾期未到货的 PO → PROP-PO-EXPEDITE-{po_id}。"""
+    if _is_rule_disabled("po_overdue"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, get_neighbors_by_link, reset_cache
         reset_cache()
@@ -836,7 +1018,7 @@ def _scan_po_overdue_proposals() -> int:
         po_id = proposal_id.replace("PROP-PO-EXPEDITE-", "", 1)
         active_po_ids.add(po_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -846,7 +1028,7 @@ def _scan_po_overdue_proposals() -> int:
         po_id = pid.replace("PROP-PO-EXPEDITE-", "", 1)
         if po_id in active_po_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "PO 已到货或状态变更,逾期提醒自动消除"
@@ -858,6 +1040,9 @@ def _scan_po_overdue_proposals() -> int:
 
 def _scan_po_at_risk_proposals() -> int:
     """秘书巡检(雷达): 未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK-{po_id}。"""
+    if _is_rule_disabled("po_at_risk"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -874,7 +1059,7 @@ def _scan_po_at_risk_proposals() -> int:
         po_id = proposal_id.replace("PROP-PO-ATRISK-", "", 1)
         active_po_ids.add(po_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "pending_approval"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "pending_approval", "notified"):
             continue
         _proposal_store[proposal_id] = entry
         ctx = entry.get("po_at_risk_context") or {}
@@ -896,7 +1081,7 @@ def _scan_po_at_risk_proposals() -> int:
         po_id = pid.replace("PROP-PO-ATRISK-", "", 1)
         if po_id in active_po_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "PO 已到货/已逾期转催单/状态变更,预警自动消除"
@@ -908,6 +1093,9 @@ def _scan_po_at_risk_proposals() -> int:
 
 def _scan_permission_expire_proposals() -> int:
     """秘书巡检: 901 厂房权限将到期 → PROP-901-EXPIRE-{perm_id} 续期提醒。"""
+    if _is_rule_disabled("permission_expire"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -925,7 +1113,7 @@ def _scan_permission_expire_proposals() -> int:
         perm_id = proposal_id.split("access_permission:", 1)[-1]
         active_perm_ids.add(perm_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         _proposal_store[proposal_id] = entry
 
@@ -935,7 +1123,7 @@ def _scan_permission_expire_proposals() -> int:
         perm_id = pid.split("access_permission:", 1)[-1]
         if perm_id in active_perm_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "权限已续期或已处理,到期预警自动消除"
@@ -947,6 +1135,9 @@ def _scan_permission_expire_proposals() -> int:
 
 def _scan_equipment_calibration_proposals() -> int:
     """秘书巡检: 校准超期设备 → PROP-EQUIP-CALIB-{equipment_id} 送检 proposal。"""
+    if _is_rule_disabled("equipment_calibration"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -964,7 +1155,7 @@ def _scan_equipment_calibration_proposals() -> int:
         eq_id = proposal_id.replace("PROP-EQUIP-CALIB-", "", 1)
         active_equipment_ids.add(eq_id)
         existing = _proposal_store.get(proposal_id)
-        if existing and existing.get("status") in ("mock_executed", "rejected", "approved"):
+        if existing and existing.get("status") in ("mock_executed", "rejected", "approved", "notified"):
             continue
         if not entry.get("partName"):
             ctx = entry.get("equipment_calibration_context") or {}
@@ -977,7 +1168,7 @@ def _scan_equipment_calibration_proposals() -> int:
         eq_id = pid.replace("PROP-EQUIP-CALIB-", "", 1)
         if eq_id in active_equipment_ids:
             continue
-        if entry.get("status") == "pending_approval":
+        if entry.get("status") in ("pending_approval", "notified"):
             entry["status"] = "auto_dismissed"
             entry["dismissed_at"] = _to_zulu(datetime.now(timezone.utc))
             entry["dismiss_reason"] = "设备校准已完成或已送检，预警自动消除"
@@ -990,6 +1181,9 @@ def _scan_equipment_calibration_proposals() -> int:
 
 def _scan_no_supplier_substitution_proposals() -> int:
     """秘书巡检: 无在册供应商的物料 → 自动生成 substitution_request proposal。"""
+    if _is_rule_disabled("substitution_request"):
+        return 0
+    
     parts_without_supplier = _derive_parts_without_supplier()
 
     materials_path = os.path.join(os.path.dirname(__file__), "mock_data", "objects", "materials.json")

@@ -1,0 +1,52 @@
+{
+  "workflow_id": "equipment_calibration",
+  "name": "设备校准审批",
+  "category": "equipment_calibration",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "verify",
+      "type": "connector",
+      "name": "核实设备状态"
+    },
+    {
+      "id": "generate",
+      "type": "connector",
+      "name": "生成校准单"
+    },
+    {
+      "id": "build_receipt",
+      "type": "connector",
+      "name": "生成回执"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "generate"
+    },
+    {
+      "from": "generate",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ],
+  "globals": []
+}

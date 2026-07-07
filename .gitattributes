@@ -1,0 +1,10 @@
+# 默认按内容自动处理文本/二进制
+* text=auto
+
+# Windows 批处理必须 CRLF：否则跨机器 clone 后变 LF，
+# 中文注释会被拆碎、命令报 not recognized（双击直接失败）
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Shell 脚本必须 LF
+*.sh text eol=lf

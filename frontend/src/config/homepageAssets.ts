@@ -4,6 +4,14 @@ export const heroBannerV4 = new URL('../assets/homepage/hero-banner-v4.png', imp
 
 export type HomepageAppTone = 'red' | 'orange' | 'green' | 'teal' | 'blue' | 'purple';
 
+// 「继续查看全局」四张卡片的插画,按 entry id 映射
+export const GLOBAL_ENTRY_ICONS: Record<string, string> = {
+  events: new URL('../assets/homepage/continue/事件与风险.png', import.meta.url).href,
+  apps: new URL('../assets/homepage/continue/业务应用.png', import.meta.url).href,
+  cosmos: new URL('../assets/homepage/continue/本体图谱.png', import.meta.url).href,
+  agents: new URL('../assets/homepage/continue/数字员工.png', import.meta.url).href,
+};
+
 const APP_ICON_ASSETS: Record<string, string> = {
   '库存预警': new URL('../assets/homepage/app-icons/库存预警.png', import.meta.url).href,
   '工单滞后': new URL('../assets/homepage/app-icons/工单滞后.png', import.meta.url).href,

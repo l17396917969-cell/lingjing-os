@@ -49,15 +49,19 @@ const ACTION_LABEL: Record<string, string> = {
 
 interface Props {
   agentName?: string;
+  /** 面板标题，默认从 agentName 派生 */
+  title?: string;
 }
 
-export default function AgentWorkPanel({ agentName = 'procurement-agent' }: Props) {
+export default function AgentWorkPanel({ agentName = 'procurement-agent', title }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
   const [worker, setWorker] = useState<WorkerInfo | null>(null);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
+
+  const panelTitle = title || (agentName.endsWith('-agent') ? agentName.slice(0, -6) : agentName);
 
   const loadAgent = () => {
     setLoading(true);
@@ -92,7 +96,7 @@ export default function AgentWorkPanel({ agentName = 'procurement-agent' }: Prop
   return (
     <div className="pj-awp-root">
       <div className="pj-awp-header">
-        <span className="pj-awp-title">采购助手状态</span>
+        <span className="pj-awp-title">{panelTitle} 状态</span>
         <button
           type="button"
           className="pj-awp-link"
@@ -113,8 +117,8 @@ export default function AgentWorkPanel({ agentName = 'procurement-agent' }: Prop
         </div>
       ) : (
         <>
-          {/* 状态行（直接挂在 root，不再嵌套内卡） */}
-          {worker && (
+          {/* 状态行 */}
+          {worker ? (
             <>
               <div className="pj-awp-status-row">
                 <span className={`pj-awp-state ${STATE_CLS[worker.state] ?? ''}`}>
@@ -126,6 +130,8 @@ export default function AgentWorkPanel({ agentName = 'procurement-agent' }: Prop
                 <p className="pj-awp-last-run">上次唤醒：{formatTime(worker.last_run)}</p>
               )}
             </>
+          ) : (
+            <p className="pj-awp-logs-empty">暂无运行记录</p>
           )}
 
           {/* 最近日志 */}

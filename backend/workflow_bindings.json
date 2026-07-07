@@ -1,0 +1,8 @@
+{
+  "po_expedite": "po_expedite_v1",
+  "process_revision": "process_upgrade_v1",
+  "equipment_calibration": "equipment_calibration",
+  "permission_expire": "permission_expire",
+  "po_at_risk": "po_at_risk",
+  "early_purchase": "early_purchase"
+}

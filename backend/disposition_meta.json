@@ -1,0 +1,166 @@
+{
+  "_meta": {
+    "description": "处置语义 — ③层声明化。category_meta.py 加载此文件。",
+    "template_syntax": "{field|默认值}",
+    "scope_doc": "docs/specs/declarative_scope.md",
+    "key_axis": "proposal_category — 与 resolve_category_meta(category) 对齐。completeness ≠ proposal_category(early_purchase) 故意不同名。"
+  },
+  "equipment_calibration": {
+    "agent_label": "设备助手",
+    "agent_role": "inspector",
+    "ctx_key": "equipment_calibration_context",
+    "confirm_label": "安排送检",
+    "reject_label": "暂缓送检",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "equipment",
+      "id_field": "equipment_id",
+      "set": {
+        "calibration_status": "scheduled",
+        "calibrated_at": "{approved_at}"
+      }
+    },
+    "contextLabels": {
+      "_comment": "F1 归属 — 前端从 vm.disposition.contextLabels 读",
+      "_status": "placeholder — P1-P3 异步填充",
+      "name": "设备",
+      "calibration_due": "校准到期",
+      "days_overdue": "超期天数",
+      "location": "位置"
+    }
+  },
+  "po_expedite": {
+    "agent_label": "采购助手",
+    "agent_role": "procurement",
+    "ctx_key": "po_overdue_context",
+    "confirm_label": "发送催单",
+    "reject_label": "暂不处理",
+    "show_alternatives": true,
+    "show_po_details": true,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "po",
+      "id_field": "po_id",
+      "set": {
+        "expedite_status": "expedited",
+        "expedited_at": "{approved_at}"
+      }
+    }
+  },
+  "permission_expire": {
+    "agent_label": "安全助手",
+    "agent_role": "security",
+    "ctx_key": "permission_expire_context",
+    "confirm_label": "确认续期",
+    "reject_label": "否决续期",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "access_permission",
+      "id_field": "permission_id",
+      "set": {
+        "permission_status": "renewed",
+        "renewed_at": "{approved_at}"
+      }
+    }
+  },
+  "po_at_risk": {
+    "agent_label": "采购助手",
+    "agent_role": "procurement",
+    "ctx_key": "po_at_risk_context",
+    "confirm_label": "确认发货状态",
+    "reject_label": "暂不处理",
+    "show_alternatives": false,
+    "show_po_details": true,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "po",
+      "id_field": "po_id",
+      "set": {
+        "expedite_status": "expedited",
+        "expedited_at": "{approved_at}"
+      }
+    }
+  },
+  "early_purchase": {
+    "agent_label": "采购助手",
+    "agent_role": "procurement",
+    "ctx_key": "completeness_context",
+    "confirm_label": "提前采购",
+    "reject_label": "暂不处理",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "material",
+      "id_field": "material_id",
+      "set": {
+        "purchase_status": "expedited",
+        "expedited_at": "{approved_at}"
+      }
+    }
+  },
+  "equip_inspection": {
+    "agent_label": "设备助手",
+    "agent_role": "inspector",
+    "ctx_key": "equip_inspection_test_context",
+    "confirm_label": "安排送检",
+    "reject_label": "暂缓",
+    "confidence": "高",
+    "approve_message_tpl": "{name|设备} 送检已安排",
+    "reject_message_tpl": "已暂缓 {name|设备} 送检",
+    "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天）",
+    "reject_receipt_tpl": "已暂缓 {name|设备} 送检安排",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "equipment",
+      "id_field": "equipment_id",
+      "set": {
+        "inspection_status": "scheduled",
+        "scheduled_at": "{approved_at}"
+      }
+    },
+    "workbench": "/workbench/material-shortage"
+  },
+  "process_revision": {
+    "agent_label": "工艺助手",
+    "agent_role": "engineer",
+    "ctx_key": "process_revision_context",
+    "confirm_label": "确认执行",
+    "reject_label": "暂不执行",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "post_approve_effect": {
+      "type": "overlay",
+      "node_prefix": "route",
+      "id_field": "route_id",
+      "set": {
+        "revision_status": "executed",
+        "executed_at": "{approved_at}"
+      }
+    }
+  },
+  "test_new_cat": {
+    "confirm_label": "测试按钮"
+  },
+  "equip_test": {
+    "agent_label": "设备助手",
+    "agent_role": "inspector",
+    "ctx_key": "equip_test_context",
+    "confirm_label": "安排送检",
+    "reject_label": "暂缓",
+    "confidence": "高",
+    "approve_message_tpl": "{name|设备} 送检已安排",
+    "reject_message_tpl": "已暂缓 {name|设备} 送检",
+    "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天）",
+    "reject_receipt_tpl": "已暂缓 {name|设备} 送检安排",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "workbench": "/workbench/material-shortage"
+  }
+}

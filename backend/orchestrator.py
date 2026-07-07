@@ -64,6 +64,8 @@ from proposal_action import (  # noqa: E402
     proposal_action,
 )
 
+from workflow_engine.routes import router as _wf_router  # noqa: E402
+
 from orch_utils import (  # noqa: E402
     ark, ARK_MODEL,
     _now, _to_zulu, _parse_time,
@@ -83,6 +85,8 @@ from scan_engine import (  # noqa: E402
     _scan_permission_expire_proposals,
     _scan_equipment_calibration_proposals,
     _scan_no_supplier_substitution_proposals,
+    _cleanup_expired_notifications,
+    _scan_generic_rules,
 )
 from chat_scene import (  # noqa: E402
     _classify_scene,
@@ -128,6 +132,7 @@ def health():
 
 app.include_router(_ps_router)
 app.include_router(_pa_router)
+app.include_router(_wf_router, prefix="/orchestrator")
 
 # ── SSE subscriber registry ────────────────────────────────────────────────────
 
@@ -1271,6 +1276,16 @@ class ProcessRevisionDecisionRequest(_BaseModel):
     target_route_id: str | None = None  # APS process_routes/{id},接通真接口后写入对应路线
 
 
+@app.get("/orchestrator/rule-hit-log")
+def get_rule_hit_log(rule_id: str = None, limit: int = 100):
+    """读取规则命中日志（log_only 档位）。支持 ?rule_id=X&limit=N。"""
+    from rule_hit_log import load_rule_hits
+    hits = load_rule_hits()
+    if rule_id:
+        hits = [h for h in hits if h.get("rule_id") == rule_id]
+    return {"hits": hits[-limit:], "total": len(hits)}
+
+
 @app.get("/orchestrator/substitution/applications")
 def list_substitution_applications(status: str | None = None):
     """工艺员视角：列出替代件申请（默认全部，可按 status 过滤）。
@@ -1948,10 +1963,20 @@ async def startup():
         _scan_equipment_calibration_proposals()
     except Exception:
         pass
+    # 通用扫描：遍历 event_rules.json 中未被既有函数覆盖的新规则
+    try:
+        _scan_generic_rules()
+    except Exception:
+        pass
     for proposal_id in list(_proposal_store.keys()):
         _ensure_proposal(proposal_id)
         _sync_proposal_tracking(proposal_id)
     _rebuild_receipts_from_proposals()
+    # 清理超过留存期的知会通知
+    try:
+        _cleanup_expired_notifications()
+    except Exception:
+        pass
     _save_proposals()
     for ev in _event_registry:
         _start_poller(ev)
@@ -1959,6 +1984,70 @@ async def startup():
         if entry.get("status") == "mock_executed":
             _schedule_proposal_tracking(proposal_id)
     print(f"Orchestrator started. {len(_event_registry)} events loaded.")
+
+
+# ── 热重扫：规则保存后前端调用，无需重启 orchestrator ──
+
+# 内置 category（由既有 scan 函数驱动，不归 event_rules.json 通用规则管理，清理时跳过）
+_BUILTIN_CATEGORIES = {
+    "equipment_calibration",
+    "po_expedite", "po_at_risk", "permission_expire",
+    "process_revision", "early_purchase", "substitution_request",
+}
+
+@app.post("/orchestrator/rescan")
+def rescan():
+    """重新扫描 event_rules.json 中的通用规则，增量产出 proposal。
+    同时清理 rule_id 已从规则文件中删除的孤儿提案。"""
+    import rule_store
+    # 先跑所有内置 scan（受 _is_rule_disabled 控制）
+    try: _scan_po_overdue_proposals()
+    except Exception: pass
+    try: _scan_po_at_risk_proposals()
+    except Exception: pass
+    try: _scan_low_stock_replenish_proposals()
+    except Exception: pass
+    try: _scan_permission_expire_proposals()
+    except Exception: pass
+    try: _scan_equipment_calibration_proposals()
+    except Exception: pass
+    try: _scan_low_completeness_proposals()
+    except Exception: pass
+    try: _scan_process_revision_proposals()
+    except Exception: pass
+    try: _scan_no_supplier_substitution_proposals()
+    except Exception: pass
+    # 再跑通用规则扫描
+    count = _scan_generic_rules()
+    # 清理孤儿提案：rule_id 不在当前 event_rules.json 中的提案
+    # 内置 scan 函数产出的提案没有 rule_id（如 equipment_calibration, po_expedite 等），不碰。
+    try:
+        current_rules = rule_store.load_rule_dicts()
+        valid_rule_ids = {r.get("rule_id") for r in current_rules if r.get("rule_id") and r.get("enabled") is not False}
+        valid_categories = {r.get("emit", {}).get("category") for r in current_rules if r.get("emit", {}).get("category") and r.get("enabled") is not False}
+        removed = 0
+        for pid in list(_proposal_store.keys()):
+            entry = _proposal_store.get(pid, {})
+            rid = entry.get("rule_id")
+            cat = entry.get("category", "")
+            # 只清理通用规则产出的提案：有 rule_id 但不匹配，或无 rule_id 但 category 能匹配到已删除的规则
+            if rid and rid not in valid_rule_ids:
+                del _proposal_store[pid]
+                removed += 1
+            # 兜底：rule_id 为 None/nil 的提案，若 category 既不匹配任何规则也不在内置白名单中，视为孤儿
+            elif not rid and cat and cat not in valid_categories:
+                # 内置 category 白名单（不由 event_rules.json 驱动，不受清理影响）
+                if cat not in _BUILTIN_CATEGORIES:
+                    del _proposal_store[pid]
+                    removed += 1
+        if removed:
+            _save_proposals()
+    except Exception:
+        import traceback
+        print("[rescan cleanup error]", traceback.format_exc())
+        removed = 0
+    _rebuild_receipts_from_proposals()
+    return {"code": 0, "message": f"rescanned, {count} new, {removed} removed"}
 
 
 if __name__ == "__main__":

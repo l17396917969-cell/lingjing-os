@@ -19,7 +19,7 @@ _PARENT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _PARENT_DIR not in _sys.path:
     _sys.path.insert(0, _PARENT_DIR)
 import data_helpers
-from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category
+from ontology.card_scenarios import CARD_SCENARIOS, scenario_for, scenario_by_category, SCENARIO_ROLLUP, EVENT_PREFIX_ROLLUP
 import role_registry as _role_reg
 import rule_store as _rule_store
 from collections import deque
@@ -30,6 +30,10 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
+
+from ontology.dashboard_profile import (
+    DASHBOARD_PROFILES, DashboardProfile, CardDescriptor, DataKey,
+)
 
 try:
     from neo4j import GraphDatabase
@@ -1313,12 +1317,16 @@ APP_META: dict[str, dict] = {
         "ontology_nodes": ["obj:BOM", "obj:BOMLine", "obj:Product", "obj:WorkOrder"],
         "appSummary": "检测 BOM 结构异常与物料配置冲突",
     },
+    "equipment-calibration": {
+        "appName": "设备校准与巡检",
+        "icon": "wrench",
+        "color": "blue",
+        "ontology_nodes": ["obj:Equipment"],
+        "appSummary": "监控设备校准超期，确保量测合规",
+    },
 }
 
 # ── Business domain mapping ───────────────────────────────────────────────────
-#
-# Maps appId → business domain label.  Used for judgement.topDomains and
-# recommendations grouping.  One source of truth — do not duplicate in helpers.
 
 _APP_DOMAIN_MAP: dict[str, str] = {
     "material-shortage": "供应链保障",
@@ -1326,6 +1334,7 @@ _APP_DOMAIN_MAP: dict[str, str] = {
     "supplier-mgmt":     "供应链保障",
     "production-orders": "生产执行",
     "bom-exception":     "生产执行",
+    "equipment-calibration": "设备保障",
     "equipment-fault":   "设备保障",
     "equipment-maint":   "设备保障",
     "equipment-monitor": "设备保障",
@@ -1544,14 +1553,27 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# ── 风险等级阈值 — 模块级常量，不在代码里写裸数字 ──
+_SUPPLIER_DELTA_HIGH = -0.10   # 履约率下降超过 10% → high
+_SUPPLIER_DELTA_MEDIUM = -0.05 # 履约率下降超过 5% → medium
+_SUPPLIER_PO_COUNT_HIGH = 3    # 逾期 PO >= 3 张 → high
+_SUPPLIER_PO_COUNT_MEDIUM = 1  # 逾期 PO >= 1 张 → medium
+
+_GAP_CRITICAL_RATIO = 0.7   # 缺口超过安全库存 70% → critical
+_GAP_MEDIUM_RATIO = 0.3     # 缺口超过安全库存 30% → medium
+
+
 class _SourceData:
     """Raw data fetched from WMS/MES, with per-source error tracking."""
-    __slots__ = ("low_stock", "work_orders", "all_parts", "suppliers", "errors")
+    __slots__ = ("low_stock", "work_orders", "all_parts", "suppliers",
+                 "purchase_orders", "materials", "errors")
     def __init__(self):
         self.low_stock: list = []
         self.work_orders: list = []
         self.all_parts: list = []
         self.suppliers: list = []
+        self.purchase_orders: list = []
+        self.materials: list = []
         self.errors: dict = {}
 
 
@@ -1609,7 +1631,8 @@ def _fetch_source_data(*, need_parts=False, need_suppliers=False) -> "_SourceDat
     """
     src = _SourceData()
 
-    from config import DATA_SOURCE
+    import os as _os
+    DATA_SOURCE = _os.getenv("DATA_SOURCE", "mock")
     if DATA_SOURCE == "mock":
         return _fetch_source_data_from_mock(src, need_parts=need_parts, need_suppliers=need_suppliers)
 
@@ -1671,12 +1694,24 @@ def _fetch_source_data_from_mock(src, *, need_parts=False, need_suppliers=False)
             src.errors["wms_parts"] = str(exc)
             logger.warning("mock parts failed: %s", exc)
 
-    if need_suppliers:
-        try:
-            src.suppliers = data_helpers.mock_suppliers()
-        except Exception as exc:
-            src.errors["wms_suppliers"] = str(exc)
-            logger.warning("mock suppliers failed: %s", exc)
+    # 首页态势仪表盘需要——mock场景下 suppliers / purchase_orders / materials 全量加载
+    try:
+        src.suppliers = data_helpers.mock_suppliers()
+    except Exception as exc:
+        src.errors["wms_suppliers"] = str(exc)
+        logger.warning("mock suppliers failed: %s", exc)
+
+    try:
+        src.purchase_orders = data_helpers.mock_purchase_orders()
+    except Exception as exc:
+        src.errors["wms_purchase_orders"] = str(exc)
+        logger.warning("mock purchase_orders failed: %s", exc)
+
+    try:
+        src.materials = data_helpers.mock_materials()
+    except Exception as exc:
+        src.errors["wms_materials"] = str(exc)
+        logger.warning("mock materials failed: %s", exc)
 
     return src
 
@@ -1696,6 +1731,8 @@ def _build_scenario_events(scn, now: str) -> list:
     except Exception:
         return events
 
+    _tpl = _get_event_template(scn.key)
+
     for p in proposals:
         if not isinstance(p, dict):
             continue
@@ -1704,10 +1741,48 @@ def _build_scenario_events(scn, now: str) -> list:
         if p.get("status") != "pending_approval":
             continue
         ctx = p.get(scn.context_key) or {}
-        evt = scn.event_factory(ctx, p, now)
+
+        if _tpl:
+            evt = _render_from_template(_tpl, ctx, now)
+        else:
+            evt = scn.event_factory(ctx, p, now)
         if evt is not None:
             events.append(evt)
     return events
+
+
+# ── P1: 声明化辅助函数 ──
+
+_EVENT_TEMPLATES: dict = {}
+
+
+def _load_event_templates() -> dict:
+    """event_templates.json 内存缓存，首次访问时加载。"""
+    global _EVENT_TEMPLATES
+    if not _EVENT_TEMPLATES:
+        import json, os
+        _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "event_templates.json")
+        try:
+            with open(_path, "r", encoding="utf-8") as fh:
+                _EVENT_TEMPLATES = json.load(fh)
+        except Exception:
+            _EVENT_TEMPLATES = {}
+    return _EVENT_TEMPLATES
+
+
+def _get_event_template(key: str) -> dict | None:
+    """获取场景的事件模板，无模板返回 None（走旧 factory）。"""
+    templates = _load_event_templates()
+    tpl = templates.get(key)
+    if tpl and isinstance(tpl, dict) and not key.startswith("_"):
+        return tpl
+    return None
+
+
+def _render_from_template(tpl: dict, ctx: dict, now: str) -> dict | None:
+    """用声明式模板渲染事件 dict。"""
+    from event_renderer import render_event
+    return render_event(tpl, ctx, now)
 
 
 def _warn_priority_thresholds() -> list[dict]:
@@ -2105,6 +2180,67 @@ def _build_events_and_summary(src: _SourceData) -> tuple:
         existing["pendingCount"] = existing.get("pendingCount", 0) + len(revision_events)
         apps_summary["process-route"] = existing
     _ts2 = time.time()
+
+    # 7.5. P4 G1: 通用规则 proposal→event 回退
+    # CARD_SCENARIOS 不覆盖的 category，从 event_templates.json 渲染事件。
+    # 含 K1 准入闸（priority=P1）、K3 agentRole 注入、K8 eventCode 隔离、C2 eventId 对齐、C8 appId 兜底
+    _known_categories = {scn.proposal_category for scn in CARD_SCENARIOS if scn.proposal_category}
+    _known_categories.add("process_revision")
+    try:
+        _all_props = _get_proposals_cached()
+        _templates = _load_event_templates()
+        _generic_count = 0
+        for _prop in _all_props:
+            if not isinstance(_prop, dict):
+                continue
+            _cat = _prop.get("category", "")
+            if not _cat or _cat in _known_categories:
+                continue
+            if _prop.get("status") != "pending_approval":
+                continue
+            _tpl = _templates.get(_cat) if isinstance(_templates, dict) else None
+            if not _tpl or not isinstance(_tpl, dict) or _cat.startswith("_"):
+                continue
+            # 取 proposal 的 context（{rule_id}_context 或 *_context）
+            _rule_id = _prop.get("rule_id") or _cat
+            _ctx = _prop.get(f"{_rule_id}_context") or {}
+            if not _ctx:
+                for _k, _v in _prop.items():
+                    if _k.endswith("_context") and isinstance(_v, dict):
+                        _ctx = _v
+                        break
+            if not _ctx:
+                continue
+            from event_renderer import render_event as _render_evt
+            _evt = _render_evt(_tpl, _ctx, now)
+            if not _evt:
+                continue
+            # C2+K8: eventId/eventCode 强制对齐 proposal，隔离前缀
+            _evt["category"] = _cat  # P4 G5: 供 targetPath 和 downstream 消费
+            _evt["id"] = _prop["eventId"]
+            _evt["eventId"] = _prop["eventId"]
+            _evt["eventCode"] = _prop["eventId"]
+            # K1: 保证过 _is_decision_item（requires_human_decision 要求 P1 或 critical）
+            if not _evt.get("priority"):
+                _evt["priority"] = "P1"
+            if not _evt.get("businessImpactLevel"):
+                _evt["businessImpactLevel"] = "high"
+            # K3: agentRole 从 proposal 注入
+            if _prop.get("agentRole") and not _evt.get("agentRole"):
+                _evt["agentRole"] = _prop["agentRole"]
+            # C8: appId 未注册时用 category
+            if not _evt.get("appId") or _evt["appId"] not in APP_META:
+                _evt["appId"] = _cat
+            events.append(_evt)
+            _generic_count += 1
+            _app_id = _evt.get("appId", _cat)
+            _ex = apps_summary.get(_app_id, {})
+            _ex["eventCount"] = _ex.get("eventCount", 0) + 1
+            _ex["highPriorityCount"] = _ex.get("highPriorityCount", 0) + 1
+            _ex["pendingCount"] = _ex.get("pendingCount", 0) + 1
+            apps_summary[_app_id] = _ex
+    except Exception:
+        pass
 
     # 8. P1a 物料维度提前补货:把已有 PROP-EARLY-WARN proposal 对应的 EVT-WARN 升级 priority
     # 让它通过 _is_decision_item 准入(EVT-WARN 默认 P2,加了 proposal 才升级 P1)
@@ -2584,6 +2720,77 @@ def get_live_events(
 
 # ── GET /ontology/events/overview ────────────────────────────────────────────
 
+# ── 周同比趋势辅助函数 ──────────────────────────────────────────────────────
+
+def _event_category(evt: dict) -> str | None:
+    """事件 → 显示分组 key。先查 scenario 注册表，未命中按前缀查 EVENT_PREFIX_ROLLUP。"""
+    code = str(evt.get("eventCode", evt.get("id", "")))
+    data = evt.get("data") or {}
+
+    # 先查 scenario 注册表
+    scn = scenario_for(code, data)
+    if scn is not None:
+        m = SCENARIO_ROLLUP.get(scn.key)
+        if m:
+            return m[0]  # 显示分组 key
+
+    # 未命中：按事件前缀匹配（覆盖 EVT-MISS / EVT-WARN / EVT-URG 等内联构建器）
+    for prefix, m in EVENT_PREFIX_ROLLUP.items():
+        if code.startswith(prefix):
+            return m[0]
+
+    return None
+
+
+def _load_trend_baselines() -> dict:
+    """加载周同比基准数据。"""
+    import os as _os
+    _path = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)),
+                          "mock_data", "trend_baselines.json")
+    try:
+        with open(_path, "r", encoding="utf-8") as f:
+            return json.load(f) or {}
+    except Exception:
+        return {}
+
+
+def _build_weekly_delta(events: list) -> dict:
+    """按事件分类统计当前数量，对比 trend_baselines.json 的基准值。"""
+    baselines = _load_trend_baselines()
+    role_baselines = baselines.get("procurement", {})
+
+    current: dict[str, int] = {}
+    for e in events:
+        cat = _event_category(e)
+        if cat:
+            current[cat] = current.get(cat, 0) + 1
+
+    # 两张表合并取所有分组 key + label
+    all_rollup = {**SCENARIO_ROLLUP, **EVENT_PREFIX_ROLLUP}
+    all_keys = sorted(set(v[0] for v in all_rollup.values()))
+
+    deltas = {}
+    for key in all_keys:
+        baseline = role_baselines.get(key, 0)
+        cur = current.get(key, 0)
+        label = next((v[1] for v in all_rollup.values() if v[0] == key), key)
+        delta_val = cur - baseline
+        if delta_val > 0:
+            direction = "up"
+        elif delta_val < 0:
+            direction = "down"
+        else:
+            direction = "flat"
+        deltas[key] = {
+            "key": key,
+            "label": label,
+            "current": cur,
+            "previous": baseline,
+            "delta": delta_val,
+            "direction": direction,
+        }
+    return deltas
+
 @app.get("/ontology/events/overview")
 def get_events_overview(
     keyword: Optional[str] = Query(None),
@@ -2710,6 +2917,7 @@ def get_events_overview(
             "pendingCountTrend24h": _get_trend_series("pending"),
             "escalatedCountTrend24h": _get_trend_series("escalating"),
             "totalEventsTrend24h": _get_trend_series("total"),
+            "weeklyDelta": _build_weekly_delta(events),
             "_note": (
                 "趋势快照从服务启动后开始逐小时积累，最多保留24个点。"
                 f"当前已积累 {len(_TREND_SNAPSHOTS)} 个点。"
@@ -3021,6 +3229,225 @@ def _build_summary_items(events: list, src: _SourceData) -> list[str]:
     return items[:3] if items else ["当前暂无可展示的事实摘要，请稍后刷新。"]
 
 
+# ── 供应商风险聚合 ──────────────────────────────────────────────────────────
+
+def _build_supplier_risk(src: "_SourceData", role: str) -> dict:
+    """聚合供应商风险数据：逾期 PO 分组、履约率变化、风险等级判定。"""
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    # 1. 从 src.purchase_orders 找逾期 PO
+    overdue_pos = [
+        po for po in src.purchase_orders
+        if po.get("expected_arrival", "") < today_str
+        and po.get("status") != "Complete"
+    ]
+
+    # 2. 按 supplier_id 分组
+    po_by_supplier: dict[str, list] = {}
+    for po in overdue_pos:
+        sid = po.get("supplier_id", "")
+        if sid:
+            po_by_supplier.setdefault(sid, []).append(po)
+
+    # 3. 建立 supplier_id → supplier 索引
+    sup_by_id = {s.get("supplier_id", ""): s for s in src.suppliers if s.get("supplier_id")}
+
+    suppliers: list[dict] = []
+    for sid, sup in sup_by_id.items():
+        overdue_count = len(po_by_supplier.get(sid, []))
+        risk_flag = sup.get("risk_flag", "none")
+        on_time_rate = sup.get("on_time_rate") or 0
+        on_time_rate_prev = sup.get("on_time_rate_prev") or on_time_rate
+
+        # 4. 只返回有逾期 PO 或 risk_flag != "none" 的供应商
+        if overdue_count == 0 and risk_flag == "none":
+            continue
+
+        # 5. 计算 delta_pct
+        delta = on_time_rate - on_time_rate_prev
+        delta_pct = round(delta * 100)
+        if delta_pct > 0:
+            direction = "up"
+        elif delta_pct < 0:
+            direction = "down"
+        else:
+            direction = "flat"
+
+        # 6. 判定 risk_level
+        if delta <= _SUPPLIER_DELTA_HIGH or overdue_count >= _SUPPLIER_PO_COUNT_HIGH:
+            risk_level = "high"
+        elif delta <= _SUPPLIER_DELTA_MEDIUM or overdue_count >= _SUPPLIER_PO_COUNT_MEDIUM:
+            risk_level = "medium"
+        else:
+            risk_level = "low"
+
+        suppliers.append({
+            "supplier_id": sid,
+            "supplier_name": sup.get("name", sid),
+            "on_time_rate": on_time_rate,
+            "on_time_rate_prev": on_time_rate_prev,
+            "delta_pct": delta_pct,
+            "direction": direction,
+            "overdue_po_count": overdue_count,
+            "risk_flag": risk_flag,
+            "risk_level": risk_level,
+        })
+
+    # 7. 按 risk_level 排序：high > medium > low
+    risk_order = {"high": 0, "medium": 1, "low": 2}
+    suppliers.sort(key=lambda s: risk_order.get(s["risk_level"], 3))
+
+    return {"suppliers": suppliers}
+
+
+# ── 物料缺口聚合 ────────────────────────────────────────────────────────────
+
+def _build_material_gaps(src: "_SourceData", role: str) -> dict:
+    """聚合物料缺口数据：库存缺口、受影响工单、替代件查询。"""
+    # 建立 mo_part → mo 的索引（从 mo_part_links 反查）
+    # target 是 part:xxx，source 是 mo:xxx
+    part_mo_count: dict[str, set] = {}
+    for link in data_helpers._load_all_links():
+        if link.get("link_type") == "CONSUMES":
+            tgt = link.get("target", "")
+            src_id = link.get("source", "")
+            if tgt and src_id:
+                part_mo_count.setdefault(tgt, set()).add(src_id)
+
+    # 建立 part_id → has_substitute 索引
+    part_has_sub: dict[str, bool] = {}
+    for link in data_helpers._load_all_links():
+        if link.get("link_type") == "CAN_REPLACE":
+            src_id = link.get("source", "")
+            if src_id:
+                part_has_sub[src_id] = True
+
+    gaps: list[dict] = []
+    for ls in src.low_stock:
+        ls_name = ls.get("name", "")
+        in_stock_val = ls.get("in_stock", 0)
+        min_stock_val = ls.get("minimum_stock", 0)
+        gap_qty = max(min_stock_val - in_stock_val, 0)
+        if gap_qty <= 0:
+            continue
+
+        # 从 materials 找匹配的物料获取更完整信息
+        part_name = ls_name
+        matched_mat = next(
+            (m for m in src.materials if m.get("part_name") == ls_name
+             or m.get("id", "").endswith(ls_name)),
+            None,
+        )
+        if matched_mat:
+            part_name = matched_mat.get("part_name", ls_name)
+            in_stock_val = matched_mat.get("in_stock", in_stock_val)
+            min_stock_val = matched_mat.get("min_stock", min_stock_val)
+            gap_qty = max(min_stock_val - in_stock_val, 0)
+
+        # affected_mo_count 从 mo_part_links 反查
+        part_id = f"part:{part_name}"
+        mo_set = part_mo_count.get(part_id, set())
+        affected_mo_count = len(mo_set)
+
+        # has_substitute 从 part_substitution_links 判断
+        has_sub = part_has_sub.get(part_id, False)
+
+        # severity: gap_ratio > _GAP_CRITICAL_RATIO → critical
+        gap_ratio = gap_qty / min_stock_val if min_stock_val > 0 else 1.0
+        if gap_ratio >= _GAP_CRITICAL_RATIO:
+            severity = "critical"
+        elif gap_ratio >= _GAP_MEDIUM_RATIO:
+            severity = "medium"
+        else:
+            severity = "low"
+
+        gaps.append({
+            "part_name": part_name,
+            "in_stock": int(in_stock_val),
+            "min_stock": int(min_stock_val),
+            "gap_qty": gap_qty,
+            "severity": severity,
+            "affected_mo_count": affected_mo_count,
+            "has_substitute": has_sub,
+        })
+
+    # 按 severity 排序
+    sev_order = {"critical": 0, "medium": 1, "low": 2}
+    gaps.sort(key=lambda g: sev_order.get(g["severity"], 3))
+
+    return {"gaps": gaps}
+
+
+# ── 驳回模式/等待固化 ────────────────────────────────────────────────────────
+
+def _build_rejection_pattern(role: str = "engineer") -> dict:
+    """从 engineer 决策卡中提取驳回率统计。"""
+    resp = _build_engineer_decision_items(role)
+    items = resp.items
+
+    total = 0
+    rejected = 0
+    by_part: dict[str, dict] = {}
+    for i in items:
+        hint = i.get("rejectionRateHint") or {}
+        t = hint.get("total", 0)
+        r = hint.get("rejected", 0)
+        total += t
+        rejected += r
+        if r > 0:
+            pn = i.get("partName") or "未知物料"
+            if pn not in by_part:
+                by_part[pn] = {"rejected_count": 0, "total_count": 0}
+            by_part[pn]["rejected_count"] += r
+            by_part[pn]["total_count"] += t
+
+    rate = round(rejected / total * 100, 1) if total > 0 else 0
+    top = sorted(by_part.items(), key=lambda x: -x[1]["rejected_count"])[:3]
+
+    return {
+        "overall": {
+            "total": total,
+            "rejected": rejected,
+            "rate_pct": rate,
+            "trend": "up" if rate > 10 else "flat",
+        },
+        "top_rejected_parts": [
+            {
+                "part_name": pn,
+                "rejected_count": d["rejected_count"],
+                "total_count": d["total_count"],
+                "primary_reason": "",
+            }
+            for pn, d in top
+        ],
+    }
+
+
+def _build_pattern_candidates(role: str = "engineer") -> dict:
+    """从 engineer 决策卡中筛选 process_revision 类型的候选经验。"""
+    resp = _build_engineer_decision_items(role)
+    items = resp.items
+
+    candidates = []
+    for i in items:
+        if i.get("proposalCategory") != "process_revision":
+            continue
+        candidates.append({
+            "proposal_id": i.get("proposalId", ""),
+            "pattern_code": i.get("patternPrimaryCode") or "",
+            "title": f"{i.get('partName') or '同类件'} 类件经验可固化",
+            "description": (
+                f"{i.get('patternTotalSamples') or 0} 次提案 / "
+                f"主因 {i.get('patternPrimaryCode') or '—'}，"
+                f"建议评估是否固化进 {i.get('applicableRouteHint') or '对应规程'}"
+            ),
+            "applicable_route": i.get("applicableRouteHint") or "",
+            "sample_count": i.get("patternTotalSamples") or 0,
+        })
+
+    return {"candidates": candidates, "total_count": len(candidates)}
+
+
 def _build_judgement(events: list) -> list[dict]:
     """结构化判断项 — 解释"这说明什么"
 
@@ -3136,7 +3563,50 @@ def _build_judgement(events: list) -> list[dict]:
         },
     })
 
+    # ── 追加：基于聚合端点结果的解读（不直接遍历 src）────
+    _append_supplier_insight(items)     # 消费 _build_supplier_risk() 的返回
+    _append_cross_order_insight(items)  # 消费 _build_material_gaps() 的返回
+
     return items
+
+
+def _append_supplier_insight(items: list):
+    """履约率下滑的供应商 → 调用已有的 supplier-risk 聚合。"""
+    src = _fetch_source_data_cached()
+    risk_data = _build_supplier_risk(src, "procurement")
+    for supplier in risk_data.get("suppliers", []):
+        if supplier["risk_level"] == "high":
+            items.append({
+                "type": "supplier_decline",
+                "title": (
+                    f"{supplier['supplier_name']} 履约率从 {int(supplier['on_time_rate_prev'] * 100)}% "
+                    f"降至 {int(supplier['on_time_rate'] * 100)}%，"
+                    f"当前 {supplier['overdue_po_count']} 张 PO 逾期"
+                ),
+                "content": "该供应商已触发高风险标记，建议评估备选方案。",
+                "priority": 1,
+            })
+
+
+def _append_cross_order_insight(items: list):
+    """同一物料阻塞多张工单 → 调用已有的 material-gaps 聚合。"""
+    src = _fetch_source_data_cached()
+    gap_data = _build_material_gaps(src, "procurement")
+    for gap in gap_data.get("gaps", []):
+        if gap["affected_mo_count"] >= 2 and gap["severity"] in ("critical", "medium"):
+            items.append({
+                "type": "cross_order_impact",
+                "title": (
+                    f"{gap['part_name']} 缺口 {gap['gap_qty']} 件，"
+                    f"同时阻塞 {gap['affected_mo_count']} 张工单，"
+                    f"建议统一处置而非逐张催单。"
+                ),
+                "content": (
+                    f"当前库存 {gap['in_stock']} 件，安全线 {gap['min_stock']} 件，"
+                    f"{'有替代件可用' if gap['has_substitute'] else '暂无替代件'}。"
+                ),
+                "priority": 2,
+            })
 
 
 # ── Domain metadata for workDomains ──────────────────────────────────────────
@@ -3769,7 +4239,7 @@ def _preview(data: object) -> str:
 
 # ── Home Intent Expand ────────────────────────────────────────────────────────
 
-from home_intent import IntentExpandRequest, build_intent_expand
+from ontology.home_intent import IntentExpandRequest, build_intent_expand
 
 @app.post("/api/home/intent/expand")
 def home_intent_expand(req: IntentExpandRequest):
@@ -3956,10 +4426,14 @@ def _build_primary_action(evt: dict) -> dict:
         return {"label": "确认续期", "type": "confirm"}
     elif app_id == "equipment-calibration":
         return {"label": "安排送检", "type": "confirm"}
-    return {"label": "查看详情", "type": "review"}
+    # P4: 通用回退 — 从 disposition_meta 取 confirm_label
+    from category_meta import resolve_category_meta
+    _gm = resolve_category_meta(evt.get("category", evt.get("appId", "")))
+    _label = _gm.get("confirm_label", "查看详情") if _gm else "查看详情"
+    return {"label": _label, "type": "confirm"}
 
 
-def _fetch_proposal_statuses_by_event() -> dict[str, list[str]]:
+def _fetch_proposal_statuses_by_event():
     try:
         proposals = _get_proposals_cached()
     except Exception:
@@ -4036,7 +4510,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             return True
         app_id = e.get("appId", "")
         card_role = _APP_TO_AGENT.get(app_id, ("", ""))[0]
-        # 无明确归属的卡(兜底 planner 等)对所有非 admin 角色保持原可见性,避免误伤
+        # P4 K3: 无注册 appId 时，用 event 自身的 agentRole 回退
+        if not card_role:
+            card_role = e.get("agentRole", "")
         if not card_role:
             return True
         return card_role == role
@@ -4097,8 +4573,15 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
     items = []
     for evt in decision_events[:10]:
         app_id = evt.get("appId", "")
-        agent_info = _APP_TO_AGENT.get(app_id, ("planner", "排程助手"))
-        agent_role, agent_label = agent_info
+        agent_info = _APP_TO_AGENT.get(app_id)
+        if agent_info:
+            agent_role, agent_label = agent_info
+        else:
+            # P4 K3: 未知 appId → 用 resolve_category_meta 回退
+            from category_meta import resolve_category_meta
+            _rm = resolve_category_meta(evt.get("category", ""))
+            agent_role = evt.get("agentRole") or _rm.get("agent_role", "procurement")
+            agent_label = _rm.get("agent_label", "系统助手")
 
         # 提取核心数据，重构 summary 为业务语言（不是堆数据）
         part_name = (evt.get("affectedEntity") or evt.get("partName") or "").strip()
@@ -4117,6 +4600,11 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # 业务化 summary
         if scn is not None:
             summary = scn.summary(data, part_name)
+        elif evt.get("title"):
+            # P4 G1: 通用 category — 用模板 title 作摘要（与 scn.summary 一致），businessSummary 为详情
+            summary = evt["title"][:60]
+        elif evt.get("businessSummary"):
+            summary = evt["businessSummary"][:60]
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
         elif part_name:
@@ -4245,10 +4733,40 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             item["deepQuery"] = scn.deep_query(item)
             item["targetPath"] = scn.detail_route(item)
         else:
-            item["metaChips"] = None
+            # P4 G1: 通用 category — 从事件 subtitle 拆分 metaChips（如"原定校准 X，位置 Y"）
+            _sub = evt.get("subtitle", "")
+            item["metaChips"] = [s.strip() for s in _sub.split("，") if s.strip()] if _sub else None
             item["deepQuery"] = None
-            item["targetPath"] = None
+            # P4 G5: 通用 category → 从 disposition_meta 读 workbench 构造 targetPath
+            _cat = evt.get("category") or rec.get("path") if rec else None
+            if _cat:
+                from category_meta import resolve_category_meta
+                _gm = resolve_category_meta(_cat)
+                _wb = _gm.get("workbench", "/workbench/material-shortage")
+                _qs = []
+                if item.get("proposalId"):
+                    _qs.append(f"proposalId={item['proposalId']}")
+                if item.get("sourceEventId"):
+                    _qs.append(f"eventId={item['sourceEventId']}")
+                item["targetPath"] = f"{_wb}?{'&'.join(_qs)}" if _qs else _wb
+            else:
+                item["targetPath"] = None
         if rec:
+            # P4: 通用 category — path_label/confidence/reason 从配置/模板取值
+            if scn is None and isinstance(rec, dict):
+                from category_meta import resolve_category_meta
+                _gm = resolve_category_meta(evt.get("category", ""))
+                if _gm:
+                    _override = {}
+                    if _gm.get("confirm_label"):
+                        _override["path_label"] = _gm["confirm_label"]
+                    if _gm.get("confidence"):
+                        _override["confidence"] = _gm["confidence"]
+                    # 系统建议：用模板 businessSummary 替代规则 description 死文案
+                    if evt.get("businessSummary"):
+                        _override["reason"] = evt["businessSummary"]
+                    if _override:
+                        rec = {**rec, **_override}
             item["recommendation"] = rec
         items.append(item)
 
@@ -4678,6 +5196,8 @@ def _build_agent_timeline(events: list, role: str = "") -> list:
             _quality_timeline(items, role_events, meta, now)
         elif agent_role == "inspector":
             _inspector_timeline(items, role_events, meta, now)
+        elif agent_role == "security":
+            _security_timeline(items, role_events, meta, now)
         elif agent_role == "workshop_supervisor":
             _workshop_supervisor_timeline(items, role_events, meta, now)
 
@@ -4717,10 +5237,12 @@ def _merge_orchestrator_receipts(items: list) -> list:
         timestamp = str(receipt.get("timestamp", "")).strip() or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
         is_substitution = (category == "substitution_request")
-        # agent 角色取自 category_meta 注册表（唯一真相源），未注册 category 回落采购助手
-        from category_meta import agent_role_for, agent_label_for
-        agent_role = agent_role_for(category)
-        agent_label = agent_label_for(category)
+        # P4 G3: agent 角色取自 resolve_category_meta（CATEGORY_META + disposition_meta），
+        # 未注册 category 回落采购助手
+        from category_meta import resolve_category_meta
+        _rm = resolve_category_meta(category)
+        agent_role = _rm.get("agent_role", "procurement") if _rm else "procurement"
+        agent_label = _rm.get("agent_label", "采购助手") if _rm else "采购助手"
 
         # 描述符注册表承接：permission_expire / equipment_calibration 的回执文案查表（receipt 非 None）。
         # po_expedite/po_at_risk 等 category 虽命中 key，但 receipt=None → rc=None → 走采购默认 else。[[card_scenarios]]
@@ -4766,17 +5288,17 @@ def _merge_orchestrator_receipts(items: list) -> list:
             else:
                 action = f"系统：{part_name} 替代件被驳回，已生成新的决策建议"
         else:
-            # 采购流程文案
+            # P4 G3: 通用回退 — 用 resolve_category_meta 取 agent，不再硬编码"采购助手"
             if status == "mock_executed":
-                action = f"采购助手：已下单 {part_name}"
+                action = f"{agent_label}：已下单 {part_name}"
             elif status == "tracking_progress" and tracking_step == "supplier_confirmed":
-                action = f"采购助手：供应商已确认 {part_name} 补货"
+                action = f"{agent_label}：供应商已确认 {part_name} 补货"
             elif status == "tracking_progress" and tracking_step == "in_transit":
-                action = f"采购助手：{part_name} 已在途"
+                action = f"{agent_label}：{part_name} 已在途"
             elif status == "tracking_progress" and tracking_step == "delivered":
-                action = f"采购助手：{part_name} 已到货"
+                action = f"{agent_label}：{part_name} 已到货"
             elif status == "rejected":
-                action = f"采购助手：已记录否决（{proposal_id}），本次不处理"
+                action = f"{agent_label}：已记录否决（{proposal_id}），本次不处理"
 
         if not action:
             continue
@@ -4787,7 +5309,7 @@ def _merge_orchestrator_receipts(items: list) -> list:
         elif rc is not None:
             trigger_text = rc["trigger"]
         else:
-            trigger_text = f"{part_name} 直采订单进度"
+            trigger_text = f"{part_name} {agent_label}处置进度"
 
         # 阶段标签：用于前端按 event 分组时显示阶段链
         stage_label = None
@@ -4828,6 +5350,7 @@ def _merge_orchestrator_receipts(items: list) -> list:
             ),
             "status": "done",
             "eventId": event_id or None,
+            "proposalId": proposal_id or None,
             "partName": part_name if part_name != "该物料" else None,
             "category": category,
             "stage": stage_label,
@@ -5018,6 +5541,38 @@ def _inspector_timeline(items: list, events: list, meta: dict, now):
         })
 
 
+def _security_timeline(items: list, events: list, meta: dict, now):
+    """T5: 安全助手时间轴——权限续期事件。"""
+    from datetime import timedelta
+    if events:
+        expire_events = [e for e in events if e.get("appId") == "facility-access"]
+        count = len(expire_events)
+        person = expire_events[0].get("affectedEntity", "相关人员") if expire_events else "相关人员"
+        items.append({
+            "id": "timeline-security-summary",
+            "time": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": f"权限台账扫描完成，{count} 条待续期",
+            "trigger": "每日 09:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "in_progress" if count > 0 else "done",
+        })
+    else:
+        items.append({
+            "id": "timeline-security-empty",
+            "time": (now - timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "agentRole": meta["agentRole"],
+            "agentLabel": meta["agentLabel"],
+            "action": "权限台账扫描完成，当前无待续期人员",
+            "trigger": "每日 09:00 节拍触发",
+            "evidenceLabel": None,
+            "evidenceUrl": None,
+            "status": "done",
+        })
+
+
 def _workshop_supervisor_timeline(items: list, events: list, meta: dict, now):
     if events:
         count = len(events)
@@ -5056,9 +5611,9 @@ class GlobalSummaryResponse(BaseModel):
     eventsToday: int = 0
     agentsRunning: int = 0
     appsPending: int = 0
-    configPending: int = 0
 
 
+# ── 用户操作
 # ── 用户操作产生的 timeline 条目（内存存储，重启丢失，后续接数据库） ──
 _user_timeline_items: list[dict] = []
 
@@ -5085,6 +5640,7 @@ def _build_event_groups(items: list, events: list) -> list:
             continue
         g = groups.setdefault(eid, {
             "eventId": eid,
+            "proposalId": item.get("proposalId"),
             "partName": item.get("partName") or event_meta.get(eid, {}).get("partName") or "",
             "severity": event_meta.get(eid, {}).get("severity", "normal"),
             "title": event_meta.get(eid, {}).get("title", ""),
@@ -5179,6 +5735,8 @@ def post_home_agent_timeline(item: dict):
         "evidenceLabel": item.get("evidenceLabel") or None,
         "evidenceUrl": item.get("evidenceUrl") or None,
         "status": str(item.get("status", "done")).strip(),
+        "eventId": str(item.get("eventId", "")).strip() or None,
+        "proposalId": str(item.get("proposalId", "")).strip() or None,
     }
     # 去重：同 id 不重复写入
     if not any(e["id"] == entry["id"] for e in _user_timeline_items):
@@ -5202,7 +5760,12 @@ def get_home_global_summary():
     decision_events = [e for e in events if _is_decision_item(e)]
     apps_pending = len(decision_events)
 
-    config_pending = 0
+    # 本体图谱节点数
+    # 保证首页卡片数字与点进 /cosmos 后看到的「在管对象」一致
+    try:
+        cosmos_nodes = len(data_helpers._load_all_objects())
+    except Exception:
+        cosmos_nodes = None
 
     return {
         "code": 0,
@@ -5211,9 +5774,64 @@ def get_home_global_summary():
             "eventsToday": events_today,
             "agentsRunning": agents_running,
             "appsPending": apps_pending,
-            "configPending": config_pending,
+            "cosmosNodes": cosmos_nodes,
         },
     }
+
+
+# ── GET /api/v1/home/supplier-risk ──────────────────────────────────────────
+
+@app.get("/api/v1/home/supplier-risk")
+def get_home_supplier_risk(role: str = "procurement"):
+    """供应商风险聚合端点。返回有逾期PO或风险标记的供应商列表。"""
+    src = _fetch_source_data_cached()
+    data = _build_supplier_risk(src, role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/material-gaps ───────────────────────────────────────────
+
+@app.get("/api/v1/home/material-gaps")
+def get_home_material_gaps(role: str = "procurement"):
+    """物料缺口聚合端点。返回低库存物料、缺口量、影响工单数。"""
+    src = _fetch_source_data_cached()
+    data = _build_material_gaps(src, role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/rejection-pattern ───────────────────────────────────────
+
+@app.get("/api/v1/home/rejection-pattern")
+def get_home_rejection_pattern(role: str = "engineer"):
+    """驳回模式端点。聚合工程师关注的历史驳回率数据。"""
+    data = _build_rejection_pattern(role)
+    return {"code": 0, "data": data}
+
+
+# ── GET /api/v1/home/pattern-candidates ──────────────────────────────────────
+
+@app.get("/api/v1/home/pattern-candidates")
+def get_home_pattern_candidates(role: str = "engineer"):
+    """等待固化端点。返回等待工艺员固化的经验列表。"""
+    data = _build_pattern_candidates(role)
+    return {"code": 0, "data": data}
+
+
+# 消息中心已统一到源 A（orchestrator /orchestrator/notifications，知会档）。
+# 旧的 /api/v1/home/messages（message_store mock 种子）已退役——见
+# docs/任务书/2026-07-06_任务书_消息双源统一.md。
+
+
+# ── GET /api/v1/home/dashboard-profile ───────────────────────────────────────
+
+@app.get("/api/v1/home/dashboard-profile")
+def get_dashboard_profile(role: str = "procurement"):
+    """仪表盘描述符端点。返回角色对应的卡片组合配置。"""
+    from dataclasses import asdict as _asdict
+    profile = DASHBOARD_PROFILES.get(role)
+    if not profile:
+        raise HTTPException(404, f"Unknown role: {role}")
+    return {"code": 0, "data": _asdict(profile)}
 
 
 # ── 场景 Mock 端点 ─────────────────────────────────────────────────────────────
@@ -5515,6 +6133,17 @@ def get_recovery_simulation(
     supplier_id: str = "SUP-001"
 ):
     """恢复模拟：基于 01-本体模型 PurchaseOrder 模拟实例的真实数字。"""
+    # po_expedite 事件没有恢复模拟（PO 已存在，只需催单），返回空模拟
+    if event_id.startswith("EVT-PO-OVERDUE-"):
+        return {
+            "simulation_id": f"SIM-{event_id}-001",
+            "action_description": "催单，无需恢复模拟",
+            "timeline": [],
+            "before": {"delivery_date_committed": "", "delivery_date_estimated": "", "risk": ""},
+            "after": {"delay_days": 0, "sla_status": "催单跟进中"},
+            "cost": {"premium_pct": None, "premium_cost": None, "penalty_avoided": None, "note": "PO 已在途，催单无需额外成本"},
+        }
+
     evt = _get_event_by_id(event_id)
     if not evt:
         raise HTTPException(404, f"Event {event_id} not found")
@@ -5611,15 +6240,82 @@ def get_recovery_simulation(
     }
 
 
+def _resolve_workflow_id(category: str) -> str | None:
+    """查 resolve_category_meta 返回绑定的 workflow_id（P1 收敛版）。"""
+    from category_meta import resolve_category_meta
+    return resolve_category_meta(category).get("workflow_id")
+
+
+def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
+    """T1: 将 orchestrator proposal 转为 draft-po 响应格式。
+    
+    通用兜底——从 proposal 的 *_context 中提取字段，不依赖 category 分支。
+    """
+    # 聚合所有 *_context 字段
+    ctx: dict = {}
+    for k, v in prop.items():
+        if k.endswith("_context") and isinstance(v, dict):
+            ctx.update(v)
+
+    cat = prop.get("category", "")
+    rec = prop.get("recommendation") or {}
+    
+    # G6: 从 event_templates 读 data_labels + data_keys，构建 field_labels 和 context_facts
+    field_labels = {}
+    _cat_dd = {}
+    try:
+        _tpl_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "event_templates.json")
+        with open(_tpl_path, "r", encoding="utf-8") as _f:
+            _all_tpls = json.load(_f)
+        _cat_tpl = _all_tpls.get(cat, {})
+        _cat_dd = _cat_tpl.get("category_D_data", {})
+        field_labels = _cat_dd.get("data_labels", {})
+    except Exception:
+        pass
+    
+    # G6-2: 按 data_labels 键构建通用 context_facts（label 存在即是 gate）
+    context_facts = []
+    if _cat_dd and isinstance(_cat_dd, dict):
+        _data_labels = _cat_dd.get("data_labels", {})
+        for _k, _lbl in _data_labels.items():
+            _val = ctx.get(_k)
+            if _val not in (None, ""):
+                context_facts.append({"label": _lbl, "value": str(_val)})
+    
+    return {
+        "draft_pos": [{
+            "id": prop.get("id", event_id),
+            "po_number": ctx.get("po_reference") or ctx.get("route_name") or ctx.get("name") or prop.get("id", ""),
+            "status": prop.get("status", "pending_approval"),
+            "part_name": prop.get("partName") or ctx.get("name") or ctx.get("part_name", ""),
+            "supplier_name": ctx.get("supplier_name") or ctx.get("person_name"),
+            "quantity": ctx.get("qty_ordered"),
+            "unit_price": None,
+            "total_amount": None,
+            "standard_price": None,
+            "price_premium_pct": None,
+            "estimated_delivery": ctx.get("expected_arrival") or ctx.get("calibration_due"),
+            "notes": rec.get("reason", "") if isinstance(rec, dict) else str(rec),
+            "category": cat,
+            "days_overdue": ctx.get("days_overdue") or ctx.get("remaining_days"),
+            "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+            "tracking": prop.get("tracking"),
+            "approved_at": prop.get("approved_at"),
+            "workflow_id": _resolve_workflow_id(cat),
+        }],
+        "candidates": [],
+        "shortage_without_po": [],
+        "field_labels": field_labels,
+        "context_facts": context_facts,
+    }
+
+
 @app.get("/ontology/events/{event_id}/draft-po")
 def get_draft_po(event_id: str):
-    """返回事件对应的 Draft PO，数据来自 01-本体模型 2.7 PurchaseOrder 实例。"""
-    evt = _get_event_by_id(event_id)
-    if not evt:
-        raise HTTPException(404, f"Event {event_id} not found")
-
+    """返回事件对应的 Draft PO。T1: event 未生成时从 proposal 兜底。"""
     # po_expedite：逾期 PO 催单，数据在 proposals 的 po_overdue_context
-    if evt.get("appId") == "po-overdue" or event_id.startswith("EVT-PO-OVERDUE-"):
+    # 优先检查，因为这类事件只存在于 orchestrator 而不一定在 ontology events 列表
+    if event_id.startswith("EVT-PO-OVERDUE-"):
         proposals = _get_proposals_cached()
         prop = next(
             (p for p in proposals
@@ -5648,6 +6344,57 @@ def get_draft_po(event_id: str):
                     "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
                     "tracking": prop.get("tracking"),
                     "approved_at": prop.get("approved_at"),
+                    "workflow_id": _resolve_workflow_id("po_expedite"),
+                }],
+                "candidates": [],
+                "shortage_without_po": [],
+            }
+
+    # ── T1: 通用兜底（event 不存在时从 proposal 解析）──
+    evt = _get_event_by_id(event_id)
+    if not evt:
+        proposals = _get_proposals_cached()
+        prop = next(
+            (p for p in proposals
+             if p.get("eventId") == event_id
+             and p.get("status") not in ("rejected", "auto_dismissed")),
+            None,
+        )
+        if prop:
+            return _proposal_to_draft_po_response(prop, event_id)
+        raise HTTPException(404, f"Event {event_id} not found")
+
+    # po_expedite：逾期 PO 催单（ontology 中也有此类事件）
+    if evt.get("appId") == "po-overdue":
+        proposals = _get_proposals_cached()
+        prop = next(
+            (p for p in proposals
+             if p.get("eventId") == event_id and p.get("category") == "po_expedite"),
+            None,
+        )
+        if prop:
+            ctx = prop.get("po_overdue_context") or {}
+            rec = prop.get("recommendation") or {}
+            return {
+                "draft_pos": [{
+                    "id": prop.get("id", event_id),
+                    "po_number": ctx.get("po_reference", ctx.get("po_id", "")),
+                    "status": prop.get("status", "pending_approval"),
+                    "part_name": ctx.get("part_name", prop.get("partName", "")),
+                    "supplier_name": ctx.get("supplier_name"),
+                    "quantity": ctx.get("qty_ordered"),
+                    "unit_price": None,
+                    "total_amount": None,
+                    "standard_price": None,
+                    "price_premium_pct": None,
+                    "estimated_delivery": ctx.get("expected_arrival"),
+                    "notes": rec.get("reason", ""),
+                    "category": "po_expedite",
+                    "days_overdue": ctx.get("days_overdue"),
+                    "supplier_on_time_rate": ctx.get("supplier_on_time_rate"),
+                    "tracking": prop.get("tracking"),
+                    "approved_at": prop.get("approved_at"),
+                    "workflow_id": _resolve_workflow_id("po_expedite"),
                 }],
                 "candidates": [],
                 "shortage_without_po": [],
@@ -5678,13 +6425,25 @@ def get_draft_po(event_id: str):
                     "created_at": po["created_at"],
                     "urgency_flag": po["urgency_flag"],
                     "notes": po["notes"],
+                    "category": "purchase_order",
+                    "workflow_id": _resolve_workflow_id("purchase_order"),
                 }
             ],
             "candidates": _MOCK_CANDIDATES.get(event_id, []),
             "shortage_without_po": [],
         }
 
-    # 无 Draft PO 的事件：返回空 draft_pos + 原因说明
+    # 无 Draft PO 的事件：尝试 proposal 兜底（T1）
+    proposals = _get_proposals_cached()
+    prop = next(
+        (p for p in proposals
+         if p.get("eventId") == event_id
+         and p.get("status") not in ("rejected", "auto_dismissed")),
+        None,
+    )
+    if prop:
+        return _proposal_to_draft_po_response(prop, event_id)
+
     entity = evt.get("affectedEntity", "该物料")
     scope  = evt.get("affectedScope", "")
     shortage = _parse_shortage_qty_local(scope)
@@ -8372,10 +9131,94 @@ def get_history_attribution(part: str = ""):
 
 # ── Admin: EventRule CRUD ─────────────────────────────────────────────────────
 
+def _build_field_labels() -> dict[str, dict[str, str]]:
+    """Build field_labels from _schema.json + extensions. Object-scoped, not flat."""
+    import json, os, copy
+    labels: dict[str, dict[str, str]] = {}
+    # Source 1: _schema.json
+    schema_path = os.path.join(os.path.dirname(__file__), "..", "mock_data", "_schema.json")
+    try:
+        with open(schema_path, encoding="utf-8") as f:
+            schema = json.load(f)
+        for ot in schema.get("_object_types", []):
+            prefix = ot.get("prefix", "")
+            if not prefix:
+                continue
+            labels[prefix] = {}
+            for fm in ot.get("field_meta", []):
+                field = fm.get("field", "")
+                dn = fm.get("display_name", "")
+                if field and dn:
+                    labels[prefix][field] = dn
+    except Exception:
+        pass
+    # Source 2: extensions (override schema)
+    ext_path = os.path.join(os.path.dirname(__file__), "field_label_extensions.json")
+    try:
+        with open(ext_path, encoding="utf-8") as f:
+            ext = json.load(f)
+        ext.pop("_comment", None)
+        for prefix, fields in ext.items():
+            if isinstance(fields, dict):
+                labels.setdefault(prefix, {}).update(fields)
+    except Exception:
+        pass
+    return labels
+
+
 @app.get("/api/v1/admin/rules")
 def admin_list_rules():
     """返回 event_rules.json 全量规则列表（raw dict，供前端渲染和编辑）。"""
     return {"code": 0, "data": _rule_store.load_rule_dicts()}
+
+
+@app.get("/api/v1/admin/rule-options")
+def admin_rule_options():
+    """前端下拉的单一真相源：合法 category（来自 CATEGORY_META，后端权威）+
+    已端到端打通的 recommendation_path（来自现有规则实际在用的值）+
+    category→path/agent_role 的观测配对（descriptive，杜绝填出孤儿值）。"""
+    from category_meta import CATEGORY_META, _load_disposition_meta, resolve_category_meta
+    categories = [
+        {"value": key, "agent_role": meta["agent_role"], "agent_label": meta["agent_label"]}
+        for key, meta in CATEGORY_META.items()
+    ]
+    # P4 G4: 合并 disposition_meta.json 中 CATEGORY_META 不包含的 category
+    _disp = _load_disposition_meta()
+    _seen = {c["value"] for c in categories}
+    for key, disp in _disp.items():
+        if key.startswith("_") or key in _seen:
+            continue
+        if isinstance(disp, dict):
+            categories.append({
+                "value": key,
+                "agent_role": disp.get("agent_role", "procurement"),
+                "agent_label": disp.get("agent_label", key),
+            })
+    rules = _rule_store.load_rule_dicts()
+    paths: set[str] = set()
+    pairings: dict[str, str] = {}
+    for r in rules:
+        emit = r.get("emit") or {}
+        cat, path = emit.get("category"), emit.get("recommendation_path")
+        if path:
+            paths.add(path)
+        if cat and path:
+            pairings.setdefault(cat, path)
+    return {
+        "code": 0,
+        "data": {
+            "categories": categories,
+            "recommendation_paths": sorted(paths),
+            "pairings": pairings,
+            "field_labels": _build_field_labels(),
+            # 命中处置档位（降噪）：决策/知会/仅记录，前端下拉单一真相源
+            "dispositions": [
+                {"value": "decision", "label": "决策卡", "hint": "推给用户审批处置"},
+                {"value": "notify", "label": "知会", "hint": "只通知不需决策，不进决策队列"},
+                {"value": "log_only", "label": "仅记录", "hint": "只留审计日志，不打扰用户"},
+            ],
+        },
+    }
 
 
 class _RulePayload(BaseModel):
@@ -8429,7 +9272,42 @@ def admin_delete_rule(rule_id: str):
     return {"code": 0, "message": f"rule '{rule_id}' deleted"}
 
 
-# ── /define 三层注册表写入 ────────────────────────────────────────────────────
+
+@app.put("/api/v1/admin/rules/{rule_id}/toggle")
+def admin_toggle_rule(rule_id: str):
+    """启停用规则：翻转 enabled 字段，写文件后通知 orchestrator 重扫。"""
+    rules = _rule_store.load_rule_dicts()
+    target = None
+    for r in rules:
+        if r.get("rule_id") == rule_id:
+            target = r
+            break
+    if target is None:
+        return {"code": 1, "message": f"rule_id '{rule_id}' not found"}
+    target["enabled"] = not target.get("enabled", True)
+    _rule_store.save_rule_dicts(rules)
+    # 通知 orchestrator 重扫（启→出卡，停→清卡）
+    import httpx
+    try:
+        httpx.post("http://127.0.0.1:8083/orchestrator/rescan", timeout=5)
+    except Exception:
+        pass
+    return {"code": 0, "enabled": target["enabled"], "message": f"规则已{'启用' if target['enabled'] else '停用'}"}
+
+
+@app.get("/api/v1/admin/rule-hits")
+def admin_list_rule_hits(rule_id: str = ""):
+    """返回仅记录（log_only）档规则的命中日志，按时间倒序。可选 rule_id 过滤。"""
+    from rule_hit_log import load_rule_hits
+    hits = load_rule_hits()
+    if rule_id:
+        hits = [h for h in hits if h.get("rule_id") == rule_id]
+    hits.sort(key=lambda h: h.get("scanned_at") or h.get("logged_at") or "", reverse=True)
+    return {"hits": hits}
+
+
+# ── /define 三层注册表写入
+
 
 import re as _re
 
@@ -8586,6 +9464,96 @@ def define_register(payload: _DefineRegisterPayload):
         logger.warning("card_scenarios.py 追加失败: %s", exc)
 
     return {"code": 0, "rule_id": rule_id, "message": f"三层注册表已写入，rule_id={rule_id}"}
+
+
+# ── P2: 事件模板 + 处置语义 CRUD ─────────────────────────────────────────────
+
+class _TemplatePayload(BaseModel):
+    model_config = {"extra": "allow"}
+
+
+def _read_json_file(filename: str) -> dict:
+    """读 backend/ 下的 JSON 文件，返回 dict。"""
+    import json, os
+    _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), filename)
+    try:
+        with open(_path, "r", encoding="utf-8") as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
+
+def _write_json_file(filename: str, data: dict):
+    """写 backend/ 下的 JSON 文件。"""
+    import json, os
+    _path = os.path.join(os.path.dirname(os.path.dirname(__file__)), filename)
+    with open(_path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, ensure_ascii=False, indent=2)
+
+
+@app.get("/api/v1/admin/event-templates")
+def admin_get_event_templates():
+    """返回所有事件模板。"""
+    templates = _read_json_file("event_templates.json")
+    return {"code": 0, "data": templates}
+
+
+@app.get("/api/v1/admin/event-templates/{key}")
+def admin_get_event_template(key: str):
+    """返回指定 key 的事件模板。"""
+    templates = _read_json_file("event_templates.json")
+    tpl = templates.get(key)
+    if tpl is None:
+        return {"code": 1, "message": f"template '{key}' not found"}
+    return {"code": 0, "data": tpl}
+
+
+@app.put("/api/v1/admin/event-templates/{key}")
+def admin_put_event_template(key: str, payload: _TemplatePayload):
+    """写入/更新指定 key 的事件模板。改文件即生效，无需重启。"""
+    d = payload.model_dump()
+    # 必填字段校验
+    if not d.get("event_id_tpl"):
+        return {"code": 1, "message": "缺少必填字段: event_id_tpl"}
+    ct = d.get("category_C_templates", {})
+    if not ct or not ct.get("title"):
+        return {"code": 1, "message": "卡片标题不能为空，请保留模板变量如 {name}"}
+    templates = _read_json_file("event_templates.json")
+    templates[key] = d
+    _write_json_file("event_templates.json", templates)
+    # 清除缓存，下次 _build_scenario_events 重新加载
+    global _EVENT_TEMPLATES
+    _EVENT_TEMPLATES = {}
+    return {"code": 0, "data": templates[key]}
+
+
+@app.get("/api/v1/admin/disposition-meta")
+def admin_get_disposition_meta():
+    """返回所有处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    return {"code": 0, "data": meta}
+
+
+@app.get("/api/v1/admin/disposition-meta/{key}")
+def admin_get_disposition_meta_entry(key: str):
+    """返回指定 key 的处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    entry = meta.get(key)
+    if entry is None:
+        return {"code": 1, "message": f"disposition '{key}' not found"}
+    return {"code": 0, "data": entry}
+
+
+@app.put("/api/v1/admin/disposition-meta/{key}")
+def admin_put_disposition_meta_entry(key: str, payload: _TemplatePayload):
+    """写入/更新指定 key 的处置语义。"""
+    meta = _read_json_file("disposition_meta.json")
+    meta[key] = payload.model_dump()
+    _write_json_file("disposition_meta.json", meta)
+    # 清除 disposition_meta 缓存
+    import category_meta
+    category_meta._DISPOSITION_META_CACHE = None
+    return {"code": 0, "data": meta[key]}
 
 
 # ── Run ───────────────────────────────────────────────────────────────────────

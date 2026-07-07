@@ -1,0 +1,52 @@
+{
+  "workflow_id": "po_at_risk",
+  "name": "发货确认审批",
+  "category": "po_at_risk",
+  "version": 1,
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始"
+    },
+    {
+      "id": "verify",
+      "type": "connector",
+      "name": "核实发货状态"
+    },
+    {
+      "id": "generate",
+      "type": "connector",
+      "name": "发确认函"
+    },
+    {
+      "id": "build_receipt",
+      "type": "connector",
+      "name": "生成回执"
+    },
+    {
+      "id": "end",
+      "type": "end",
+      "name": "结束"
+    }
+  ],
+  "edges": [
+    {
+      "from": "start",
+      "to": "verify"
+    },
+    {
+      "from": "verify",
+      "to": "generate"
+    },
+    {
+      "from": "generate",
+      "to": "build_receipt"
+    },
+    {
+      "from": "build_receipt",
+      "to": "end"
+    }
+  ],
+  "globals": []
+}

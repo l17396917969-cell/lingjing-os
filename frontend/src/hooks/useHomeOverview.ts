@@ -14,6 +14,7 @@ interface HomeOverviewResponse {
   summaryItems?: unknown[];
   focusJudgements?: unknown[];
   recommendations?: unknown[];
+  weeklyDelta?: Record<string, { label: string; current: number; previous: number; delta: number; direction: string }>;
   trend?: {
     highPriorityCountTrend24h?: unknown[];
     pendingCountTrend24h?: unknown[];
@@ -158,6 +159,7 @@ function adaptHomeOverview(response: HomeOverviewResponse) {
     focusJudgements: adaptFocusJudgements(response.focusJudgements),
     recommendations: adaptRecommendations(response.recommendations),
     trend24h: adaptTrend(response.trend),
+    weeklyDelta: response.weeklyDelta ?? {},
   };
 }
 
@@ -175,6 +177,7 @@ function createEmptyOverviewState() {
     focusJudgements: [] as HomeFocusJudgementVM[],
     recommendations: [] as HomeRecommendationVM[],
     trend24h: null as HomeOverviewTrendVM | null,
+    weeklyDelta: {} as Record<string, { label: string; current: number; previous: number; delta: number; direction: string }>,
   };
 }
 
