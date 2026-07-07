@@ -11,10 +11,6 @@
     "ctx_key": "equipment_calibration_context",
     "confirm_label": "安排送检",
     "reject_label": "暂缓送检",
-    "approve_message_tpl": "{name|设备} 送检已安排，校准单已提交",
-    "reject_message_tpl": "已暂缓 {name|设备} 送检安排",
-    "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天，原定 {calibration_due|}）",
-    "reject_receipt_tpl": "已暂缓 {name|设备} 送检安排",
     "show_alternatives": false,
     "show_po_details": false,
     "post_approve_effect": {
@@ -111,8 +107,9 @@
     "agent_label": "设备助手",
     "agent_role": "inspector",
     "ctx_key": "equip_inspection_test_context",
-    "confirm_label": "确认送检",
+    "confirm_label": "安排送检",
     "reject_label": "暂缓",
+    "confidence": "高",
     "approve_message_tpl": "{name|设备} 送检已安排",
     "reject_message_tpl": "已暂缓 {name|设备} 送检",
     "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天）",
@@ -147,5 +144,23 @@
         "executed_at": "{approved_at}"
       }
     }
+  },
+  "test_new_cat": {
+    "confirm_label": "测试按钮"
+  },
+  "equip_test": {
+    "agent_label": "设备助手",
+    "agent_role": "inspector",
+    "ctx_key": "equip_test_context",
+    "confirm_label": "安排送检",
+    "reject_label": "暂缓",
+    "confidence": "高",
+    "approve_message_tpl": "{name|设备} 送检已安排",
+    "reject_message_tpl": "已暂缓 {name|设备} 送检",
+    "approve_receipt_tpl": "已安排 {name|设备} 送检（超期 {days_overdue|0} 天）",
+    "reject_receipt_tpl": "已暂缓 {name|设备} 送检安排",
+    "show_alternatives": false,
+    "show_po_details": false,
+    "workbench": "/workbench/material-shortage"
   }
 }

@@ -1,6 +1,7 @@
 import { useState, useMemo, useEffect, useCallback } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import PageTransition from '@/components/layout/PageTransition';
+import { useRole } from '@/context/RoleContext';
 
 interface Notification {
   id: string;
@@ -10,6 +11,7 @@ interface Notification {
   agentRole: string;
   scanned_at: string;
   recommendation: string;
+  read: boolean;
 }
 
 const AGENT_LABELS: Record<string, string> = {
@@ -55,26 +57,21 @@ const AGENT_COLORS: Record<string, string> = {
 };
 
 export default function MessageCenterPage() {
+  const { role } = useRole();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
-  const [readIds, setReadIds] = useState<Set<string>>(() => {
-    try {
-      return new Set(JSON.parse(localStorage.getItem('msg_read_ids') || '[]'));
-    } catch { return new Set<string>(); }
-  });
-
   const [error, setError] = useState(false);
 
   const fetchNotifications = useCallback(async () => {
     try {
-      const resp = await fetch('/orchestrator/notifications');
+      const resp = await fetch(`/orchestrator/notifications?role=${encodeURIComponent(role)}`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       setNotifications(data.notifications || []);
       setError(false);
     } catch { setError(true); }
     finally { setLoading(false); }
-  }, []);
+  }, [role]);
 
   useEffect(() => { fetchNotifications(); }, [fetchNotifications]);
 
@@ -100,18 +97,24 @@ export default function MessageCenterPage() {
     return [...map.entries()];
   }, [sorted]);
 
-  const unreadCount = sorted.filter((n) => !readIds.has(n.id)).length;
+  const unreadCount = sorted.filter((n) => !n.read).length;
+
+  const postMarkRead = (id: string) =>
+    fetch('/orchestrator/notifications/mark-read', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id }),
+    }).catch(() => { /* best-effort */ });
 
   const markRead = (id: string) => {
-    const next = new Set([...readIds, id]);
-    setReadIds(next);
-    localStorage.setItem('msg_read_ids', JSON.stringify([...next]));
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    postMarkRead(id);
   };
 
   const markAllRead = () => {
-    const all = new Set(sorted.map((n) => n.id));
-    setReadIds(all);
-    localStorage.setItem('msg_read_ids', JSON.stringify([...all]));
+    const unread = sorted.filter((n) => !n.read);
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    unread.forEach((n) => postMarkRead(n.id));
   };
 
   return (
@@ -172,7 +175,7 @@ export default function MessageCenterPage() {
                   {items.map((n) => {
                     const agent = n.agentRole || 'procurement';
                     const color = AGENT_COLORS[agent] || 'var(--theme-primary, #3b82f6)';
-                    const isRead = readIds.has(n.id);
+                    const isRead = n.read;
                     return (
                       <div
                         key={n.id}

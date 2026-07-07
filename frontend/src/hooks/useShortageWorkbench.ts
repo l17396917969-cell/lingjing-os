@@ -16,7 +16,8 @@ export interface ShortageEvent {
 }
 
 /** 从 affectedScope 解析缺口数量 */
-function parseShortageQty(scope: string): number | null {
+function parseShortageQty(scope: string | null | undefined): number | null {
+  if (!scope) return null;
   const m = scope.match(/缺口\s*([\d.]+)/);
   return m ? parseFloat(m[1]) : null;
 }

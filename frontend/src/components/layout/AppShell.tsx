@@ -217,30 +217,24 @@ export default function AppShell({ children }: AppShellProps) {
   const isAdminRulesPage = pathname === '/admin/rules';
   const isFlowEditorPage = pathname.startsWith('/admin/flow-editor') || pathname === '/admin/flow-list';
   useAppContext();
-  const { isAdmin, profile } = useRole();
+  const { isAdmin, profile, role } = useRole();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [sidebarActive, setSidebarActive] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
 
-  // 消息中心未读角标：拉 /notifications，筛掉 localStorage 已读
+  // 消息中心未读角标：源 A 按角色拉知会档，未读数走服务端 unread_count
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const resp = await fetch('/orchestrator/notifications');
+        const resp = await fetch(`/orchestrator/notifications?role=${encodeURIComponent(role)}`);
         if (!resp.ok) return;
         const data = await resp.json();
-        const readIds: string[] = (() => {
-          try { return JSON.parse(localStorage.getItem('msg_read_ids') || '[]'); }
-          catch { return []; }
-        })();
-        const readSet = new Set(readIds);
-        const count = (data.notifications || []).filter((n: any) => !readSet.has(n.id)).length;
-        if (!cancelled) setUnreadCount(count);
+        if (!cancelled) setUnreadCount(typeof data.unread_count === 'number' ? data.unread_count : 0);
       } catch { /* best-effort */ }
     })();
     return () => { cancelled = true; };
-  }, [pathname]);  // 路由变化时刷新
+  }, [pathname, role]);  // 路由或角色变化时刷新
 
   useEffect(() => {
     setSidebarActive(false);

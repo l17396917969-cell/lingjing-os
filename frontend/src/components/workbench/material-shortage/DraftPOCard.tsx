@@ -88,15 +88,35 @@ interface Props {
 
 // ── DraftPO → orchestrator proposal 转换（PO 上下文字段归一化）──
 
-function buildContextFacts(po: DraftPO): ContextFact[] {
+const PO_DEFAULT_LABELS: Record<string, string> = {
+  part_name: '名称',
+  supplier_name: '供应商',
+  quantity: '数量',
+  estimated_delivery: '到期/到货',
+  days_overdue: '超期/剩余天数',
+  po_number: '编号',
+  notes: '建议',
+};
+
+function buildContextFacts(po: DraftPO, fieldLabels?: Record<string, string>): ContextFact[] {
   const facts: ContextFact[] = [];
-  if (po.part_name) facts.push({ label: '名称', value: po.part_name });
-  if (po.supplier_name) facts.push({ label: '供应商', value: po.supplier_name });
-  if (po.quantity != null) facts.push({ label: '数量', value: `${po.quantity} 件` });
-  if (po.estimated_delivery) facts.push({ label: '到期/到货', value: po.estimated_delivery });
-  if (po.days_overdue != null) facts.push({ label: '超期/剩余天数', value: `${po.days_overdue}天` });
-  if (po.po_number && po.po_number !== po.id) facts.push({ label: '编号', value: po.po_number });
-  if (po.notes) facts.push({ label: '建议', value: po.notes });
+  const hasLabels = fieldLabels && Object.keys(fieldLabels).length > 0;
+  // G6: 有 data_labels 时只用映射表中的字段，无则用 PO 默认标签
+  const add = (key: string, labelDefault: string, value: string) => {
+    if (hasLabels) {
+      const lbl = fieldLabels![key];
+      if (lbl !== undefined) facts.push({ label: lbl, value });
+      return;
+    }
+    facts.push({ label: labelDefault, value });
+  };
+  if (po.part_name) add('part_name', PO_DEFAULT_LABELS.part_name!, po.part_name);
+  if (po.supplier_name) add('supplier_name', PO_DEFAULT_LABELS.supplier_name!, po.supplier_name);
+  if (po.quantity != null) add('quantity', PO_DEFAULT_LABELS.quantity!, `${po.quantity} 件`);
+  if (po.estimated_delivery) add('estimated_delivery', PO_DEFAULT_LABELS.estimated_delivery!, po.estimated_delivery);
+  if (po.days_overdue != null) add('days_overdue', PO_DEFAULT_LABELS.days_overdue!, `${po.days_overdue}天`);
+  if (po.po_number && po.po_number !== po.id) add('po_number', PO_DEFAULT_LABELS.po_number!, po.po_number);
+  if (po.notes) add('notes', PO_DEFAULT_LABELS.notes!, po.notes);
   return facts;
 }
 
@@ -105,6 +125,7 @@ function buildActionVM(
   eventId: string,
   proposalState: ProposalState | undefined,
   disposition: CategoryDisposition,
+  fieldLabels?: Record<string, string>,
 ): ProposalActionVM {
   return {
     id: po.id,
@@ -113,7 +134,7 @@ function buildActionVM(
     title: po.part_name,
     status: proposalState?.status ?? normalizeStatus(po.status),
     recommendation: po.notes ?? '',
-    contextFacts: buildContextFacts(po),
+    contextFacts: buildContextFacts(po, fieldLabels),
     workflowId: po.workflow_id,
     tracking: proposalState?.tracking ?? po.tracking ?? null,
     executionReceipt: proposalState?.execution_receipt ?? null,
@@ -133,6 +154,7 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
   const [proposalStates, setProposalStates] = useState<Record<string, ProposalState>>({});
   const [busyIds, setBusyIds] = useState<Set<string>>(new Set());
   const [dispMap, setDispMap] = useState<Record<string, CategoryDisposition>>({});
+  const [fieldLabels, setFieldLabels] = useState<Record<string, string>>({});
 
   const mergeProposalState = useCallback((proposalId: string, patch: Partial<ProposalState>) => {
     setProposalStates((prev) => {
@@ -215,6 +237,8 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
         setDraftPos(pos);
         setShortageWithoutPO(poData.shortage_without_po ?? []);
         setRecovery(simData);
+        // G6: 从响应提取字段标签映射
+        setFieldLabels(poData.field_labels ?? {});
 
         // R1: disposition 从后端 category-meta 端点取（单一真相源）
         const uniqueCats = [...new Set(pos.map(p => p.category).filter(Boolean))] as string[];
@@ -350,7 +374,7 @@ export default function DraftPOCard({ eventId, preloadedPOData, appId, onApprove
         const disposition = dispMap[po.category ?? ''] ?? FALLBACK_DISPOSITION;
 
         // 构建通用 ProposalActionVM
-        const vm = buildActionVM(po, eventId, proposalState, disposition);
+        const vm = buildActionVM(po, eventId, proposalState, disposition, fieldLabels);
 
         return (
           <div key={po.id}>

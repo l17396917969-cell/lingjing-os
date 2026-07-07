@@ -229,5 +229,97 @@
         "name": "part_name"
       }
     }
+  },
+  "equip_inspection": {
+    "event_id_tpl": "EVT-INSPECT-{equipment_id}",
+    "guard": "ctx.equipment_id != null",
+    "category_B_constants": {
+      "appId": "equipment-calibration",
+      "appName": "设备巡检",
+      "priority": "P1",
+      "sourceSystem": "MES",
+      "ontologyNode": "obj:Equipment",
+      "businessImpactLevel": "high"
+    },
+    "category_C_templates": {
+      "title": "{name} 校准超期 {days_overdue} 天",
+      "subtitle": "原定校准 {calibration_due}，当前位置 {location}",
+      "businessSummary": "{name} 校准已超期 {days_overdue} 天（原定 {calibration_due}），建议立即安排送检，避免检测数据合规性存疑",
+      "sourceObject": "Equipment#{equipment_id}",
+      "affectedEntity": "{name|equipment_id}",
+      "affectedScope": "设备 {name} 校准超期 {days_overdue} 天，检测数据可靠性受影响，生产质量存在合规风险",
+      "impactSummary": "{name} 超期 {days_overdue} 天，影响质量检测合规"
+    },
+    "thresholds": [
+      {
+        "field": "days_overdue",
+        "gte": 14,
+        "then": "critical",
+        "else": "high",
+        "applied_to": "businessImpactLevel"
+      }
+    ],
+    "category_D_data": {
+      "data_keys": [
+        "equipment_id",
+        "name",
+        "location",
+        "calibration_due",
+        "days_overdue"
+      ],
+      "data_const": {
+        "is_equipment_inspection": true,
+        "source": "test_scan"
+      },
+      "data_labels": {
+        "part_name": "设备名称",
+        "estimated_delivery": "校准到期日",
+        "days_overdue": "超期天数",
+        "notes": "系统建议"
+      }
+    }
+  },
+  "equip_test": {
+    "event_id_tpl": "EVT-TEST-{equipment_id}",
+    "category_B_constants": {
+      "appId": "equipment-calibration",
+      "appName": "设备校准测试",
+      "priority": "P1",
+      "sourceSystem": "MES",
+      "ontologyNode": "obj:Equipment",
+      "businessImpactLevel": "high"
+    },
+    "category_C_templates": {
+      "title": "{name} 校准超期 {days_overdue} 天",
+      "subtitle": "原定校准 {calibration_due}，当前位置 {location}",
+      "businessSummary": "{name} 校准已超期 {days_overdue} 天（原定 {calibration_due}），建议立即安排送检，避免检测数据合规性存疑"
+    },
+    "thresholds": [
+      {
+        "field": "days_overdue",
+        "gte": 14,
+        "then": "critical",
+        "else": "high",
+        "applied_to": "businessImpactLevel"
+      }
+    ],
+    "category_D_data": {
+      "data_keys": [
+        "equipment_id",
+        "name",
+        "location",
+        "calibration_due",
+        "days_overdue"
+      ],
+      "data_const": {
+        "source": "generic_scan"
+      },
+      "data_labels": {
+        "part_name": "设备名称",
+        "estimated_delivery": "校准到期日",
+        "days_overdue": "超期天数",
+        "notes": "系统建议"
+      }
+    }
   }
 }

@@ -292,6 +292,24 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+# ── Notification read-state ─────────────────────────────────────────────────────
+
+def mark_notification_read(proposal_id: str) -> bool:
+    """将一条知会（status=notified）标记为已读并持久化。
+
+    已读态只对知会档有意义：仅 status==notified 生效，其余（未知 id / 决策卡等）
+    返回 False 不改动。重复调用幂等——首次 read_at 不被覆盖。
+    """
+    entry = _proposal_store.get(proposal_id)
+    if entry is None or entry.get("status") != "notified":
+        return False
+    if not entry.get("read"):
+        entry["read"] = True
+        entry["read_at"] = _now()
+        _save_proposals()
+    return True
+
+
 # ── Read-only routes ───────────────────────────────────────────────────────────
 
 router = APIRouter()
@@ -329,17 +347,35 @@ def list_notifications(role: str = ""):
                     scanned_at = entry[key].get("scanned_at", "")
                     if scanned_at:
                         break
+        part_name = entry.get("partName", "")
+        rec_path = entry.get("recommendation", {}).get("path", "")
+        title = part_name or entry.get("category", "") or entry.get("eventId", "") or "知会"
         items.append({
             "id": pid,
             "eventId": entry.get("eventId", ""),
-            "partName": entry.get("partName", ""),
+            "partName": part_name,
             "category": entry.get("category", ""),
             "agentRole": entry.get("agentRole", ""),
             "scanned_at": scanned_at,
-            "recommendation": entry.get("recommendation", {}).get("path", ""),
+            "recommendation": rec_path,
+            "title": title,
+            "body": rec_path,
+            "read": bool(entry.get("read", False)),
         })
     items.sort(key=lambda x: x.get("scanned_at", ""), reverse=True)
-    return {"notifications": items}
+    unread_count = sum(1 for it in items if not it["read"])
+    return {"notifications": items, "unread_count": unread_count}
+
+
+@router.post("/orchestrator/notifications/mark-read")
+def mark_notification_read_route(payload: dict):
+    """将一条知会标记为已读。body: {"id": "<proposal_id>"}。
+
+    未知 id / 非 notified 记录返回 ok=False，不抛错——已读态只对知会档有意义。
+    """
+    pid = payload.get("id", "")
+    ok = mark_notification_read(pid)
+    return {"ok": ok, "id": pid}
 
 
 @router.get("/orchestrator/receipts")

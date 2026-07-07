@@ -75,8 +75,18 @@ export default function TemplateEditor({ categoryKey, categoryLabel, saveRef }: 
       fetch(`${ONTOLOGY_API}/api/v1/admin/event-templates/${categoryKey}`).then(r => r.json()),
       fetch(`${ONTOLOGY_API}/api/v1/admin/disposition-meta/${categoryKey}`).then(r => r.json()),
     ]).then(([tplRes, dispRes]) => {
-      setTemplate(tplRes.code === 0 ? tplRes.data : null);
-      setDisposition(dispRes.code === 0 ? dispRes.data : null);
+      // P4 C4: 新 category 无模板/处置时生成默认骨架，让用户可以直接填写保存
+      setTemplate(tplRes.code === 0 ? tplRes.data : {
+        event_id_tpl: `EVT-{id}`,
+        category_B_constants: { appId: "", appName: "", priority: "P1", businessImpactLevel: "high" },
+        category_C_templates: { title: "", subtitle: "", businessSummary: "" },
+        thresholds: [],
+        category_D_data: { data_keys: [], data_const: {} },
+      });
+      setDisposition(dispRes.code === 0 ? dispRes.data : {
+        agent_label: "", agent_role: "procurement", confirm_label: "", reject_label: "",
+        confidence: "中",
+      });
     }).catch(() => {}).finally(() => setLoading(false));
   }, [categoryKey]);
 

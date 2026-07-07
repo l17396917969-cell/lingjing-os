@@ -7,6 +7,7 @@ import TemplateEditor from '@/components/admin/TemplateEditor';
 import '@/styles/admin-rules.css';
 
 const ONTOLOGY_API = import.meta.env.VITE_ONTOLOGY_API || 'http://localhost:8082';
+const ORCHESTRATOR_URL = import.meta.env.VITE_ORCHESTRATOR_URL || 'http://127.0.0.1:8083';
 
 const DRIVERS = ['mock_objects', 'inventree_api', 'mysql'] as const;
 const OPERATORS = ['lt_today', 'near_days', 'le_days_threshold', 'lt', 'le', 'gt', 'ge'] as const;
@@ -339,7 +340,11 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
           <div className="pj-rules-field-row">
             <label className="pj-schema-field">
               <span className="pj-schema-field-label">决策分类</span>
-              <select className="pj-schema-field-input pj-rules-select" value={emit.category ?? ''}
+              <input
+                className="pj-schema-field-input pj-rules-select"
+                list="pj-category-list"
+                value={emit.category ?? ''}
+                placeholder="输入或选择分类名"
                 onChange={e => {
                   const cat = e.target.value;
                   set(['emit', 'category'], cat);
@@ -348,16 +353,15 @@ function RuleDrawer({ rule, roles, ruleOptions, onClose, onSave }: DrawerProps) 
                     set(['emit', 'recommendation_path'], paired);
                     const meta = ruleOptions.categories.find(c => c.value === cat);
                     if (meta) set(['emit', 'agent_role'], meta.agent_role);
+                    else set(['emit', 'agent_role'], 'procurement');
                   }
-                }}>
-                <option value="">（选择决策类型）</option>
+                }}
+              />
+              <datalist id="pj-category-list">
                 {ruleOptions?.categories?.map(c => (
                   <option key={c.value} value={c.value}>{CATEGORY_LABELS[c.value] ?? c.value}</option>
                 ))}
-                {emit.category && ruleOptions?.categories && !ruleOptions.categories.find(c => c.value === emit.category) && (
-                  <option value={emit.category}>{CATEGORY_LABELS[emit.category] ?? emit.category}（未注册）</option>
-                )}
-              </select>
+              </datalist>
             </label>
             <label className="pj-schema-field">
               <span className="pj-schema-field-label">推荐动作路径</span>
@@ -554,7 +558,9 @@ export default function AdminRulesPage() {
     });
     const json = await res.json();
     if (json.code !== 0) throw new Error(json.message ?? '保存失败');
-    showToast('规则已保存，下次巡检生效');
+    // 规则保存后通知 orchestrator 热重扫，无需重启
+    fetch(`${ORCHESTRATOR_URL}/orchestrator/rescan`, { method: 'POST' }).catch(() => {});
+    showToast('规则已保存，orchestrator 已重新扫描');
     loadRules();
   }
 
@@ -563,6 +569,8 @@ export default function AdminRulesPage() {
     const res = await fetch(`${ONTOLOGY_API}/api/v1/admin/rules/${ruleId}`, { method: 'DELETE' });
     const json = await res.json();
     if (json.code !== 0) { alert(json.message ?? '删除失败'); return; }
+    // 删规则后通知 orchestrator 清理孤儿提案
+    fetch(`${ORCHESTRATOR_URL}/orchestrator/rescan`, { method: 'POST' }).catch(() => {});
     showToast(`规则 "${ruleId}" 已删除`);
     loadRules();
   }

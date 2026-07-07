@@ -31,7 +31,6 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from dotenv import load_dotenv
 
-from ontology import message_store as _msg_store
 from ontology.dashboard_profile import (
     DASHBOARD_PROFILES, DashboardProfile, CardDescriptor, DataKey,
 )
@@ -123,11 +122,6 @@ async def lifespan(app: FastAPI):
         driver = GraphDatabase.driver(NEO4J_URI, auth=NEO4J_AUTH)
     else:
         driver = None
-    # 初始化消息存储（依赖 _fetch_source_data_cached，mock 数据路径已确定）
-    try:
-        _msg_store.init_message_store()
-    except Exception as exc:
-        logger.warning("message_store init failed: %s", exc)
     yield
     if driver is not None:
         driver.close()
@@ -1323,12 +1317,16 @@ APP_META: dict[str, dict] = {
         "ontology_nodes": ["obj:BOM", "obj:BOMLine", "obj:Product", "obj:WorkOrder"],
         "appSummary": "检测 BOM 结构异常与物料配置冲突",
     },
+    "equipment-calibration": {
+        "appName": "设备校准与巡检",
+        "icon": "wrench",
+        "color": "blue",
+        "ontology_nodes": ["obj:Equipment"],
+        "appSummary": "监控设备校准超期，确保量测合规",
+    },
 }
 
 # ── Business domain mapping ───────────────────────────────────────────────────
-#
-# Maps appId → business domain label.  Used for judgement.topDomains and
-# recommendations grouping.  One source of truth — do not duplicate in helpers.
 
 _APP_DOMAIN_MAP: dict[str, str] = {
     "material-shortage": "供应链保障",
@@ -1336,6 +1334,7 @@ _APP_DOMAIN_MAP: dict[str, str] = {
     "supplier-mgmt":     "供应链保障",
     "production-orders": "生产执行",
     "bom-exception":     "生产执行",
+    "equipment-calibration": "设备保障",
     "equipment-fault":   "设备保障",
     "equipment-maint":   "设备保障",
     "equipment-monitor": "设备保障",
@@ -4601,8 +4600,10 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
         # 业务化 summary
         if scn is not None:
             summary = scn.summary(data, part_name)
+        elif evt.get("title"):
+            # P4 G1: 通用 category — 用模板 title 作摘要（与 scn.summary 一致），businessSummary 为详情
+            summary = evt["title"][:60]
         elif evt.get("businessSummary"):
-            # P4 G1: 通用 category 优先用模板的 businessSummary
             summary = evt["businessSummary"][:60]
         elif part_name and shortage_int > 0:
             summary = f"{part_name} 缺 {shortage_int} 件"
@@ -4732,7 +4733,9 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             item["deepQuery"] = scn.deep_query(item)
             item["targetPath"] = scn.detail_route(item)
         else:
-            item["metaChips"] = None
+            # P4 G1: 通用 category — 从事件 subtitle 拆分 metaChips（如"原定校准 X，位置 Y"）
+            _sub = evt.get("subtitle", "")
+            item["metaChips"] = [s.strip() for s in _sub.split("，") if s.strip()] if _sub else None
             item["deepQuery"] = None
             # P4 G5: 通用 category → 从 disposition_meta 读 workbench 构造 targetPath
             _cat = evt.get("category") or rec.get("path") if rec else None
@@ -4749,13 +4752,21 @@ def _build_decision_items(events: list, role: str = "procurement") -> DecisionIt
             else:
                 item["targetPath"] = None
         if rec:
-            # P4: 通用 category — path_label 改用 disposition 的 confirm_label（简短按钮文案）
+            # P4: 通用 category — path_label/confidence/reason 从配置/模板取值
             if scn is None and isinstance(rec, dict):
                 from category_meta import resolve_category_meta
                 _gm = resolve_category_meta(evt.get("category", ""))
-                if _gm and _gm.get("confirm_label"):
-                    rec = dict(rec)
-                    rec["path_label"] = _gm["confirm_label"]
+                if _gm:
+                    _override = {}
+                    if _gm.get("confirm_label"):
+                        _override["path_label"] = _gm["confirm_label"]
+                    if _gm.get("confidence"):
+                        _override["confidence"] = _gm["confidence"]
+                    # 系统建议：用模板 businessSummary 替代规则 description 死文案
+                    if evt.get("businessSummary"):
+                        _override["reason"] = evt["businessSummary"]
+                    if _override:
+                        rec = {**rec, **_override}
             item["recommendation"] = rec
         items.append(item)
 
@@ -5809,22 +5820,9 @@ def get_home_pattern_candidates(role: str = "engineer"):
     return {"code": 0, "data": data}
 
 
-# ── GET /api/v1/home/messages ────────────────────────────────────────────────
-
-@app.get("/api/v1/home/messages")
-def get_home_messages(role: str = "procurement", limit: int = 5):
-    """消息中心端点。返回该角色可见的最近 N 条消息。"""
-    if _msg_store.message_store is None:
-        return {"code": 1, "message": "消息服务未就绪", "data": {"messages": [], "unread_count": 0}}
-    from dataclasses import asdict as _asdict
-    msgs = _msg_store.message_store.get_messages(role=role, limit=limit)
-    return {
-        "code": 0,
-        "data": {
-            "messages": [_asdict(m) for m in msgs],
-            "unread_count": sum(1 for m in msgs if not m.read),
-        },
-    }
+# 消息中心已统一到源 A（orchestrator /orchestrator/notifications，知会档）。
+# 旧的 /api/v1/home/messages（message_store mock 种子）已退役——见
+# docs/任务书/2026-07-06_任务书_消息双源统一.md。
 
 
 # ── GET /api/v1/home/dashboard-profile ───────────────────────────────────────
@@ -6264,6 +6262,19 @@ def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
 
     cat = prop.get("category", "")
     rec = prop.get("recommendation") or {}
+    
+    # G6: 从 event_templates 读 data_labels，用于前端字段标签
+    field_labels = {}
+    try:
+        _tpl_path = os.path.join(os.path.dirname(__file__), "event_templates.json")
+        with open(_tpl_path, "r", encoding="utf-8") as _f:
+            _all_tpls = json.load(_f)
+        _cat_tpl = _all_tpls.get(cat, {})
+        _cat_dd = _cat_tpl.get("category_D_data", {})
+        field_labels = _cat_dd.get("data_labels", {})
+    except Exception:
+        pass
+    
     return {
         "draft_pos": [{
             "id": prop.get("id", event_id),
@@ -6287,6 +6298,7 @@ def _proposal_to_draft_po_response(prop: dict, event_id: str) -> dict:
         }],
         "candidates": [],
         "shortage_without_po": [],
+        "field_labels": field_labels,
     }
 
 
