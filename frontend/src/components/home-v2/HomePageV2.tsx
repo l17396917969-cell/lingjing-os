@@ -674,9 +674,11 @@ export default function HomePageV2() {
           {/* standby：待拍板 + 态势仪表盘 + 系统洞察 + 消息中心 + 全局入口 */}
           {phase === 'standby' && (
             <>
-              <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
-                <h1 className="pj-hv3-briefing-headline">{highlightNumbers(foldedSummary)}</h1>
-              </div>
+              {foldedSummary && !/\{[^}]+\}/.test(foldedSummary) && (
+                <div className="pj-hv3-briefing-text pj-hv3-briefing-text--top">
+                  <h1 className="pj-hv3-briefing-headline">{highlightNumbers(foldedSummary)}</h1>
+                </div>
+              )}
               <section aria-label="待你拍板">
                 <DecisionCards
                   loading={decisionState === 'loading'}

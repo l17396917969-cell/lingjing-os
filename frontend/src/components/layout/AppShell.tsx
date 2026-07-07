@@ -411,6 +411,7 @@ export default function AppShell({ children }: AppShellProps) {
           </div>
 
           <div className="b-header-right pj-system-topbar__actions">
+            <MessageBell />
             <RoleSwitcher />
             <ThemeToggle />
           </div>

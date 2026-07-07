@@ -5611,9 +5611,9 @@ class GlobalSummaryResponse(BaseModel):
     eventsToday: int = 0
     agentsRunning: int = 0
     appsPending: int = 0
-    configPending: int = 0
 
 
+# ── 用户操作
 # ── 用户操作产生的 timeline 条目（内存存储，重启丢失，后续接数据库） ──
 _user_timeline_items: list[dict] = []
 
@@ -5760,9 +5760,7 @@ def get_home_global_summary():
     decision_events = [e for e in events if _is_decision_item(e)]
     apps_pending = len(decision_events)
 
-    config_pending = 0
-
-    # 本体图谱节点数：与 /ontology/cosmos 全图（admin 视角）的 node_count 同源，
+    # 本体图谱节点数
     # 保证首页卡片数字与点进 /cosmos 后看到的「在管对象」一致
     try:
         cosmos_nodes = len(data_helpers._load_all_objects())
@@ -5776,7 +5774,6 @@ def get_home_global_summary():
             "eventsToday": events_today,
             "agentsRunning": agents_running,
             "appsPending": apps_pending,
-            "configPending": config_pending,
             "cosmosNodes": cosmos_nodes,
         },
     }

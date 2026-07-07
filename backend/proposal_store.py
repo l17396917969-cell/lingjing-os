@@ -337,7 +337,7 @@ def list_notifications(role: str = ""):
     for pid, entry in _proposal_store.items():
         if entry.get("status") != "notified":
             continue
-        if role and entry.get("agentRole", "") != role:
+        if role and role != "admin" and entry.get("agentRole", "") != role:
             continue
         # 从 *_context 中取 scanned_at
         scanned_at = entry.get("scanned_at", "")

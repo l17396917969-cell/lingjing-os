@@ -7,12 +7,11 @@ export interface GlobalSummaryVM {
   eventsToday: number;
   agentsRunning: number;
   appsPending: number;
-  configPending: number;
   cosmosNodes?: number;
 }
 
 function createEmpty(): GlobalSummaryVM {
-  return { eventsToday: 0, agentsRunning: 0, appsPending: 0, configPending: 0 };
+  return { eventsToday: 0, agentsRunning: 0, appsPending: 0 };
 }
 
 async function fetchGlobalSummary(): Promise<GlobalSummaryVM> {

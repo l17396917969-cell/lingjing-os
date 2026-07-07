@@ -53,7 +53,7 @@ export default function SituationDashboard() {
     });
   }
   if (pendingDecisions > 0) {
-    metrics.push({ key: 'po', value: pendingDecisions, unit: '张', label: '待处理决策', sub: null, tone: 'warn' });
+    metrics.push({ key: 'pending', value: pendingDecisions, unit: '项', label: '待处理决策', sub: null, tone: 'warn' });
   }
   if (riskySuppliers.length > 0) {
     metrics.push({ key: 'sup', value: riskySuppliers.length, unit: '家', label: '风险供应商', sub: null, tone: 'warn' });
