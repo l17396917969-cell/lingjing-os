@@ -9265,6 +9265,28 @@ def admin_delete_rule(rule_id: str):
 
 
 
+@app.put("/api/v1/admin/rules/{rule_id}/toggle")
+def admin_toggle_rule(rule_id: str):
+    """启停用规则：翻转 enabled 字段，写文件后通知 orchestrator 重扫。"""
+    rules = _rule_store.load_rule_dicts()
+    target = None
+    for r in rules:
+        if r.get("rule_id") == rule_id:
+            target = r
+            break
+    if target is None:
+        return {"code": 1, "message": f"rule_id '{rule_id}' not found"}
+    target["enabled"] = not target.get("enabled", True)
+    _rule_store.save_rule_dicts(rules)
+    # 通知 orchestrator 重扫（启→出卡，停→清卡）
+    import httpx
+    try:
+        httpx.post("http://127.0.0.1:8083/orchestrator/rescan", timeout=5)
+    except Exception:
+        pass
+    return {"code": 0, "enabled": target["enabled"], "message": f"规则已{'启用' if target['enabled'] else '停用'}"}
+
+
 @app.get("/api/v1/admin/rule-hits")
 def admin_list_rule_hits(rule_id: str = ""):
     """返回仅记录（log_only）档规则的命中日志，按时间倒序。可选 rule_id 过滤。"""

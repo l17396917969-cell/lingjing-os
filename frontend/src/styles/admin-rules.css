@@ -223,3 +223,116 @@
 .pj-rules-drawer-tabs .pj-schema-view-btn:last-child {
   border-radius: 0 6px 6px 0;
 }
+
+/* ── 规则表格横向滚动 + 首尾列固定 ── */
+.pj-rules-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.pj-rules-table {
+  min-width: 900px;
+  table-layout: auto;
+}
+.pj-rules-table th,
+.pj-rules-table td {
+  white-space: nowrap;
+  padding: 8px 12px;
+}
+
+.pj-rules-table .pj-schema-row:nth-child(even) td {
+  background: var(--color-bg-secondary, #f1f5f9);
+}
+
+/* 首列固定 — 不透明遮住滚动内容 */
+.pj-rule-col-fixed-left {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+}
+.pj-rules-table .pj-rule-col-fixed-left,
+.pj-rules-table .pj-rule-col-fixed-right {
+  background: var(--color-bg-primary, #ffffff);
+  box-shadow: 2px 0 8px rgba(0,0,0,0.12);
+}
+.pj-rules-table .pj-schema-row:nth-child(even) .pj-rule-col-fixed-left,
+.pj-rules-table .pj-schema-row:nth-child(even) .pj-rule-col-fixed-right {
+  background: var(--color-bg-secondary, #f1f5f9);
+}
+.pj-rules-table thead .pj-rule-col-fixed-left,
+.pj-rules-table thead .pj-rule-col-fixed-right {
+  background: #f8fafc;
+  z-index: 3;
+}
+
+/* 末列固定（操作） */
+.pj-rule-col-fixed-right {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  box-shadow: -2px 0 8px rgba(0,0,0,0.12);
+}
+
+/* ── 列类型分化 ── */
+.pj-rule-col-mono {
+  font-family: 'SF Mono', 'Cascadia Code', 'Consolas', monospace;
+  font-size: 12px;
+  color: var(--theme-text-secondary, #64748b);
+}
+.pj-rule-col-text {
+  color: var(--theme-text-secondary, #64748b);
+  font-size: 13px;
+}
+.pj-rule-col-badge {
+  text-align: center;
+}
+.pj-rule-col-source {
+  font-size: 13px;
+  color: var(--theme-text-secondary, #64748b);
+}
+.pj-rule-source-label--define {
+  color: var(--color-signal-green, #16a34a);
+}
+.pj-rule-source-label--manual {
+  color: var(--theme-text-tertiary, #94a3b8);
+}
+
+/* ── 状态切换按钮（圆点 + 文字） ── */
+.pj-rule-status-on,
+.pj-rule-status-off {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.pj-rule-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.pj-rule-status-on .pj-rule-status-dot {
+  background: var(--color-signal-green, #22c55e);
+}
+.pj-rule-status-off .pj-rule-status-dot {
+  background: var(--theme-text-tertiary, #94a3b8);
+}
+.pj-rule-status-on {
+  color: var(--color-signal-green, #16a34a);
+  background: color-mix(in srgb, var(--color-signal-green, #22c55e) 15%, transparent);
+}
+.pj-rule-status-on:hover {
+  background: color-mix(in srgb, var(--color-signal-green, #22c55e) 25%, transparent);
+}
+.pj-rule-status-off {
+  color: var(--theme-text-tertiary, #6b7280);
+  background: var(--color-bg-tertiary, #f3f4f6);
+}
+.pj-rule-status-off:hover {
+  background: var(--color-border-light, #e5e7eb);
+}

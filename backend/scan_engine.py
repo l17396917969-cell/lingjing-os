@@ -66,6 +66,20 @@ def _cleanup_expired_notifications() -> int:
     return removed
 
 
+# ── 启停用：检查 event_rules.json 中 rule_id 的 enabled 字段 ──
+
+def _is_rule_disabled(rule_id: str) -> bool:
+    """读 event_rules.json，rule_id 的 enabled 显式为 false 时返回 True。"""
+    try:
+        rules = load_rule_dicts()
+        for r in rules:
+            if r.get("rule_id") == rule_id:
+                return r.get("enabled") is False
+    except Exception:
+        pass
+    return False
+
+
 # ── 通用扫描入口（遍历 event_rules.json 中新规则）────────────────────────────────
 # 既有 8 个 scan 函数覆盖的 rule_id 列表。通用扫描入口跳过这些，只扫新规则。
 _LEGACY_SCAN_RULE_IDS = frozenset({
@@ -99,6 +113,10 @@ def _scan_generic_rules() -> int:
     for rule_dict in rules:
         rule_id = rule_dict.get("rule_id", "")
         if rule_id in _LEGACY_SCAN_RULE_IDS:
+            continue
+        
+        # 启停用：enabled 显式为 false 时跳过
+        if rule_dict.get("enabled") is False:
             continue
 
         trigger = rule_dict.get("trigger", {})
@@ -708,6 +726,9 @@ def _append_prediction_log(entry: dict) -> None:
 
 def _scan_low_completeness_proposals() -> int:
     """秘书巡检: 扫所有活跃 MO，齐套率 ≤60% 且 ≥2 件物料缺料 → PROP-EARLY-{ref}。"""
+    if _is_rule_disabled("completeness"):
+        return 0
+    
     try:
         import sys as _sys
         _sys.path.insert(0, os.path.dirname(__file__))
@@ -813,6 +834,9 @@ def _scan_low_completeness_proposals() -> int:
 
 def _scan_process_revision_proposals() -> int:
     """飞轮第二层 → 工艺规程升级: 扫 patterns.by_category → PROP-PROCESS-{category}。"""
+    if _is_rule_disabled("process_revision"):
+        return 0
+    
     patterns = _load_patterns()
     by_category = patterns.get("by_category") or {}
     if not by_category:
@@ -898,6 +922,9 @@ def _scan_process_revision_proposals() -> int:
 
 def _scan_low_stock_replenish_proposals() -> int:
     """秘书巡检: 库存逼近安全线 → PROP-EARLY-WARN-{partId} 提前补货 proposal。"""
+    if _is_rule_disabled("warn"):
+        return 0
+    
     try:
         from config import DATA_SOURCE
         if DATA_SOURCE == "mock":
@@ -971,6 +998,9 @@ def _scan_low_stock_replenish_proposals() -> int:
 
 def _scan_po_overdue_proposals() -> int:
     """秘书巡检: 已下达但逾期未到货的 PO → PROP-PO-EXPEDITE-{po_id}。"""
+    if _is_rule_disabled("po_overdue"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, get_neighbors_by_link, reset_cache
         reset_cache()
@@ -1010,6 +1040,9 @@ def _scan_po_overdue_proposals() -> int:
 
 def _scan_po_at_risk_proposals() -> int:
     """秘书巡检(雷达): 未逾期但有逾期风险的在途 PO → PROP-PO-ATRISK-{po_id}。"""
+    if _is_rule_disabled("po_at_risk"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -1060,6 +1093,9 @@ def _scan_po_at_risk_proposals() -> int:
 
 def _scan_permission_expire_proposals() -> int:
     """秘书巡检: 901 厂房权限将到期 → PROP-901-EXPIRE-{perm_id} 续期提醒。"""
+    if _is_rule_disabled("permission_expire"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -1099,6 +1135,9 @@ def _scan_permission_expire_proposals() -> int:
 
 def _scan_equipment_calibration_proposals() -> int:
     """秘书巡检: 校准超期设备 → PROP-EQUIP-CALIB-{equipment_id} 送检 proposal。"""
+    if _is_rule_disabled("equipment_calibration"):
+        return 0
+    
     try:
         from data_helpers import _load_all_objects, reset_cache
         reset_cache()
@@ -1142,6 +1181,9 @@ def _scan_equipment_calibration_proposals() -> int:
 
 def _scan_no_supplier_substitution_proposals() -> int:
     """秘书巡检: 无在册供应商的物料 → 自动生成 substitution_request proposal。"""
+    if _is_rule_disabled("substitution_request"):
+        return 0
+    
     parts_without_supplier = _derive_parts_without_supplier()
 
     materials_path = os.path.join(os.path.dirname(__file__), "mock_data", "objects", "materials.json")

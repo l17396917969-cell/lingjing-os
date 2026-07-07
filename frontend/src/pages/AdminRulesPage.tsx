@@ -575,6 +575,14 @@ export default function AdminRulesPage() {
     loadRules();
   }
 
+  async function handleToggle(ruleId: string) {
+    const res = await fetch(`${ONTOLOGY_API}/api/v1/admin/rules/${ruleId}/toggle`, { method: 'PUT' });
+    const json = await res.json();
+    if (json.code !== 0) { alert(json.message ?? '操作失败'); return; }
+    showToast(json.message);
+    loadRules();
+  }
+
   const catLabel = (r: RuleDict) => {
     const e = r.emit as Record<string, string> | undefined;
     const cat = e?.category ?? '';
@@ -662,24 +670,25 @@ export default function AdminRulesPage() {
           )}
 
           {!loading && !error && (
-            <div className="pj-schema-table-wrap">
-              <table className="pj-schema-table">
+            <div className="pj-schema-table-wrap pj-rules-table-wrap">
+              <table className="pj-schema-table pj-rules-table">
                 <thead>
                   <tr>
-                    <th>决策卡类型</th>
-                    <th>规则 ID</th>
+                    <th className="pj-rule-col-fixed-left">决策卡类型</th>
+                    <th className="pj-rule-col-mono">规则 ID</th>
                     <th>数据驱动</th>
                     <th>触发条件</th>
-                    <th>处置</th>
+                    <th className="pj-rule-col-badge">处置</th>
                     <th>分配角色</th>
                     <th>来源</th>
                     <th>描述</th>
-                    {isAdmin && <th className="pj-schema-col-actions">操作</th>}
+                    <th>状态</th>
+                    {isAdmin && <th className="pj-schema-col-actions pj-rule-col-fixed-right">操作</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {filteredRules.length === 0 && (
-                    <tr><td colSpan={isAdmin ? 9 : 8} className="pj-schema-empty-cell">
+                    <tr><td colSpan={isAdmin ? 10 : 9} className="pj-schema-empty-cell">
                       {search ? '无匹配规则' : '暂无规则'}
                     </td></tr>
                   )}
@@ -688,20 +697,34 @@ export default function AdminRulesPage() {
                     const isFromDefine = r.origin === 'define';
                     return (
                       <tr key={String(r.rule_id)} className="pj-schema-row">
-                        <td><span className="pj-rule-driver-tag">{catLabel(r)}</span></td>
-                        <td className="pj-admin-rules-id">{String(r.rule_id)}</td>
-                        <td><span className="pj-rule-driver-tag">{srcLabel(r)}</span></td>
+                        <td className="pj-rule-col-fixed-left">
+                          <span className="pj-rule-driver-tag">{catLabel(r)}</span>
+                        </td>
+                        <td className="pj-admin-rules-id pj-rule-col-mono">{String(r.rule_id)}</td>
+                        <td className="pj-rule-col-text">{srcLabel(r)}</td>
                         <td className="pj-admin-rules-trg">{trgLabel(r)}</td>
-                        <td>{dispositionBadge(emit?.disposition)}</td>
-                        <td>{emit?.agent_role ? roleLabel(emit.agent_role) : <span className="pj-rule-empty">—</span>}</td>
-                        <td>
+                        <td className="pj-rule-col-badge">{dispositionBadge(emit?.disposition)}</td>
+                        <td className="pj-rule-col-text">
+                          {emit?.agent_role ? roleLabel(emit.agent_role) : <span className="pj-rule-empty">—</span>}
+                        </td>
+                        <td className="pj-rule-col-source">
                           {isFromDefine
-                            ? <span className="pj-rule-driver-tag" style={{ background: 'color-mix(in srgb, var(--color-signal-green, #22c55e) 12%, transparent)', color: 'var(--color-signal-green, #22c55e)' }}>事件定义</span>
-                            : <span className="pj-rule-empty">手动</span>}
+                            ? <span className="pj-rule-source-label pj-rule-source-label--define">事件定义</span>
+                            : <span className="pj-rule-source-label pj-rule-source-label--manual">手动</span>}
                         </td>
                         <td className="pj-admin-rules-desc">{String(r.description ?? '—')}</td>
+                        <td>
+                          <button
+                            className={r.enabled !== false ? 'pj-rule-status-on' : 'pj-rule-status-off'}
+                            onClick={() => handleToggle(String(r.rule_id))}
+                            title={r.enabled !== false ? '点击停用' : '点击启用'}
+                          >
+                            <span className="pj-rule-status-dot" />
+                            {r.enabled !== false ? '启用' : '停用'}
+                          </button>
+                        </td>
                         {isAdmin && (
-                          <td className="pj-schema-col-actions">
+                          <td className="pj-schema-col-actions pj-rule-col-fixed-right">
                             <button className="pj-schema-row-action" title="编辑" onClick={() => setDrawerRule(r)}>
                               <Pencil size={13} />
                             </button>

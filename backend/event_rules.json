@@ -112,7 +112,8 @@
       },
       "heal": {
         "dismiss_reason": "PO 已到货或状态变更,逾期提醒自动消除"
-      }
+      },
+      "enabled": false
     },
     {
       "rule_id": "po_at_risk",
@@ -281,7 +282,8 @@
       },
       "heal": {
         "dismiss_reason": "PO 已到货/已逾期转催单/状态变更,预警自动消除"
-      }
+      },
+      "enabled": false
     },
     {
       "rule_id": "warn",
@@ -362,7 +364,8 @@
         "dismiss_reason": "库存已回升或被其他 proposal 覆盖,提醒自动消除"
       },
       "dedup_overlay_field": "purchase_status",
-      "dedup_overlay_value": "expedited"
+      "dedup_overlay_value": "expedited",
+      "enabled": false
     },
     {
       "rule_id": "permission_expire",
@@ -464,7 +467,8 @@
         "dismiss_reason": "权限已续期或已处理,到期预警自动消除"
       },
       "dedup_overlay_field": "permission_status",
-      "dedup_overlay_value": "renewed"
+      "dedup_overlay_value": "renewed",
+      "enabled": false
     },
     {
       "rule_id": "equipment_calibration",
@@ -533,7 +537,8 @@
         "dismiss_reason": "设备校准已完成或已送检，预警自动消除"
       },
       "dedup_overlay_field": "calibration_status",
-      "dedup_overlay_value": "scheduled"
+      "dedup_overlay_value": "scheduled",
+      "enabled": true
     },
     {
       "rule_id": "evt_6566e8",
@@ -553,6 +558,75 @@
       },
       "heal": {
         "dismiss_reason": ""
+      },
+      "enabled": true
+    },
+    {
+      "rule_id": "equip_inspection_test",
+      "description": "设备待巡检提醒",
+      "enabled": true,
+      "source": {
+        "driver": "mock_objects",
+        "object_prefix": "equipment:"
+      },
+      "filter": [
+        {
+          "field": "data.status",
+          "neq": "maintenance"
+        }
+      ],
+      "trigger": {
+        "field": "data.calibration_due",
+        "operator": "lt_today"
+      },
+      "conditions": [
+        {
+          "field": "data.calibration_due",
+          "empty": false
+        }
+      ],
+      "context_fields": [
+        {
+          "as_key": "equipment_id",
+          "kind": "self_field",
+          "field": "equipment_id",
+          "default": ""
+        },
+        {
+          "as_key": "name",
+          "kind": "self_field",
+          "field": "name",
+          "default": ""
+        },
+        {
+          "as_key": "location",
+          "kind": "self_field",
+          "field": "location",
+          "default": ""
+        },
+        {
+          "as_key": "calibration_due",
+          "kind": "self_field",
+          "field": "calibration_due",
+          "default": ""
+        },
+        {
+          "as_key": "days_overdue",
+          "kind": "date_diff",
+          "date_field": "calibration_due",
+          "date_direction": "today_minus"
+        }
+      ],
+      "emit": {
+        "proposal_id_tpl": "PROP-INSPECT-{equipment_id}",
+        "event_id_tpl": "EVT-INSPECT-{equipment_id}",
+        "category": "equip_inspection",
+        "recommendation_path": "equip_inspection",
+        "agent_role": "inspector",
+        "disposition": "decision"
+      },
+      "heal": {
+        "dismiss_reason": "设备已送检，提醒自动消除"
       }
     },
     {
@@ -586,7 +660,8 @@
       },
       "heal": {
         "dismiss_reason": "校准已完成或设备状态变更，提醒自动消除"
-      }
+      },
+      "enabled": true
     }
   ]
 }

@@ -1990,7 +1990,7 @@ async def startup():
 
 # 内置 category（由既有 scan 函数驱动，不归 event_rules.json 通用规则管理，清理时跳过）
 _BUILTIN_CATEGORIES = {
-    "equipment_calibration", "equip_calib_approaching",
+    "equipment_calibration",
     "po_expedite", "po_at_risk", "permission_expire",
     "process_revision", "early_purchase", "substitution_request",
 }
@@ -2005,8 +2005,8 @@ def rescan():
     # 内置 scan 函数产出的提案没有 rule_id（如 equipment_calibration, po_expedite 等），不碰。
     try:
         current_rules = rule_store.load_rule_dicts()
-        valid_rule_ids = {r.get("rule_id") for r in current_rules if r.get("rule_id")}
-        valid_categories = {r.get("emit", {}).get("category") for r in current_rules if r.get("emit", {}).get("category")}
+        valid_rule_ids = {r.get("rule_id") for r in current_rules if r.get("rule_id") and r.get("enabled") is not False}
+        valid_categories = {r.get("emit", {}).get("category") for r in current_rules if r.get("emit", {}).get("category") and r.get("enabled") is not False}
         removed = 0
         for pid in list(_proposal_store.keys()):
             entry = _proposal_store.get(pid, {})
