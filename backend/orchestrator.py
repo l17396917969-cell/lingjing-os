@@ -2000,6 +2000,24 @@ def rescan():
     """重新扫描 event_rules.json 中的通用规则，增量产出 proposal。
     同时清理 rule_id 已从规则文件中删除的孤儿提案。"""
     import rule_store
+    # 先跑所有内置 scan（受 _is_rule_disabled 控制）
+    try: _scan_po_overdue_proposals()
+    except Exception: pass
+    try: _scan_po_at_risk_proposals()
+    except Exception: pass
+    try: _scan_low_stock_replenish_proposals()
+    except Exception: pass
+    try: _scan_permission_expire_proposals()
+    except Exception: pass
+    try: _scan_equipment_calibration_proposals()
+    except Exception: pass
+    try: _scan_low_completeness_proposals()
+    except Exception: pass
+    try: _scan_process_revision_proposals()
+    except Exception: pass
+    try: _scan_no_supplier_substitution_proposals()
+    except Exception: pass
+    # 再跑通用规则扫描
     count = _scan_generic_rules()
     # 清理孤儿提案：rule_id 不在当前 event_rules.json 中的提案
     # 内置 scan 函数产出的提案没有 rule_id（如 equipment_calibration, po_expedite 等），不碰。

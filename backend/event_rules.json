@@ -113,7 +113,7 @@
       "heal": {
         "dismiss_reason": "PO 已到货或状态变更,逾期提醒自动消除"
       },
-      "enabled": false
+      "enabled": true
     },
     {
       "rule_id": "po_at_risk",
@@ -283,7 +283,7 @@
       "heal": {
         "dismiss_reason": "PO 已到货/已逾期转催单/状态变更,预警自动消除"
       },
-      "enabled": false
+      "enabled": true
     },
     {
       "rule_id": "warn",
@@ -365,7 +365,7 @@
       },
       "dedup_overlay_field": "purchase_status",
       "dedup_overlay_value": "expedited",
-      "enabled": false
+      "enabled": true
     },
     {
       "rule_id": "permission_expire",
@@ -468,7 +468,7 @@
       },
       "dedup_overlay_field": "permission_status",
       "dedup_overlay_value": "renewed",
-      "enabled": false
+      "enabled": true
     },
     {
       "rule_id": "equipment_calibration",
