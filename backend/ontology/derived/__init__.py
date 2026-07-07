@@ -299,6 +299,8 @@ def _get_field(node: dict, derived: dict, path: str):
 
 def _eval_one_cond(cond: dict, node: dict, derived: dict, ctx: dict) -> bool:
     """评估单个 precondition 子句"""
+    if isinstance(cond, str):
+        return True
     # 嵌套 any
     if "any" in cond:
         return any(_eval_one_cond(c, node, derived, ctx) for c in cond["any"])
