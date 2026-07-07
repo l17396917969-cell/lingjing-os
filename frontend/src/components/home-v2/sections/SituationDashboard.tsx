@@ -39,9 +39,8 @@ export default function SituationDashboard() {
 
   // ── 指标带：一眼扫全盘 ──────────────────────────────────────────
   const criticalGaps = gapList.filter((g) => g.severity === 'critical').length;
-  const overduePO = decisionItems.filter(
-    (d) => d.proposalCategory === 'po_expedite' || d.proposalCategory === 'po_at_risk',
-  ).length;
+  // K7: 后端已按角色隔离，仪表盘直接取全部决策卡数
+  const pendingDecisions = decisionItems.length;
   const rejRate = rejection?.overall?.rate_pct;
   const rejTrend = rejection?.overall?.trend as Metric['trend'] | undefined;
 
@@ -53,8 +52,8 @@ export default function SituationDashboard() {
       tone: criticalGaps > 0 ? 'danger' : 'normal',
     });
   }
-  if (overduePO > 0) {
-    metrics.push({ key: 'po', value: overduePO, unit: '张', label: '逾期待催 PO', sub: null, tone: 'warn' });
+  if (pendingDecisions > 0) {
+    metrics.push({ key: 'po', value: pendingDecisions, unit: '张', label: '待处理决策', sub: null, tone: 'warn' });
   }
   if (riskySuppliers.length > 0) {
     metrics.push({ key: 'sup', value: riskySuppliers.length, unit: '家', label: '风险供应商', sub: null, tone: 'warn' });
