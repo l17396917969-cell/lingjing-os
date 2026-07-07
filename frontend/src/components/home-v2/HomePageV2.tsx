@@ -462,26 +462,17 @@ export default function HomePageV2() {
 
   const handleViewDetail = (itemId: string) => {
     const item = decisionItems.find((d) => d.id === itemId);
-    // 工艺员替代审批 → 替代件审查页(targetPath 含 application_id)
+    // P5: 路由由后端 targetPath 驱动（G5 通用构造 + CARD_SCENARIOS 硬编码 → disposition_meta.workbench）
     if (item?.targetPath) {
       navigate(item.targetPath);
       return;
     }
-
-    // P5: category → 工作面路由声明映射
-    // 仅 permission_renew 走专用工作面(901门禁系统,非 proposal permission_expire)
-    const CATEGORY_WORKBENCH: Record<string, string> = {
-      permission_renew: '/workbench/facility-access',
-    };
-    const DEFAULT_WORKBENCH = '/workbench/material-shortage';
-
-    const wb = item?.proposalCategory ? CATEGORY_WORKBENCH[item.proposalCategory] : undefined;
+    // 兜底：无 targetPath 时用默认工作面
     const params = new URLSearchParams();
     if (item?.proposalId) params.set('proposalId', item.proposalId);
     if (item?.sourceEventId) params.set('eventId', item.sourceEventId);
     if (item?.permissionPersonName) params.set('personName', item.permissionPersonName);
-    navigate(`${wb || DEFAULT_WORKBENCH}?${params.toString()}`);
-    return;
+    navigate(`/workbench/material-shortage?${params.toString()}`);
   };
 
   // ── 工作台内联区块（v2：左清单 + 右详情） ──────────────────────────────
