@@ -361,6 +361,14 @@ def set_workflow_binding(body: dict):
         raise HTTPException(400, "workflow_id 不能为空")
 
     set_binding(category, workflow_id)
+    # K7: 同步 card_scenarios.py — 确保新 category 有描述符条目
+    try:
+        import os as _os
+        _sc_path = _os.path.join(_os.path.dirname(_os.path.dirname(__file__)), "ontology", "card_scenarios.py")
+        from ontology.api import _append_card_scenario
+        _append_card_scenario(_sc_path, category, category, "procurement")
+    except Exception:
+        pass
     return {"ok": True, "category": category, "workflow_id": workflow_id}
 
 
